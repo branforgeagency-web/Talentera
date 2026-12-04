@@ -76,7 +76,7 @@ async function requireAuth(req, res, next) {
   }
 
   try {
-    const decoded = jwt.verify(token, JWT_SECRET);
+    const decoded = jwt.verify(token, JWT_SECRET, { algorithms: ["HS256"] });
     if (decoded.role && decoded.role !== "candidate") {
       return res.status(401).json({ message: "Invalid or expired token." });
     }
@@ -129,7 +129,7 @@ async function requireCompanyAuth(req, res, next) {
   }
 
   try {
-    const decoded = jwt.verify(token, JWT_SECRET);
+    const decoded = jwt.verify(token, JWT_SECRET, { algorithms: ["HS256"] });
     if (decoded.role !== "company") {
       return res.status(401).json({ message: "Invalid or expired token." });
     }
@@ -195,7 +195,7 @@ async function requireAcademyAuth(req, res, next) {
   }
 
   try {
-    const decoded = jwt.verify(token, JWT_SECRET);
+    const decoded = jwt.verify(token, JWT_SECRET, { algorithms: ["HS256"] });
     if (decoded.role !== "academy") {
       return res.status(401).json({ message: "Invalid or expired academy token." });
     }
@@ -255,7 +255,7 @@ async function requireStaffAuth(req, res, next) {
   }
 
   try {
-    const decoded = jwt.verify(token, JWT_SECRET);
+    const decoded = jwt.verify(token, JWT_SECRET, { algorithms: ["HS256"] });
     if (decoded.role !== "staff") {
       return res.status(401).json({ message: "Invalid or expired staff token." });
     }
@@ -318,7 +318,7 @@ async function requireCollegeAuth(req, res, next) {
   }
 
   try {
-    const decoded = jwt.verify(token, JWT_SECRET);
+    const decoded = jwt.verify(token, JWT_SECRET, { algorithms: ["HS256"] });
     if (decoded.role !== "college") {
       return res.status(401).json({ message: "Invalid or expired college token." });
     }

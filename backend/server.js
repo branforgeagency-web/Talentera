@@ -22,7 +22,13 @@ const { initCandidateEngagementScheduler } = require("./utils/candidateEngagemen
 const { initExperienceScheduler } = require("./utils/experienceTracker");
 const { initChapterNotifier } = require("./utils/chapterNotify");
 
+const security = require("./middleware/security");
+
 const app = express();
+if (process.env.TRUST_PROXY) {
+  const tp = process.env.TRUST_PROXY;
+  app.set("trust proxy", /^\d+$/.test(tp) ? Number(tp) : tp === "true" ? true : tp);
+}
 
 connectDB();
 
@@ -77,8 +83,7 @@ app.use(
 
       if (
         allowedOrigins.includes(origin) ||
-        /\.vercel\.app$/.test(origin) ||
-        /\.amplifyapp\.com$/.test(origin)
+        (security.previewOriginsAllowed() && (/\.vercel\.app$/.test(origin) || /\.amplifyapp\.com$/.test(origin)))
       ) {
         return callback(null, true);
       }
@@ -90,10 +95,12 @@ app.use(
   })
 );
 app.use(express.json({ limit: "100mb" }));
-app.use(express.urlencoded({ extended: true, limit: "100mb" }));
+app.use(express.urlencoded({ extended: true, limit: "2mb" }));
+app.use(security.stripMongoOperators);
+app.use("/api", security.apiLimiter);
 
 // Serve uploaded files (resume assets, videos) - replaces Firebase Storage public URLs
-app.use("/uploads", express.static(path.join(__dirname, "uploads")));
+app.use("/uploads", express.static(path.join(__dirname, "uploads"), { setHeaders: security.uploadsHeaders, dotfiles: "deny", index: false }));
 
 app.use("/api/auth", authRoutes);
 // Batch hiring flow (exam -> technical -> HR -> approval -> offers). Mounted before the broader
@@ -130,28 +137,11 @@ app.get("/api/health", (_req, res) => {
   });
 });
 
-// Central error handler (e.g. multer file-size errors, CORS rejection)
-app.use((err, req, res, _next) => {
-  logger.error(`${req.method} ${req.originalUrl} - ${err.message}`, { stack: err.stack });
-
-  // Handle Multer file-size error specifically
-  if (err.code === "LIMIT_FILE_SIZE") {
-    return res.status(413).json({
-      message: "Uploaded video file is too large. Maximum allowed size is 100 MB.",
-      error: "LIMIT_FILE_SIZE",
-    });
-  }
-
-  res.status(err.status || 500).json({ message: err.message || "Server error." });
-});
+// Central error handler (multer file-size errors, CORS rejection, bad JSON). No internal text in production 5xx replies.
+app.use(security.errorHandler(logger));
 
 const PORT = process.env.PORT || 5000;
-if (process.env.NODE_ENV !== "production") {
-  console.warn("[security] NODE_ENV is not 'production': OTPs are returned in API responses and dev shortcuts are active. Set NODE_ENV=production on the live server.");
-}
-if (process.env.ALLOW_DEMO_AUTH === "true") {
-  console.warn("[security] ALLOW_DEMO_AUTH is on: demo_* tokens are accepted. Never enable this on a production server.");
-}
+security.startupChecks();
 app.listen(PORT, () => {
   logger.info(`Talentera API running on port ${PORT}`);
   if (isGcpConfigured()) {
