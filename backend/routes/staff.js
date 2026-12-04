@@ -21,7 +21,8 @@ const RetakeRequest = require("../models/RetakeRequest");
 const { sendRetakeApprovedEmail, sendRetakeRejectedEmail } = require("../utils/emailService");
 const bcrypt = require("bcryptjs");
 const { requireStaffAuth, signToken } = require("../middleware/auth");
-const { authLimiter } = require("../middleware/rateLimit");
+const { authLimiter, otpLimiter } = require("../middleware/rateLimit");
+const { mountResetRoutes } = require("../utils/accountReset");
 const { getPlan, PLANS } = require("../config/plans");
 const logger = require("../utils/logger");
 const fs = require("fs");
@@ -2551,6 +2552,78 @@ router.get("/companies/:id", requireStaffAuth, async (req, res) => {
 });
 
 // PUT /api/staff/companies/:id/reset-password - Reset a company's password (Protected)
+// PUT /api/staff/companies/:id/candidate-profile - the Talentera team writes the company profile
+// candidates see under "Company Full Details". Only published profiles reach candidates.
+router.put("/companies/:id/candidate-profile", requireStaffAuth, async (req, res) => {
+  try {
+    const company = await Company.findById(req.params.id);
+    if (!company) return res.status(404).json({ message: "Company not found." });
+    const b = req.body || {};
+    const str = (v, max = 2000) => String(v == null ? "" : v).trim().slice(0, max);
+    const list = (v) => (Array.isArray(v) ? v : String(v || "").split(/[,;\n]/)).map((x) => str(x, 120)).filter(Boolean).slice(0, 60);
+    const addresses = (Array.isArray(b.addresses) ? b.addresses : [])
+      .map((a) => ({ branch: str(a && a.branch, 120), address: str(a && a.address, 400) }))
+      .filter((a) => a.address)
+      .slice(0, 30);
+    const profile = {
+      about: str(b.about),
+      mission: str(b.mission),
+      departments: list(b.departments),
+      size: str(b.size, 60),
+      headquarters: str(b.headquarters, 200),
+      branches: list(b.branches),
+      addresses,
+      policies: list(b.policies),
+      yearEstablished: str(b.yearEstablished, 10),
+      website: str(b.website, 200),
+      culture: str(b.culture),
+      workMode: str(b.workMode, 120),
+      shifts: str(b.shifts, 200),
+      logoUrl: str(b.logoUrl, 500),
+      internalNote: str(b.internalNote, 1000),
+      published: Boolean(b.published),
+      updatedAt: new Date(),
+      updatedBy: req.staffName || "Talentera team",
+    };
+    if (profile.published && !profile.about && !profile.mission) {
+      return res.status(400).json({ message: "Add the about / mission text before publishing." });
+    }
+    // Verification: what Talentera checked and against which sources (shown to candidates as "Verified by Talentera").
+    const vb = b.verification && typeof b.verification === "object" ? b.verification : {};
+    const vSources = (Array.isArray(vb.sources) ? vb.sources : [])
+      .map((x) => ({ label: str(x && x.label, 80), url: str(x && x.url, 300) }))
+      .filter((x) => x.label || x.url)
+      .slice(0, 12);
+    const verified = Boolean(vb.verified);
+    if (verified && !vSources.length) {
+      return res.status(400).json({ message: "Add at least one source you used to verify (company website, registry, LinkedIn, a call with HR…) before marking the profile verified." });
+    }
+    if (profile.published && !verified) {
+      return res.status(400).json({ message: "Verify the details (tick \"Verified by Talentera\" and list your sources) before publishing to candidates." });
+    }
+    profile.verification = {
+      verified,
+      sources: vSources,
+      note: str(vb.note, 600),
+      verifiedAt: verified ? new Date() : null,
+      verifiedBy: verified ? (req.staffName || "Talentera team") : "",
+    };
+    company.candidateProfile = profile;
+    company.markModified("candidateProfile");
+    await company.save();
+    await recordAudit(req, {
+      action: "update_company_candidate_profile",
+      targetType: "company",
+      targetId: company._id,
+      summary: `${profile.published ? "Published" : "Saved (unpublished)"} candidate-facing profile for "${company.companyName || company.email}".`,
+    });
+    res.json({ message: profile.published ? "Profile published to candidates." : "Draft saved. Candidates will not see it until you publish.", candidateProfile: profile });
+  } catch (err) {
+    logger.error(`Save candidate profile error: ${err.message}`);
+    res.status(500).json({ message: "Failed to save the company profile." });
+  }
+});
+
 router.put("/companies/:id/reset-password", requireStaffAuth, async (req, res) => {
   try {
     const { newPassword } = req.body;
@@ -3185,7 +3258,7 @@ router.put("/retake-requests/:id/approve", requireStaffAuth, async (req, res) =>
     }
 
     // 3. Generate direct login & retake redirect URL
-    const retakeUrl = `${process.env.APP_URL || "https://talentera.in"}${retakeRedirectPath}`;
+    const retakeUrl = `${require("../utils/appUrl").appUrl()}${retakeRedirectPath}`;
 
     // 4. Send Approval Email to candidate's logged-in email
     try {
@@ -3388,5 +3461,241 @@ router.get("/colleges/analytics", requireStaffAuth, async (req, res) => {
   }
 });
 
-module.exports = router;
+// Forgot password (email OTP) for Talentera staff / employee logins.
+mountResetRoutes(router, {
+  accountType: "staff",
+  label: "employee",
+  limiter: otpLimiter,
+  findAccount: async (ident) => {
+    const staff = await Staff.findOne({ $or: [{ username: ident }, { email: ident }] });
+    if (!staff || !staff.active || !staff.email) return null;
+    return { email: staff.email, name: staff.name, setPassword: async (h) => { staff.passwordHash = h; await staff.save(); } };
+  },
+});
 
+// ───────────────────────── CEUs & AAPC local chapter webinars ─────────────────────────
+const ChapterEvent = require("../models/ChapterEvent");
+const ChapterEventRegistration = require("../models/ChapterEventRegistration");
+
+const eventBody = (b) => {
+  const str = (v, n) => String(v == null ? "" : v).trim().slice(0, n);
+  const date = (v) => { const d = v ? new Date(v) : null; return d && !Number.isNaN(d.getTime()) ? d : null; };
+  return {
+    title: str(b.title, 200), chapterName: str(b.chapterName, 120), chapterCity: str(b.chapterCity, 80), chapterState: str(b.chapterState, 80),
+    topic: str(b.topic, 120), description: str(b.description, 3000), speaker: str(b.speaker, 160),
+    startsAt: date(b.startsAt), endsAt: date(b.endsAt), mode: b.mode === "in-person" ? "in-person" : "virtual",
+    joinLink: str(b.joinLink, 500), venue: str(b.venue, 300),
+    ceus: Math.max(0, Math.min(50, Number(b.ceus) || 0)), ceuNote: str(b.ceuNote, 300),
+    minAttendancePct: b.minAttendancePct === "" || b.minAttendancePct == null ? 75 : Math.max(0, Math.min(100, Number(b.minAttendancePct) || 0)),
+    fee: Math.max(0, Number(b.fee) || 0), capacity: Math.max(0, Math.floor(Number(b.capacity) || 0)),
+    registrationDeadline: date(b.registrationDeadline),
+  };
+};
+const eventError = (e) => {
+  if (!e.title || !e.chapterName) return "Event title and chapter name are required.";
+  if (!e.startsAt) return "Set the event date and time.";
+  if (e.endsAt && e.endsAt <= e.startsAt) return "The end time must be after the start time.";
+  if (e.mode === "virtual" && e.joinLink && !/^https?:\/\/\S+$/i.test(e.joinLink)) return "The join link must start with https://";
+  return null;
+};
+
+const { summary: attendanceSummary, matchParticipants, parseReportCsv } = require("../utils/chapterAttendance");
+const zoom = require("../utils/zoom");
+
+// Create / update the Zoom meeting for a virtual event when Talentera manages it (zoomMode: "create") or link an existing one ("link").
+async function applyZoom(ev, body) {
+  if (ev.mode !== "virtual") return null;
+  const mode = body.zoomMode;
+  if (mode === "create" && !ev.zoomMeetingId) {
+    if (!zoom.isConfigured()) throw Object.assign(new Error("Zoom is not connected yet. Add ZOOM_ACCOUNT_ID, ZOOM_CLIENT_ID and ZOOM_CLIENT_SECRET to the server settings, or paste a join link instead."), { status: 400 });
+    const m = await zoom.createMeeting({ topic: ev.title, startsAt: ev.startsAt, endsAt: ev.endsAt, agenda: ev.description });
+    ev.zoomMeetingId = m.meetingId; ev.zoomManaged = true; ev.joinLink = m.joinUrl;
+  } else if (mode === "link") {
+    const id = String(body.zoomMeetingId || "").replace(/\D/g, "");
+    if (!id) throw Object.assign(new Error("Enter the Zoom meeting ID (numbers only) to link."), { status: 400 });
+    ev.zoomMeetingId = id; ev.zoomManaged = false;
+  } else if (ev.zoomMeetingId && ev.zoomManaged && zoom.isConfigured()) {
+    await zoom.updateMeeting(ev.zoomMeetingId, { topic: ev.title, startsAt: ev.startsAt, endsAt: ev.endsAt }).catch(() => {});
+  }
+  return null;
+}
+
+// GET /api/staff/chapter-events - all events with registration / attendance counts
+router.get("/chapter-events", requireStaffAuth, async (req, res) => {
+  try {
+    const events = await ChapterEvent.find({}).sort({ startsAt: -1 }).limit(300).lean();
+    const counts = await ChapterEventRegistration.aggregate([
+      { $match: { status: "registered" } },
+      { $group: { _id: "$eventId", registered: { $sum: 1 }, attended: { $sum: { $cond: ["$attended", 1, 0] } } } },
+    ]);
+    const byId = Object.fromEntries(counts.map((c) => [String(c._id), c]));
+    res.json({ events: events.map((e) => ({ ...e, registered: (byId[String(e._id)] || {}).registered || 0, attended: (byId[String(e._id)] || {}).attended || 0 })) });
+  } catch (err) {
+    logger.error(`Staff chapter events error: ${err.message}`);
+    res.status(500).json({ message: "Failed to load events." });
+  }
+});
+
+// POST /api/staff/chapter-events { ...event, publish? }
+router.post("/chapter-events", requireStaffAuth, async (req, res) => {
+  try {
+    const e = eventBody(req.body || {});
+    const bad = eventError(e);
+    if (bad) return res.status(400).json({ message: bad });
+    const ev = new ChapterEvent({ ...e, status: req.body.publish ? "published" : "draft", createdBy: req.staffName || "Talentera team", updatedBy: req.staffName || "Talentera team" });
+    await applyZoom(ev, req.body);
+    await ev.save();
+    res.json({ message: ev.status === "published" ? "Event published to candidates." : "Draft saved.", event: ev });
+  } catch (err) {
+    logger.error(`Create chapter event error: ${err.message}`);
+    res.status(err.status || 500).json({ message: err.status ? err.message : "Could not save the event." });
+  }
+});
+
+// PUT /api/staff/chapter-events/:id { ...event, status? }
+router.put("/chapter-events/:id", requireStaffAuth, async (req, res) => {
+  try {
+    const ev = await ChapterEvent.findById(req.params.id);
+    if (!ev) return res.status(404).json({ message: "Event not found." });
+    const e = eventBody(req.body || {});
+    const bad = eventError(e);
+    if (bad) return res.status(400).json({ message: bad });
+    const timeChanged = ev.status === "published" && (String(ev.startsAt) !== String(e.startsAt) || ev.joinLink !== e.joinLink || ev.venue !== e.venue);
+    Object.assign(ev, e, { updatedBy: req.staffName || "Talentera team" });
+    await applyZoom(ev, req.body);
+    if (["draft", "published", "cancelled"].includes(req.body.status)) ev.status = req.body.status;
+    await ev.save();
+    if (ev.status === "cancelled" && ev.zoomManaged && ev.zoomMeetingId && zoom.isConfigured()) zoom.deleteMeeting(ev.zoomMeetingId).catch(() => {});
+    // Tell registered members when the schedule or link changes, or the event is cancelled
+    if (ev.status === "cancelled" || timeChanged) {
+      const regs = await ChapterEventRegistration.find({ eventId: ev._id, status: "registered" }).lean();
+      const when = ev.startsAt.toLocaleString("en-IN", { dateStyle: "full", timeStyle: "short", timeZone: "Asia/Kolkata" });
+      await Notification.insertMany(regs.map((r) => ({
+        recipientType: "candidate", recipientId: String(r.candidateId), type: "reminder",
+        title: ev.status === "cancelled" ? `Cancelled: ${ev.title}` : `Updated: ${ev.title}`,
+        message: ev.status === "cancelled" ? `The event "${ev.title}" by ${ev.chapterName} has been cancelled.` : `"${ev.title}" is now on ${when}. Open CEUs & Webinars for the latest details and join link.`,
+        meta: { source: "admin", senderName: "Talentera CEUs & Webinars", actionLabel: "View webinars" },
+      }))).catch(() => {});
+    }
+    res.json({ message: "Event saved.", event: ev });
+  } catch (err) {
+    logger.error(`Update chapter event error: ${err.message}`);
+    res.status(err.status || 500).json({ message: err.status ? err.message : "Could not save the event." });
+  }
+});
+
+// DELETE /api/staff/chapter-events/:id - remove an event. Blocked once attendance/CEUs were recorded (cancel it instead).
+router.delete("/chapter-events/:id", requireStaffAuth, async (req, res) => {
+  try {
+    const ev = await ChapterEvent.findById(req.params.id);
+    if (!ev) return res.status(404).json({ message: "Event not found." });
+    if (await ChapterEventRegistration.exists({ eventId: ev._id, attended: true })) {
+      return res.status(400).json({ message: "Attendance and CEUs are already recorded for this event, so it can't be deleted. Cancel it instead to keep the CEU records." });
+    }
+    const regs = await ChapterEventRegistration.find({ eventId: ev._id, status: "registered" }).lean();
+    if (ev.status === "published" && regs.length && ev.startsAt > new Date()) {
+      await Notification.insertMany(regs.map((r) => ({
+        recipientType: "candidate", recipientId: String(r.candidateId), type: "reminder",
+        title: `Cancelled: ${ev.title}`, message: `The event "${ev.title}" by ${ev.chapterName} has been cancelled.`,
+        meta: { source: "admin", senderName: "Talentera CEUs & Webinars", actionLabel: "View webinars" },
+      }))).catch(() => {});
+    }
+    if (ev.zoomManaged && ev.zoomMeetingId && zoom.isConfigured()) zoom.deleteMeeting(ev.zoomMeetingId).catch(() => {});
+    await ChapterEventRegistration.deleteMany({ eventId: ev._id });
+    await ev.deleteOne();
+    res.json({ message: "Event deleted." });
+  } catch (err) {
+    logger.error(`Delete chapter event error: ${err.message}`);
+    res.status(500).json({ message: "Could not delete the event." });
+  }
+});
+
+// GET /api/staff/chapter-events/:id/registrations
+router.get("/chapter-events/:id/registrations", requireStaffAuth, async (req, res) => {
+  try {
+    const evDoc = await ChapterEvent.findById(req.params.id).lean();
+    const regs = await ChapterEventRegistration.find({ eventId: req.params.id, status: "registered" }).populate("candidateId", "email stage1").sort({ registeredAt: 1 }).lean();
+    res.json({ zoomLinked: !!(evDoc && evDoc.zoomMeetingId), registrations: regs.map((r) => ({ ...(evDoc ? attendanceSummary(evDoc, r.zoomSeconds) : {}), id: r._id, name: (r.candidateId && r.candidateId.stage1 && r.candidateId.stage1.fullName) || "Candidate", email: (r.candidateId && r.candidateId.email) || "", registeredAt: r.registeredAt, joinedAt: r.joinedAt, zoomSyncedAt: r.zoomSyncedAt, attended: r.attended, ceusAwarded: r.ceusAwarded })) });
+  } catch (err) {
+    res.status(500).json({ message: "Failed to load registrations." });
+  }
+});
+
+// Saves matched seconds onto registrations; returns a summary for the staff screen.
+async function saveZoomSeconds(ev, rows) {
+  const regs = await ChapterEventRegistration.find({ eventId: ev._id, status: "registered" }).populate("candidateId", "email");
+  const { seconds, unmatched } = matchParticipants(rows, regs.map((r) => ({ id: r._id, email: r.candidateId && r.candidateId.email, registrantId: r.zoomRegistrantId })));
+  let matched = 0;
+  for (const r of regs) {
+    const s = seconds.get(String(r._id));
+    r.zoomSeconds = s || 0; r.zoomSyncedAt = new Date();
+    if (s) { matched += 1; if (!r.joinedAt) r.joinedAt = r.zoomSyncedAt; }
+    await r.save();
+  }
+  return { registered: regs.length, matched, notMatched: regs.length - matched, unmatchedEmails: [...new Set(unmatched.map((u) => u.email).filter(Boolean))].slice(0, 20) };
+}
+
+// POST /api/staff/chapter-events/:id/zoom-sync - pull the Zoom participant report and match it to registrations
+router.post("/chapter-events/:id/zoom-sync", requireStaffAuth, async (req, res) => {
+  try {
+    const ev = await ChapterEvent.findById(req.params.id).lean();
+    if (!ev) return res.status(404).json({ message: "Event not found." });
+    if (!ev.zoomMeetingId) return res.status(400).json({ message: "This event has no Zoom meeting linked. Edit the event and create or link one, or import the Zoom report file instead." });
+    if (!zoom.isConfigured()) return res.status(400).json({ message: "Zoom is not connected on the server yet (ZOOM_ACCOUNT_ID / ZOOM_CLIENT_ID / ZOOM_CLIENT_SECRET)." });
+    if (new Date(ev.endsAt || ev.startsAt) > new Date(Date.now() + 60 * 60 * 1000)) return res.status(400).json({ message: "The session has not finished yet. Sync after it ends (Zoom publishes the report a few minutes later)." });
+    const parts = await zoom.getParticipants(ev.zoomMeetingId);
+    const rows = parts.map((p) => ({ email: p.user_email || "", registrantId: p.registrant_id || "", join: Date.parse(p.join_time), leave: Date.parse(p.leave_time), seconds: p.duration })).filter((p) => !Number.isNaN(p.join) && !Number.isNaN(p.leave));
+    const out = await saveZoomSeconds(ev, rows);
+    res.json({ message: `Zoom report synced: ${out.matched} of ${out.registered} registered members found in the meeting.`, ...out });
+  } catch (err) {
+    logger.error(`Zoom sync error: ${err.message}`);
+    res.status(err.status && err.status < 500 ? 400 : 500).json({ message: err.message || "Could not sync from Zoom." });
+  }
+});
+
+// POST /api/staff/chapter-events/:id/import-report { csv } - for meetings hosted on someone else's Zoom: paste/upload the participant report they export
+router.post("/chapter-events/:id/import-report", requireStaffAuth, async (req, res) => {
+  try {
+    const ev = await ChapterEvent.findById(req.params.id).lean();
+    if (!ev) return res.status(404).json({ message: "Event not found." });
+    const rows = parseReportCsv(req.body && req.body.csv);
+    if (!rows.length) return res.status(400).json({ message: "Could not read any participants. Use the participant report exported from Zoom (it needs the email, join time, leave time or duration columns)." });
+    const out = await saveZoomSeconds(ev, rows);
+    res.json({ message: `Report imported: ${out.matched} of ${out.registered} registered members found.`, ...out });
+  } catch (err) {
+    logger.error(`Import report error: ${err.message}`);
+    res.status(500).json({ message: "Could not import the report." });
+  }
+});
+
+// POST /api/staff/chapter-events/:id/attendance { registrationIds?: [], allQualified?: true, attended: true|false }
+router.post("/chapter-events/:id/attendance", requireStaffAuth, async (req, res) => {
+  try {
+    const ev = await ChapterEvent.findById(req.params.id).lean();
+    if (!ev) return res.status(404).json({ message: "Event not found." });
+    const attended = req.body.attended !== false;
+    const filter = { eventId: ev._id, status: "registered" };
+    if (req.body.allQualified) filter.zoomSyncedAt = { $ne: null }; // synced from Zoom, then narrowed below to those who stayed long enough
+    else if (Array.isArray(req.body.registrationIds) && req.body.registrationIds.length) filter._id = { $in: req.body.registrationIds };
+    else return res.status(400).json({ message: "Choose who attended." });
+    let regs = await ChapterEventRegistration.find(filter);
+    if (req.body.allQualified) regs = regs.filter((r) => attendanceSummary(ev, r.zoomSeconds).qualifies);
+    for (const r of regs) {
+      r.attended = attended; r.attendedAt = attended ? new Date() : null; r.ceusAwarded = attended ? ev.ceus || 0 : 0;
+      await r.save();
+      if (attended && (ev.ceus || 0) > 0) {
+        await Notification.create({
+          recipientType: "candidate", recipientId: String(r.candidateId), type: "system",
+          title: `${ev.ceus} CEU${ev.ceus === 1 ? "" : "s"} recorded`, message: `Your attendance at "${ev.title}" is confirmed. ${ev.ceus} CEU${ev.ceus === 1 ? " has" : "s have"} been added to your CEU record.${ev.ceuNote ? " " + ev.ceuNote : ""}`,
+          meta: { key: `ceu:${ev._id}:${r.candidateId}`, source: "admin", senderName: "Talentera CEUs & Webinars", actionLabel: "View my CEUs" },
+        }).catch(() => {});
+      }
+    }
+    res.json({ message: `${regs.length} attendance record${regs.length === 1 ? "" : "s"} updated.`, updated: regs.length });
+  } catch (err) {
+    logger.error(`Chapter attendance error: ${err.message}`);
+    res.status(500).json({ message: "Could not update attendance." });
+  }
+});
+
+module.exports = router;

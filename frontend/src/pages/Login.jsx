@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from "react";
+import ForgotPasswordModal from "../components/ForgotPasswordModal.jsx";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { useAuth } from "../context/AuthContext.jsx";
 import AuthLayout from "../components/AuthLayout.jsx";
@@ -15,6 +16,8 @@ export default function Login() {
 
   const [email, setEmail] = useState(emailParam);
   const [password, setPassword] = useState("");
+  const [showFp, setShowFp] = useState(false);
+  const [resetOk, setResetOk] = useState(false);
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
 
@@ -39,12 +42,26 @@ export default function Login() {
     }
   }
 
+  const openFp = () => {
+    if (!String(email).trim()) {
+      setResetOk(false);
+      setError("Enter your registered email above first, then click Forgot password.");
+      return;
+    }
+    setError("");
+    setResetOk(false);
+    setShowFp(true);
+  };
+
   return (
     <AuthLayout
       title="Welcome back"
       subtitle="Enter your credentials to access your candidate portal."
     >
       <form onSubmit={handleSubmit}>
+        {resetOk && (
+          <div style={{ background: "rgba(34,197,94,0.15)", border: "1px solid rgba(34,197,94,0.35)", color: "#16A34A", padding: "10px 14px", borderRadius: 8, fontSize: 13, marginBottom: 14 }}>Password updated. Sign in with your new password.</div>
+        )}
         <div className="form-group">
           <label>EMAIL ADDRESS</label>
           <input
@@ -70,8 +87,18 @@ export default function Login() {
           {submitting ? "Logging in…" : "Log In"}
         </button>
       </form>
+      <ForgotPasswordModal
+        open={showFp}
+        onClose={() => setShowFp(false)}
+        identifier={email}
+        forgotPath="/auth/forgot-password"
+        resetPath="/auth/reset-password"
+        identKey="email"
+        dark={true}
+        onDone={() => { setPassword(""); setResetOk(true); }}
+      />
       <p style={{ textAlign: "center", marginTop: 16, fontSize: "0.85rem" }}>
-        <Link to="/forgot-password" style={{ color: "rgba(255,255,255,0.65)", textDecoration: "none" }}>Forgot password?</Link>
+        <button type="button" onClick={openFp} style={{ background: "none", border: "none", padding: 0, color: "rgba(255,255,255,0.75)", fontWeight: 700, fontSize: 12.5, cursor: "pointer", fontFamily: "inherit" }}>Forgot password?</button>
       </p>
       <p style={{ textAlign: "center", marginTop: 10, fontSize: "0.9rem", color: "rgba(255,255,255,0.75)" }}>
         New to Talentera? <Link to="/register" style={{ color: "#E5A82E", fontWeight: 700, textDecoration: "none" }}>Create an account</Link>

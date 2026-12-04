@@ -12,9 +12,11 @@ const Candidate = require("../models/Candidate");
 const Company = require("../models/Company");
 const Job = require("../models/Job");
 const logger = require("./logger");
+const intl = require("./internationalAlerts");
+const intern = require("./internshipAlerts");
 const { sendTransactionalEmail, wrapEmailTemplate, isBrevoConfigured } = require("./email");
 
-const APP_URL = (process.env.APP_URL || "https://talentera-nine.vercel.app").replace(/\/$/, "");
+const APP_URL = require("./appUrl").appUrl();
 const BATCH_SIZE = 10;
 const BATCH_DELAY_MS = 400;
 
@@ -141,6 +143,14 @@ async function announcePostedJob(jobOrId) {
     if (!claimed) return false;
     const company = await Company.findById(claimed.companyId).select("companyName stage1a").lean();
     const info = describeJob(claimed.fields, company || {});
+    if (/^international/i.test(String(claimed.fields?.intl || ""))) {
+      setImmediate(() => intl.announceInternationalJob(intl.describeIntl(claimed.fields, company || {}, claimed.jobId)));
+      return true;
+    }
+    if (intern.isInternship(claimed.fields)) {
+      setImmediate(() => intern.announceInternship(intern.describeInternship(claimed.fields, company || {}, claimed.jobId)));
+      return true;
+    }
     setImmediate(() => sendToCandidates(info, `${claimed.jobId} ${info.title}`));
     return true;
   } catch (err) {
@@ -162,6 +172,14 @@ async function announceOnboardingJd(companyOrId) {
       .lean();
     if (!claimed) return false;
     const info = describeJob(claimed.stage9, claimed);
+    if (/^international/i.test(String(claimed.stage9?.intl || ""))) {
+      setImmediate(() => intl.announceInternationalJob(intl.describeIntl(claimed.stage9, claimed, claimed.jobId)));
+      return true;
+    }
+    if (intern.isInternship(claimed.stage9)) {
+      setImmediate(() => intern.announceInternship(intern.describeInternship(claimed.stage9, claimed, claimed.jobId)));
+      return true;
+    }
     setImmediate(() => sendToCandidates(info, `${claimed.jobId} ${info.title}`));
     return true;
   } catch (err) {

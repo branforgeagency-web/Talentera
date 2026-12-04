@@ -26,7 +26,7 @@ export default function ForgotPassword() {
   const [submitting, setSubmitting] = useState(false);
 
   const basePath = accountType === "company" ? "/company/auth" : "/auth";
-  const loginPath = accountType === "company" ? "/companies/login" : "/login";
+  const loginPath = accountType === "company" ? "/companies/register?tab=login" : "/login";
 
   async function handleRequestCode(e) {
     e.preventDefault();

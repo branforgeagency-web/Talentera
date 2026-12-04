@@ -6,6 +6,7 @@ export default function CandidateAcademyReferralsSection({
   referralsData,
   onRefresh,
   triggerToast,
+  hideHeader = false,
 }) {
   const [showDirectForm, setShowDirectForm] = useState(false);
   const [activeAcademyModal, setActiveAcademyModal] = useState(null);
@@ -163,15 +164,17 @@ export default function CandidateAcademyReferralsSection({
   };
 
   return (
-    <div className="page active" id="page-academy-referrals">
+    <div className="page active" id="page-academy-referrals" style={hideHeader ? { padding: 0 } : {}}>
       {/* PAGE HEADER */}
-      <div className="page-head">
-        <div className="page-eyebrow">Refer friends to training academies · Earn direct cash + loyalty pts</div>
-        <h1 className="page-title">Refer to Academy</h1>
-        <p className="page-sub">
-          Know someone thinking about medical coding? Refer them to any Talentera-partner academy. Big academies pay you DIRECTLY (₹2,500-4,000). Smaller academies route through Talentera (15% platform fee for payment infra). You choose which academy to share.
-        </p>
-      </div>
+      {!hideHeader && (
+        <div className="page-head">
+          <div className="page-eyebrow">Refer friends to training academies · Earn direct cash + loyalty pts</div>
+          <h1 className="page-title">Refer to Academy</h1>
+          <p className="page-sub">
+            Know someone thinking about medical coding? Refer them to any Talentera-partner academy. Big academies pay you DIRECTLY (₹2,500-4,000). Smaller academies route through Talentera (15% platform fee for payment infra). You choose which academy to share.
+          </p>
+        </div>
+      )}
 
       {/* EARNINGS SUMMARY BANNER */}
       <div style={{ background: 'linear-gradient(135deg, #E0F2FE, #F0F9FF)', border: '2px solid #0EA5E9', borderRadius: '18px', padding: '24px 28px', marginBottom: '20px' }}>

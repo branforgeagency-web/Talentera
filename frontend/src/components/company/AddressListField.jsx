@@ -2,7 +2,7 @@ import React, { useState } from "react";
 
 /**
  * Operating address list: one address per branch. Add the first address, then
- * "+ Add another branch address" for each additional branch.
+ * "+ Add another branch / office" for each additional branch.
  * Value = array of { branch, address }. A legacy plain-text value is shown as one entry.
  */
 export function normalizeAddresses(value) {
@@ -72,7 +72,7 @@ export default function AddressListField({ value, onCommit }) {
           <div style={{ fontSize: 12, fontWeight: 800, color: "#475569", marginBottom: 8 }}>
             {editing === "new" ? (list.length === 0 ? "Address" : `Address ${list.length + 1}`) : "Edit address"}
           </div>
-          <input style={{ ...input, marginBottom: 8 }} value={branch} onChange={(e) => setBranch(e.target.value)} placeholder="Branch / city (e.g. Hyderabad)" />
+          <input style={{ ...input, marginBottom: 8 }} value={branch} onChange={(e) => setBranch(e.target.value)} placeholder="Office label (e.g. Chennai – Head Office)" />
           <textarea style={{ ...input, minHeight: 74, resize: "vertical" }} value={address} onChange={(e) => setAddress(e.target.value)} placeholder="Full address (floor, building, street, city, state, PIN)" />
           {error && <div style={{ color: "#DC2626", fontSize: 12, marginTop: 6 }}>{error}</div>}
           <div style={{ display: "flex", gap: 8, marginTop: 10 }}>
@@ -90,7 +90,7 @@ export default function AddressListField({ value, onCommit }) {
 
       {editing === null && (
         <button type="button" onClick={() => open("new")} style={{ background: "#fff", border: "1.5px solid #0A1F3D", color: "#0A1F3D", padding: "9px 16px", borderRadius: 10, fontWeight: 800, fontSize: 13, cursor: "pointer" }}>
-          + Add another branch address
+          + Add another branch / office
         </button>
       )}
     </div>

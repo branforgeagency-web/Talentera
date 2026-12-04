@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from "react";
+import ForgotPasswordModal from "../components/ForgotPasswordModal.jsx";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { startOtpWidget } from "../utils/msg91Widget.js";
 import { safeJson } from "../utils/safeJson.js";
@@ -11,6 +12,8 @@ export default function AcademyLogin() {
   const [authMode, setAuthMode] = useState(initialMode); // "login" | "signup"
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [showFp, setShowFp] = useState(false);
+  const [resetOk, setResetOk] = useState(false);
   const [mobile, setMobile] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
@@ -99,6 +102,17 @@ export default function AcademyLogin() {
       setLoading(false);
     }
   }
+
+  const openFp = () => {
+    if (!String(email).trim()) {
+      setResetOk(false);
+      setError("Enter your registered email above first, then click Forgot password.");
+      return;
+    }
+    setError("");
+    setResetOk(false);
+    setShowFp(true);
+  };
 
   return (
     <div
@@ -303,6 +317,9 @@ export default function AcademyLogin() {
 
         {/* Auth Form */}
         <form onSubmit={handleSubmit}>
+        {resetOk && (
+          <div style={{ background: "rgba(34,197,94,0.15)", border: "1px solid rgba(34,197,94,0.35)", color: "#16A34A", padding: "10px 14px", borderRadius: 8, fontSize: 13, marginBottom: 14 }}>Password updated. Sign in with your new password.</div>
+        )}
           {/* EMAIL */}
           <div style={{ marginBottom: 16 }}>
             <label
@@ -374,6 +391,7 @@ export default function AcademyLogin() {
                 boxSizing: "border-box",
               }}
             />
+            {authMode === "login" && (<div style={{ textAlign: "right", marginTop: 6 }}><button type="button" onClick={openFp} style={{ background: "none", border: "none", padding: 0, color: "var(--gold)", fontWeight: 700, fontSize: 12.5, cursor: "pointer", fontFamily: "inherit" }}>Forgot password?</button></div>)}
           </div>
 
           {/* MOBILE (signup only) */}
@@ -458,6 +476,16 @@ export default function AcademyLogin() {
               : "Log In"}
           </button>
         </form>
+      <ForgotPasswordModal
+        open={showFp}
+        onClose={() => setShowFp(false)}
+        identifier={email}
+        forgotPath="/academy/forgot-password"
+        resetPath="/academy/reset-password"
+        identKey="email"
+        dark={true}
+        onDone={() => { setPassword(""); setResetOk(true); }}
+      />
 
         {/* Back to landing */}
         <div style={{ textAlign: "center", marginTop: 18 }}>

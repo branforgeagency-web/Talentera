@@ -1,7 +1,11 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
-import { useNavigate } from 'react-router-dom';
+import EmploymentFeedback from '../components/EmploymentFeedback.jsx';
+import ExperienceTracker from "../components/ExperienceTracker.jsx";
+import { useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import api from '../api/client';
+import InternationalPrefs from '../components/InternationalPrefs';
+import InternshipPrefs from '../components/InternshipPrefs';
 import CandidateResumeSection from '../components/CandidateResumeSection.jsx';
 import BadgeLogo, { badgeLogoSrc } from '../components/BadgeLogo.jsx';
 import AcademyProfileModal from '../components/AcademyProfileModal.jsx';
@@ -10,10 +14,13 @@ import SupportEnquiries from '../components/SupportEnquiries.jsx';
 import CandidateDocumentsSection from '../components/CandidateDocumentsSection.jsx';
 import BrowseJobsSection from '../components/BrowseJobsSection.jsx';
 import CandidateHiringSection from '../components/CandidateHiringSection.jsx';
+import CandidateReferAndEarnSection from '../components/CandidateReferAndEarnSection.jsx';
 import CandidateReferralPortalSection from '../components/CandidateReferralPortalSection.jsx';
 import CandidateEmployerReferralsSection from '../components/CandidateEmployerReferralsSection.jsx';
 import CandidateAcademyReferralsSection from '../components/CandidateAcademyReferralsSection.jsx';
 import CompanyFullDetails from '../components/CompanyFullDetails.jsx';
+import AcademyDirectory from '../components/AcademyDirectory.jsx';
+import ChapterWebinars from '../components/ChapterWebinars.jsx';
 import { isSelfTrainedCandidate } from '../data/wizardStages';
 import PassportSummary from '../components/passport/PassportSummary.jsx';
 import SCHEMA_PASSPORT from '../data/experiencedSchema.json';
@@ -294,6 +301,17 @@ export function calculateRealStageScore(profile) {
 
 export default function ExperiencedDashboard({ profile: propProfile, onEditStage }) {
   const navigate = useNavigate();
+  const routeLocation = useLocation();
+  const [jobsShowAll, setJobsShowAll] = useState(false);
+  useEffect(() => {
+    const t = routeLocation.state && routeLocation.state.openTab;
+    if (t) {
+      if (t === 'jobs') setJobsShowAll(true);
+      setActiveTab(t);
+      navigate(routeLocation.pathname, { replace: true, state: null });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [routeLocation.state]);
   const variant = 'experienced';
   const V = DASHBOARD_VARIANTS[variant];
   const [academyTestsPending, setAcademyTestsPending] = useState(0);
@@ -314,7 +332,7 @@ export default function ExperiencedDashboard({ profile: propProfile, onEditStage
   const [activeTab, setActiveTab] = useState('dashboard');
   const [companyFilter, setCompanyFilter] = useState('all');
   const [companyDetailApp, setCompanyDetailApp] = useState(null); // application shown in the My Companies detail popup
-  const PROFILE_GROUP = ['dashboard', 'profile', 'documents', 'resumes'];
+  const PROFILE_GROUP = ['dashboard', 'profile', 'documents', 'resumes', 'companydetails', 'academydirectory', 'ceuwebinars'];
   // Which hiring round the company has this candidate in (from the company's Hiring Rounds pipeline)
   const roundLabel = (app) => {
     const st = app?.hiringSummary?.stage;
@@ -373,6 +391,13 @@ export default function ExperiencedDashboard({ profile: propProfile, onEditStage
         >
           <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{SUBTAB_ICONS[key]}</svg>
           {label}
+          {key === 'documents' && vaultLoaded && ['10th Class Marks Memo', 'Intermediate Marks Memo', 'Graduation Marks Memo'].some((t) => !vaultDocs.some((d) => d.docType === t)) && (
+            <span title="Upload your 10th, Intermediate and Graduation marks memos" style={{ display: 'inline-flex', alignItems: 'center', gap: 6, background: '#FEF3C7', color: '#92400E', border: '1px solid #FCD34D', borderRadius: 999, padding: '2px 9px', fontSize: 11, fontWeight: 800, animation: 'docPulse 1.6s ease-in-out infinite' }}>
+              <span style={{ width: 7, height: 7, borderRadius: '50%', background: '#F59E0B' }} />
+              Upload docs
+            </span>
+          )}
+          <style>{'@keyframes docPulse { 0%,100% { box-shadow: 0 0 0 0 rgba(245,158,11,.5); } 50% { box-shadow: 0 0 0 6px rgba(245,158,11,0); } }'}</style>
         </button>
       ))}
     </div>
@@ -397,12 +422,15 @@ export default function ExperiencedDashboard({ profile: propProfile, onEditStage
     try {
       localStorage.setItem('talentera_active_stage', String(stageNum));
     } catch (e) {}
-    navigate(`/dashboard/${variant}?stage=${stageNum}`);
+    navigate(`/dashboard?stage=${stageNum}`);
     if (typeof onEditStage === 'function') {
       onEditStage(stageNum);
     }
   };
   const [profile, setProfile] = useState(propProfile || null);
+  const [empReviews, setEmpReviews] = useState([]);
+  const loadEmpReviews = () => { api.get('/candidate/employment/reviews').then((r) => setEmpReviews(r.data?.reviews || [])).catch(() => {}); };
+  useEffect(() => { loadEmpReviews(); }, []);
   const [loading, setLoading] = useState(!propProfile);
   const [showAddJobForm, setShowAddJobForm] = useState(false);
   const [toastMessage, setToastMessage] = useState(null);
@@ -417,7 +445,7 @@ export default function ExperiencedDashboard({ profile: propProfile, onEditStage
   const [submittingAcademyRef, setSubmittingAcademyRef] = useState(false);
   const [employerForm, setEmployerForm] = useState({ companyName: '', contactPerson: '', designation: '', workEmail: '', phone: '', hiringNeeds: '', hiringVolume: '', city: '', notes: '' });
   const [submittingEmployerRef, setSubmittingEmployerRef] = useState(false);
-  const [employmentForm, setEmploymentForm] = useState({ companyName: '', role: '', specialty: '', location: '', joiningDate: '', ctc: '', employmentType: 'Full Time · Permanent', uan: '', manager: '', project: '' });
+  const [employmentForm, setEmploymentForm] = useState({ companyName: '', role: '', specialty: '', location: '', joiningDate: '', endDate: '', ctc: '', employmentType: 'Full Time · Permanent', uan: '', manager: '', project: '' });
   const [savingEmployment, setSavingEmployment] = useState(false);
 
   // Real Database Collections
@@ -428,6 +456,7 @@ export default function ExperiencedDashboard({ profile: propProfile, onEditStage
   const [confirmingInviteId, setConfirmingInviteId] = useState(null);
   const [referrals, setReferrals] = useState([]);
   const [vaultDocs, setVaultDocs] = useState([]);
+  const [vaultLoaded, setVaultLoaded] = useState(false);
   const [notifications, setNotifications] = useState([]);
   const [unreadNotifCount, setUnreadNotifCount] = useState(0);
   const [showNotifDropdown, setShowNotifDropdown] = useState(false);
@@ -506,6 +535,7 @@ export default function ExperiencedDashboard({ profile: propProfile, onEditStage
       try {
         const resVault = await api.get('/candidate/vault');
         setVaultDocs(resVault.data?.documentVault || resVault.data?.documents || resVault.data?.vault || []);
+        setVaultLoaded(true);
       } catch (e) {}
 
       try {
@@ -560,7 +590,7 @@ export default function ExperiencedDashboard({ profile: propProfile, onEditStage
       setNotifications((prev) => prev.map((x) => (x._id === n._id ? { ...x, read: true } : x)));
       setUnreadNotifCount((c) => Math.max(0, c - 1));
     }
-    const tabFor = { hiring: 'hiring', applications: 'applications', companies: 'companies', invites: 'invites' };
+    const tabFor = { hiring: 'hiring', applications: 'applications', companies: 'companies', invites: 'invites', employment: 'employment' };
     const tab = tabFor[n.actionType];
     if (tab) { setActiveTab(tab); setShowNotifDropdown(false); }
   };
@@ -813,7 +843,7 @@ export default function ExperiencedDashboard({ profile: propProfile, onEditStage
       const res = await api.post('/candidate/employment', employmentForm);
       triggerToast(res.data?.message || 'Employment details saved successfully.');
       setShowAddJobForm(false);
-      setEmploymentForm({ companyName: '', role: '', specialty: '', location: '', joiningDate: '', ctc: '', employmentType: 'Full Time · Permanent', uan: '', manager: '', project: '' });
+      setEmploymentForm({ companyName: '', role: '', specialty: '', location: '', joiningDate: '', endDate: '', ctc: '', employmentType: 'Full Time · Permanent', uan: '', manager: '', project: '' });
       const resProfile = await api.get('/candidate/profile');
       setProfile(resProfile.data?.candidate || resProfile.data);
     } catch (err) {
@@ -1022,10 +1052,6 @@ export default function ExperiencedDashboard({ profile: propProfile, onEditStage
                 <span className="ico"><i className="fa-solid fa-book" /></span>
                 <span>{V.learningLabel}</span>
               </div>
-              <div data-tab="companydetails" className={'sb-item ' + (activeTab === 'companydetails' ? 'active' : '')} onClick={() => setActiveTab('companydetails')}>
-                <span className="ico"><i className="fa-solid fa-building" /></span>
-                <span>Company Full Details</span>
-              </div>
               <div data-tab="analytics" className={'sb-item ' + (activeTab === 'analytics' ? 'active' : '')} onClick={() => setActiveTab('analytics')}>
                 <span className="ico"><i className="fa-solid fa-chart-line" /></span>
                 <span>Career Analytics</span>
@@ -1034,26 +1060,16 @@ export default function ExperiencedDashboard({ profile: propProfile, onEditStage
           </div>
 
           <div className="sb-group">
-            <div className="sb-group-label"><i className="fa-solid fa-gift" style={{ marginRight: 6 }} />EARN · 3 ENGINES</div>
+            <div className="sb-group-label"><i className="fa-solid fa-gift" style={{ marginRight: 6 }} />EARN</div>
             <div className="sb-nav">
-              <div data-tab="refer" className={'sb-item ' + (activeTab === 'refer' ? 'active' : '')} onClick={() => setActiveTab('refer')}>
+              <div
+                data-tab="refer-and-earn"
+                className={'sb-item ' + (['refer-and-earn', 'refer', 'employer-referrals', 'academy-referrals'].includes(activeTab) ? 'active' : '')}
+                onClick={() => setActiveTab('refer-and-earn')}
+              >
                 <span className="ico"><i className="fa-solid fa-gift" /></span>
-                <span>Refer to Portal</span>
+                <span>Refer and Earn</span>
                 <span className="badge gold">{(referrals?.pointsWallet ?? profile?.pointsWallet ?? 50)} pts</span>
-              </div>
-              <div data-tab="employer-referrals" className={'sb-item ' + (activeTab === 'employer-referrals' ? 'active' : '')} onClick={() => setActiveTab('employer-referrals')}>
-                <span className="ico"><i className="fa-solid fa-building" /></span>
-                <span>Employer Referrals</span>
-                <span className="badge blue">Direct pay</span>
-              </div>
-              <div data-tab="academy-referrals" className={'sb-item ' + (activeTab === 'academy-referrals' ? 'active' : '')} onClick={() => setActiveTab('academy-referrals')}>
-                <span className="ico"><i className="fa-solid fa-school" /></span>
-                <span>Academy Referrals</span>
-                <span className="badge green">
-                  {(referrals?.academyReferrals?.filter(r => r.status === 'PAID')?.length || 0) > 0
-                    ? `₹${((referrals.academyReferrals.filter(r => r.status === 'PAID').length) * 2500).toLocaleString()}`
-                    : '₹0'}
-                </span>
               </div>
             </div>
           </div>
@@ -1089,7 +1105,7 @@ export default function ExperiencedDashboard({ profile: propProfile, onEditStage
 
         {/* MAIN CONTENT */}
         <main className="main">
-          {PROFILE_GROUP.includes(activeTab) && renderSubTabs([['dashboard', 'My Hub'], ['profile', 'My Profile'], ['documents', 'My Documents'], ['resumes', 'My Resumes']])}
+          {PROFILE_GROUP.includes(activeTab) && renderSubTabs([['dashboard', 'My Hub'], ['profile', 'My Profile'], ['documents', 'My Documents'], ['resumes', 'My Resumes'], ['companydetails', 'Company Information'], ['academydirectory', 'Academy Directory'], ['ceuwebinars', 'CEUs & Webinars']])}
           {COMPANIES_GROUP.includes(activeTab) && renderSubTabs([['companies', 'My Companies'], ['applications', 'My Applications'], ['invites', 'Interview Invites'], ['feedback', 'Feedback Vault']])}
           {activeTab === 'dashboard' && (
 <div className="page active" id="page-dashboard">
@@ -1662,6 +1678,8 @@ export default function ExperiencedDashboard({ profile: propProfile, onEditStage
           {activeTab === 'jobs' && (
             <div className="page active" id="page-jobs" style={{ padding: 0 }}>
               <BrowseJobsSection
+                key={jobsShowAll ? 'all' : 'mine'}
+                showAll={jobsShowAll}
                 candidate={profile}
                 applications={applications}
                 onApplied={(job) => {
@@ -1677,31 +1695,14 @@ export default function ExperiencedDashboard({ profile: propProfile, onEditStage
             </div>
           )}
 
-          {activeTab === 'refer' && (
-            <CandidateReferralPortalSection
-              candidate={profile}
-              referralsData={referrals}
-              onRefresh={fetchDashboardData}
-              triggerToast={triggerToast}
-            />
-          )}
-
-          {activeTab === 'employer-referrals' && (
-            <CandidateEmployerReferralsSection
+          {['refer-and-earn', 'refer', 'employer-referrals', 'academy-referrals'].includes(activeTab) && (
+            <CandidateReferAndEarnSection
               candidate={profile}
               referralsData={referrals}
               jobs={jobs}
               onRefresh={fetchDashboardData}
               triggerToast={triggerToast}
-            />
-          )}
-
-          {activeTab === 'academy-referrals' && (
-            <CandidateAcademyReferralsSection
-              candidate={profile}
-              referralsData={referrals}
-              onRefresh={fetchDashboardData}
-              triggerToast={triggerToast}
+              initialEngine={activeTab === 'employer-referrals' ? 'employer' : activeTab === 'academy-referrals' ? 'academy' : 'portal'}
             />
           )}
 
@@ -1751,6 +1752,10 @@ export default function ExperiencedDashboard({ profile: propProfile, onEditStage
           <div>
             <label style={{"display":"block","fontSize":"11.5px","fontWeight":"800","color":"var(--navy)","marginBottom":"6px","letterSpacing":".5px"}}><><i className="fa-solid fa-calendar-days" style={{ marginRight: 6 }} />Joining Date *</></label>
             <input type="date" value={employmentForm.joiningDate} onChange={(e) => setEmploymentForm({ ...employmentForm, joiningDate: e.target.value })} style={{"width":"100%","padding":"11px 14px","border":"1.5px solid var(--border)","borderRadius":"9px","fontSize":"13.5px","background":"var(--white)"}}/>
+          </div>
+          <div>
+            <label style={{"display":"block","fontSize":"11.5px","fontWeight":"800","color":"var(--navy)","marginBottom":"6px","letterSpacing":".5px"}}><><i className="fa-solid fa-calendar-check" style={{ marginRight: 6 }} />Last Working Date (only if you have left this job)</></label>
+            <input type="date" value={employmentForm.endDate || ''} min={employmentForm.joiningDate || undefined} max={new Date().toISOString().split('T')[0]} onChange={(e) => setEmploymentForm({ ...employmentForm, endDate: e.target.value })} style={{"width":"100%","padding":"11px 14px","border":"1.5px solid var(--border)","borderRadius":"9px","fontSize":"13.5px","background":"var(--white)"}}/>
           </div>
           <div>
             <label style={{"display":"block","fontSize":"11.5px","fontWeight":"800","color":"var(--navy)","marginBottom":"6px","letterSpacing":".5px"}}><><i className="fa-solid fa-sack-dollar" style={{ marginRight: 6 }} />Base CTC (₹ LPA) *</></label>
@@ -1813,6 +1818,8 @@ export default function ExperiencedDashboard({ profile: propProfile, onEditStage
       <div className="card" style={{"textAlign":"center","padding":"30px","color":"var(--gray-mute)"}}>No current employment on record. Click "Add New Employment" once you join a company.</div>
       )}
 
+      <ExperienceTracker onOpenJobs={() => { setJobsShowAll(true); setActiveTab('jobs'); }} reloadKey={(profile?.stage8?.employmentHistory || []).map((j) => `${j.id}:${j.endDate || ""}`).join("|")} onToast={triggerToast} onChanged={async () => { try { const r = await api.get('/candidate/profile'); setProfile(r.data?.candidate || r.data); } catch (e) { /* ignore */ } }} />
+
       <div style={{"marginTop":"24px"}}>
         <h3 style={{"fontSize":"16px","fontWeight":"800","color":"var(--navy)","margin":"0 0 14px","display":"flex","alignItems":"center","gap":"10px"}}><div className="mod-ico"><i className="fa-solid fa-calendar-days" /></div>Your Lifetime Employment History</h3>
         <div style={{"background":"var(--white)","border":"1px solid var(--border)","borderRadius":"14px","padding":"22px 26px"}}>
@@ -1822,9 +1829,10 @@ export default function ExperiencedDashboard({ profile: propProfile, onEditStage
             {profile.stage8.employmentHistory.map((job, idx) => (
               <div style={{"position":"relative","padding":"14px 0 18px"}} key={job.id || idx}>
                 <div style={{"position":"absolute","left":"-19px","top":"20px","width":"14px","height":"14px","background": job.status === 'active' ? 'var(--green)' : 'var(--gray-mute)',"border":"3px solid var(--white)","borderRadius":"50%"}}></div>
-                <div style={{"fontSize":"11px","color":"var(--gray-mute)","fontWeight":"800","letterSpacing":".4px"}}>{job.joiningDate ? new Date(job.joiningDate).toLocaleDateString('en-IN') : ''} · {job.status === 'active' ? 'ACTIVE' : 'PAST'}</div>
+                <div style={{"fontSize":"11px","color":"var(--gray-mute)","fontWeight":"800","letterSpacing":".4px"}}>{job.joiningDate ? new Date(job.joiningDate).toLocaleDateString('en-IN') : ''}{job.endDate ? ` → ${new Date(job.endDate).toLocaleDateString('en-IN')}` : ''} · {job.status === 'active' ? 'ACTIVE' : 'PAST'}</div>
                 <div style={{"fontSize":"14px","color":"var(--navy)","fontWeight":"800","marginTop":"3px"}}>{job.companyName} · {job.role}</div>
                 <div style={{"fontSize":"12px","color":"var(--gray-txt)","marginTop":"4px"}}>{job.ctc ? `₹${job.ctc} LPA · ` : ''}{job.location}</div>
+                <EmploymentFeedback job={job} reviews={empReviews} onSaved={loadEmpReviews} />
               </div>
             ))}
           </div>
@@ -1852,6 +1860,8 @@ export default function ExperiencedDashboard({ profile: propProfile, onEditStage
 )}
 
           {activeTab === 'companydetails' && <CompanyFullDetails />}
+          {activeTab === 'academydirectory' && <AcademyDirectory />}
+          {activeTab === 'ceuwebinars' && <ChapterWebinars />}
 
           {activeTab === 'analytics' && (
 <div className="page active" id="page-analytics">
@@ -1873,6 +1883,9 @@ export default function ExperiencedDashboard({ profile: propProfile, onEditStage
         <div className="placeholder-sub">Once you start applying to companies, your career metrics — shortlist rate, interview-to-offer rate, and more — will appear here.</div>
       </div>
       )}
+      <div style={{ marginTop: 8 }}>
+        <ExperienceTracker onOpenJobs={() => { setJobsShowAll(true); setActiveTab('jobs'); }} reloadKey={(profile?.stage8?.employmentHistory || []).map((j) => `${j.id}:${j.endDate || ""}`).join("|")} onToast={triggerToast} onChanged={async () => { try { const r = await api.get('/candidate/profile'); setProfile(r.data?.candidate || r.data); } catch (e) { /* ignore */ } }} />
+      </div>
     </div>
 )}
 
@@ -1894,6 +1907,8 @@ export default function ExperiencedDashboard({ profile: propProfile, onEditStage
           <h3 style={{"fontSize":"15px","fontWeight":"800","color":"var(--navy)","margin":"0 0 12px"}}>Notifications</h3>
           <div className="setting-row"><div><div className="setting-label">WhatsApp Updates</div><div className="setting-desc">Jobs, companies, training &amp; reminders (twice a week)</div></div><div className={"toggle " + (updatePrefs.whatsapp ? "on" : "")} onClick={() => toggleUpdatePref('whatsapp')}></div></div>
           <div className="setting-row"><div><div className="setting-label">Email Updates</div><div className="setting-desc">Jobs, companies, training &amp; reminders (twice a week)</div></div><div className={"toggle " + (updatePrefs.email ? "on" : "")} onClick={() => toggleUpdatePref('email')}></div></div>
+          <InternationalPrefs />
+          <InternshipPrefs />
           <div className="setting-row"><div><div className="setting-label">SMS on Interview</div><div className="setting-desc">Urgent slot reminders</div></div><div className="toggle on" onClick={(e) => e.currentTarget.classList.toggle("on")}></div></div>
           <div className="setting-row"><div><div className="setting-label">Learning Reminders</div><div className="setting-desc">Daily practice nudge</div></div><div className="toggle" onClick={(e) => e.currentTarget.classList.toggle("on")}></div></div>
         </div>

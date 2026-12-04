@@ -11,16 +11,18 @@ const router = express.Router();
 
 const MAX_LOGINS_PER_BRANCH = 5;
 const MAX_LOGINS_TOTAL = 50;
-const ROLES = ["branch_admin", "recruiter", "viewer"];
+const ROLES = ["branch_admin", "recruiter", "viewer", "panel_member"];
+const MAX_PANEL_MEMBERS = 10; // panel members are not counted against the per-branch login limit
 const ROLE_NAMES = {
   branch_admin: "Branch Admin",
   recruiter: "Recruiter",
   viewer: "Viewer (Read Only)",
+  panel_member: "Interview Panel Member",
 };
 const emailRe = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-const APP_URL = process.env.APP_URL || "https://talentera.in";
-const COMPANY_LOGIN_URL = `${APP_URL}/companies/login`;
+const APP_URL = require("../utils/appUrl").appUrl();
+const COMPANY_LOGIN_URL = `${APP_URL}/companies/register?tab=login`;
 
 /**
  * Dispatch credentials to newly added branch team member via Email & SMS.
@@ -154,6 +156,9 @@ router.post("/", async (req, res) => {
     const password = String(req.body.password || "");
     const mobile = String(req.body.mobile || "").trim();
     const designation = String(req.body.designation || "").trim();
+    const responsibility = String(req.body.responsibility || "").trim().slice(0, 200);
+    const rounds = (Array.isArray(req.body.rounds) ? req.body.rounds : []).filter((r) => ["technical", "hr"].includes(r));
+    const interviewLimit = Math.max(0, Math.min(500, parseInt(req.body.interviewLimit, 10) || 0));
 
     if (!name) return res.status(400).json({ message: "Enter the person's name." });
     if (!emailRe.test(email)) return res.status(400).json({ message: "Enter a valid email address." });
@@ -167,7 +172,10 @@ router.post("/", async (req, res) => {
       CompanyUser.countDocuments({ companyId: req.companyId }),
     ]);
     if (companyTaken || userTaken) return res.status(409).json({ message: "This email already has a login. Use a different email." });
-    if (branchCount >= MAX_LOGINS_PER_BRANCH) {
+    if (role === "panel_member") {
+      const panelCount = await CompanyUser.countDocuments({ companyId: req.companyId, role: "panel_member" });
+      if (panelCount >= MAX_PANEL_MEMBERS) return res.status(400).json({ message: `Maximum ${MAX_PANEL_MEMBERS} panel members reached.` });
+    } else if (branchCount >= MAX_LOGINS_PER_BRANCH) {
       return res.status(400).json({ message: `Branch "${branch}" already has ${MAX_LOGINS_PER_BRANCH} logins (the maximum). Remove one first.` });
     }
     if (totalCount >= MAX_LOGINS_TOTAL) return res.status(400).json({ message: `Maximum ${MAX_LOGINS_TOTAL} team logins reached.` });
@@ -183,6 +191,9 @@ router.post("/", async (req, res) => {
       designation,
       branch,
       role,
+      responsibility: role === "panel_member" ? responsibility : "",
+      rounds: role === "panel_member" ? rounds : [],
+      interviewLimit: role === "panel_member" ? interviewLimit : 0,
       passwordHash: await bcrypt.hash(password, 10),
       createdByName: (head && (head.contactName || head.companyName)) || "Head admin",
     });
@@ -231,7 +242,7 @@ router.put("/:id", async (req, res) => {
     if (req.body.branch !== undefined) {
       const b = String(req.body.branch).trim();
       if (!b) return res.status(400).json({ message: "Branch cannot be empty." });
-      if (b.toLowerCase() !== String(user.branch).toLowerCase()) {
+      if (user.role !== "panel_member" && b.toLowerCase() !== String(user.branch).toLowerCase()) {
         const count = await CompanyUser.countDocuments({
           companyId: req.companyId,
           _id: { $ne: user._id },
@@ -241,7 +252,16 @@ router.put("/:id", async (req, res) => {
       }
       user.branch = b;
     }
+    if (req.body.responsibility !== undefined) user.responsibility = String(req.body.responsibility).trim().slice(0, 200);
+    if (req.body.rounds !== undefined) user.rounds = (Array.isArray(req.body.rounds) ? req.body.rounds : []).filter((r) => ["technical", "hr"].includes(r));
+    if (req.body.interviewLimit !== undefined) user.interviewLimit = Math.max(0, Math.min(500, parseInt(req.body.interviewLimit, 10) || 0));
     if (req.body.active !== undefined) user.active = !!req.body.active;
+    if (req.body.isBackupAdmin !== undefined) {
+      const on = !!req.body.isBackupAdmin;
+      if (on && !["branch_admin", "recruiter"].includes(user.role)) return res.status(400).json({ message: "Backup admin must be a Branch Admin or Recruiter login (not a panel member or viewer)." });
+      user.isBackupAdmin = on;
+    }
+    if (user.role !== "branch_admin" && user.role !== "recruiter") user.isBackupAdmin = false;
 
     let passwordChanged = false;
     let newPassword = "";

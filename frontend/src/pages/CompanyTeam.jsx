@@ -7,8 +7,10 @@ const ROLE_LABELS = {
   branch_admin: "Branch Admin",
   recruiter: "Recruiter",
   viewer: "View only",
+  panel_member: "Interview panel member",
 };
 const ROLE_HELP = {
+  panel_member: "Sees only the candidates you allocate to them. Can score, give feedback and recommend - cannot decide, approve or release offers.",
   branch_admin: "Posts jobs and manages applicants for the company.",
   recruiter: "Posts jobs and handles applicants.",
   viewer: "Can look at everything but cannot change anything.",
@@ -32,7 +34,7 @@ export default function CompanyTeam() {
   const [msg, setMsg] = useState({ type: "", text: "" });
   const [saving, setSaving] = useState(false);
   const [lastCreated, setLastCreated] = useState(null);
-  const emptyForm = { name: "", email: "", mobile: "", designation: "", branch: "", role: "recruiter", password: "" };
+  const emptyForm = { name: "", email: "", mobile: "", designation: "", branch: "", role: "recruiter", password: "", responsibility: "", rounds: [], interviewLimit: "" };
   const [form, setForm] = useState(emptyForm);
 
   async function load() {
@@ -173,6 +175,26 @@ export default function CompanyTeam() {
               </select>
               <div style={{ fontSize: 11, color: "#64748B", marginTop: 4 }}>{ROLE_HELP[form.role]}</div>
             </div>
+            {form.role === "panel_member" && (
+              <>
+                <div>
+                  <label style={labelStyle}>RESPONSIBILITY</label>
+                  <input style={inputStyle} value={form.responsibility} onChange={(e) => setForm({ ...form, responsibility: e.target.value })} placeholder="e.g. Technical - coding & audit" />
+                </div>
+                <div>
+                  <label style={labelStyle}>INTERVIEW ROUNDS</label>
+                  <div style={{ display: "flex", gap: 14, padding: "10px 0", fontSize: 13 }}>
+                    {[["technical", "Technical"], ["hr", "HR"]].map(([k, l]) => (
+                      <label key={k}><input type="checkbox" checked={form.rounds.includes(k)} onChange={(e) => setForm({ ...form, rounds: e.target.checked ? [...form.rounds, k] : form.rounds.filter((x) => x !== k) })} /> {l}</label>
+                    ))}
+                  </div>
+                </div>
+                <div>
+                  <label style={labelStyle}>MAX CANDIDATES TO INTERVIEW</label>
+                  <input style={inputStyle} type="number" min="0" value={form.interviewLimit} onChange={(e) => setForm({ ...form, interviewLimit: e.target.value })} placeholder="e.g. 20 (blank = no limit)" />
+                </div>
+              </>
+            )}
             <div>
               <label style={labelStyle}>DESIGNATION</label>
               <input style={inputStyle} value={form.designation} onChange={(e) => setForm({ ...form, designation: e.target.value })} placeholder="e.g. HR Manager" />
@@ -215,6 +237,7 @@ export default function CompanyTeam() {
                   <div style={{ flex: "1 1 220px", minWidth: 0 }}>
                     <div style={{ fontWeight: 700, fontSize: 14 }}>{u.name}{!u.active && <span style={{ marginLeft: 8, fontSize: 10, fontWeight: 800, color: "#B91C1C", background: "#FEE2E2", padding: "2px 6px", borderRadius: 4 }}>DISABLED</span>}</div>
                     <div style={{ fontSize: 12, color: "#64748B" }}>{u.email}{u.designation ? ` · ${u.designation}` : ""}</div>
+                    {u.role === "panel_member" && <div style={{ fontSize: 11.5, color: "#1D4ED8", marginTop: 2 }}>{u.responsibility || "Panel member"} · {(u.rounds || []).length ? u.rounds.join(" + ") : "any round"} · limit {u.interviewLimit || "none"}</div>}
                     <div style={{ fontSize: 11, color: "#94A3B8", marginTop: 2 }}>{u.lastLoginAt ? `Last login ${new Date(u.lastLoginAt).toLocaleString()}` : "Never logged in"}</div>
                   </div>
                   <select value={u.role} onChange={(e) => update(u, { role: e.target.value }, `${u.name} is now ${ROLE_LABELS[e.target.value]}.`)} style={{ ...inputStyle, width: 150, padding: "8px 10px", fontSize: 13 }}>

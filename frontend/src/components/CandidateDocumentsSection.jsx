@@ -8,11 +8,20 @@ const CATEGORY_TABS = [
   { id: 'assessments', label: 'Assessments & Scorecards', icon: <i className="fa-solid fa-chart-simple" /> },
   { id: 'training', label: 'Training & Academies', icon: <i className="fa-solid fa-school" /> },
   { id: 'identity', label: 'Identity & KYC', icon: <i className="fa-solid fa-id-card" /> },
+  { id: 'edudocs', label: 'Educational Docs', icon: <i className="fa-solid fa-book-open" /> },
   { id: 'education', label: 'Academic Degrees', icon: <i className="fa-solid fa-scroll" /> },
   { id: 'resume_exp', label: 'Resumes & Employment', icon: <i className="fa-solid fa-briefcase" /> },
 ];
 
+const EDU_SLOTS = [
+  { id: '10th Class Marks Memo', label: '10th Class Marks Memo' },
+  { id: 'Intermediate Marks Memo', label: 'Intermediate Marks Memo' },
+  { id: 'Graduation Marks Memo', label: 'Graduation Marks Memo' },
+  { id: 'Other Educational Document', label: 'Any other documents' },
+];
+
 const UPLOAD_DOC_TYPES = [
+  ...EDU_SLOTS.map((t) => ({ id: t.id, label: t.label, icon: <i className="fa-solid fa-scroll" /> })),
   { id: 'AAPC / Professional Certification', label: 'AAPC / Professional Certification', icon: <i className="fa-solid fa-graduation-cap" /> },
   { id: 'Degree Certificate / Diploma', label: 'Degree Certificate / Diploma', icon: <i className="fa-solid fa-scroll" /> },
   { id: 'Academic Marksheet / Transcript', label: 'Academic Marksheet / Transcript', icon: <i className="fa-solid fa-chart-simple" /> },
@@ -386,6 +395,9 @@ export default function CandidateDocumentsSection({ candidate, onVaultUpdated, o
     if (activeCategory === 'identity') {
       return type.includes('government') || type.includes('id') || type.includes('aadhaar') || stage.includes('stage 01');
     }
+    if (activeCategory === 'edudocs') {
+      return Boolean(doc.isEducationDoc) || EDU_SLOTS.some((t) => t.id === doc.docType);
+    }
     if (activeCategory === 'education') {
       return type.includes('degree') || type.includes('diploma') || type.includes('marksheet') || type.includes('transcript');
     }
@@ -562,6 +574,38 @@ export default function CandidateDocumentsSection({ candidate, onVaultUpdated, o
           <div style={{ fontSize: 11.5, color: '#94A3B8', marginTop: 2 }}>
             Tamper-evident verification repository
           </div>
+        </div>
+      </div>
+
+      {/* Educational documents checklist */}
+      <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 12, padding: '14px 18px', marginBottom: 16 }}>
+        <style>{'@keyframes eduDotPulse { 0%,100% { box-shadow: 0 0 0 0 rgba(239,68,68,.5); } 50% { box-shadow: 0 0 0 6px rgba(239,68,68,0); } }'}</style>
+        <div style={{ fontSize: 13, fontWeight: 800, color: '#0F1B3D' }}>Educational documents</div>
+        <div style={{ fontSize: 12, color: '#64748B', margin: '2px 0 10px' }}>
+          Upload your marks memos here. Companies see them only after they shortlist you or when you reach their HR round. Until then they stay locked.
+        </div>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: 10 }}>
+          {EDU_SLOTS.map((slot) => {
+            const have = documents.filter((d) => d.docType === slot.id);
+            return (
+              <div key={slot.id} style={{ position: 'relative', border: '1px solid ' + (have.length ? '#86EFAC' : '#E2E8F0'), background: have.length ? '#F0FDF4' : '#F8FAFC', borderRadius: 10, padding: '10px 12px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                {!have.length && slot.id !== 'Other Educational Document' && (
+                  <span title="Pending upload" style={{ position: 'absolute', top: -5, right: -5, width: 12, height: 12, borderRadius: '50%', background: '#EF4444', border: '2px solid #FFFFFF', animation: 'eduDotPulse 1.5s ease-in-out infinite' }} />
+                )}
+                <div>
+                  <div style={{ fontSize: 12.5, fontWeight: 700, color: '#0F1B3D' }}>{slot.label}</div>
+                  <div style={{ fontSize: 11.5, color: have.length ? '#15803D' : '#94A3B8' }}>{have.length ? `Uploaded${have.length > 1 ? ` (${have.length})` : ''}` : 'Not uploaded'}</div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => { setUploadDocType(slot.id); setUploadTitle(slot.label); setUploadFile(null); setUploadError(''); setShowUploadModal(true); }}
+                  style={{ border: '1px solid #CBD5E1', background: '#FFFFFF', borderRadius: 8, padding: '5px 10px', fontSize: 12, fontWeight: 700, cursor: 'pointer', color: '#0F1B3D', whiteSpace: 'nowrap' }}
+                >
+                  {have.length && slot.id !== 'Other Educational Document' ? 'Replace' : '+ Upload'}
+                </button>
+              </div>
+            );
+          })}
         </div>
       </div>
 

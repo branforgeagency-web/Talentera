@@ -9,7 +9,6 @@ import ForCompanies from "./pages/ForCompanies.jsx";
 import ForCandidates from "./pages/ForCandidates.jsx";
 import ForAcademies from "./pages/ForAcademies.jsx";
 import CompanyRegister from "./pages/CompanyRegister.jsx";
-import CompanyLogin from "./pages/CompanyLogin.jsx";
 import CompanyPortal from "./pages/CompanyPortal.jsx";
 import CompanyDashboardSetup from "./pages/CompanyDashboardSetup.jsx";
 import CompanyApplicants from "./pages/CompanyApplicants.jsx";
@@ -35,10 +34,12 @@ import CollegeRegister from "./pages/CollegeRegister.jsx";
 import CollegePortal from "./pages/CollegePortal.jsx";
 import RequireAuth from "./components/RequireAuth.jsx";
 import DashboardEntry from "./components/DashboardEntry.jsx";
+import UnifiedDashboard from "./components/UnifiedDashboard.jsx";
 import CompanyRequireAuth from "./components/CompanyRequireAuth.jsx";
 import CollegeRequireAuth from "./components/CollegeRequireAuth.jsx";
 
 import CompanyTeam from "./pages/CompanyTeam.jsx";
+import PanelInterviews from "./pages/PanelInterviews.jsx";
 export default function App() {
   return (
     <Routes>
@@ -68,8 +69,9 @@ export default function App() {
           </CompanyRequireAuth>
         }
       />
+      <Route path="/companies/panel" element={<CompanyRequireAuth panelPage><PanelInterviews /></CompanyRequireAuth>} />
       <Route path="/companies/register" element={<CompanyRegister />} />
-      <Route path="/companies/login" element={<CompanyLogin />} />
+      <Route path="/companies/login" element={<Navigate to="/companies/register?tab=login" replace />} />
       <Route
         path="/companies/directory"
         element={
@@ -139,21 +141,15 @@ export default function App() {
       {/* Separate candidate dashboards. The signup choice (Fresher / Experienced) decides
           which one opens; /dashboard and any other /dashboard/* path forward to it. */}
       <Route
-        path="/dashboard/fresher"
+        path="/dashboard"
         element={
           <RequireAuth>
-            <CandidateWizard key="fresher" portal="fresher" />
+            <UnifiedDashboard />
           </RequireAuth>
         }
       />
-      <Route
-        path="/dashboard/experienced"
-        element={
-          <RequireAuth>
-            <CandidateWizard key="experienced" portal="experienced" />
-          </RequireAuth>
-        }
-      />
+      <Route path="/dashboard/fresher" element={<DashboardEntry />} />
+      <Route path="/dashboard/experienced" element={<DashboardEntry />} />
       <Route
         path="/dashboard/*"
         element={

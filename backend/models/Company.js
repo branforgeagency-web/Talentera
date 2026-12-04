@@ -41,6 +41,9 @@ const CompanySchema = new mongoose.Schema(
       default: [],
     },
 
+    // Candidate-facing company profile written by the Talentera team (shown in the candidate
+    // dashboard "Company Full Details" only when published). See routes/staff.js.
+    candidateProfile: { type: mongoose.Schema.Types.Mixed, default: null },
     // Stage 1A: Account & KYC (12 fields)
     stage1a: { type: mongoose.Schema.Types.Mixed, default: null },
     // Stage 1B: Point of Contact (4 fields)

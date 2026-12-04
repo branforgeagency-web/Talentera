@@ -138,6 +138,13 @@ async function requireCompanyAuth(req, res, next) {
         return res.status(401).json({ message: "This login has been disabled or removed by your company admin." });
       }
       req.companyUser = sub;
+      // Panel members only reach their own interview screens (routes/panelAccess.js) and their session check.
+      if (sub.role === "panel_member") {
+        const url = String(req.originalUrl || "").split("?")[0];
+        if (!/^\/api\/company\/(auth\/me|hiring\/panel\/)/.test(url)) {
+          return res.status(403).json({ message: "Panel member logins can only open their assigned interviews." });
+        }
+      }
       // Read-only logins can look but not change anything.
       if (sub.role === "viewer" && !["GET", "HEAD", "OPTIONS"].includes(req.method)) {
         return res.status(403).json({ message: "Your login is view-only. Ask your head admin for edit access." });

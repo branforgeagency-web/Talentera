@@ -27,10 +27,10 @@ app.use("/api/candidate/hiring", candidateRouter);
 
 const candId = "60d0fe4f5311236168a109dd";
 const token = signToken(candId, "candidate");
-const respond = (accept) => request(app).post("/api/candidate/hiring/offers/a1/respond").set("Authorization", `Bearer ${token}`).send({ accept });
+const respond = (accept) => request(app).post("/api/candidate/hiring/offers/64b000000000000000000a01/respond").set("Authorization", `Bearer ${token}`).send({ accept });
 
 const mkApp = (status = "sent") => ({
-  _id: "a1", companyId: "c1", candidateId: { _id: candId, email: "x@y.in", stage1: { fullName: "Sruthi" } },
+  _id: "64b000000000000000000a01", companyId: "c1", candidateId: { _id: candId, email: "x@y.in", stage1: { fullName: "Sruthi" } },
   hiring: { stage: "offered", audit: [], offer: { status, role: "Junior Coder", ctc: 3, joinDate: "2026-11-10" } },
   markModified: jest.fn(), save: jest.fn().mockResolvedValue(),
 });

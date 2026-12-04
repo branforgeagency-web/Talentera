@@ -64,8 +64,7 @@ class MessageCentralService {
     let safeRedirect = (
       redirectionUrl ||
       process.env.MESSAGECENTRAL_REDIRECT_URL ||
-      "https://localhost:5173/wizard?stage=1&mc_done=1" ||
-      "https://talentera-nine.vercel.app/wizard?stage=1&mc_done=1"
+      `${require("./appUrl").appUrl()}/wizard?stage=1&mc_done=1`
     ).trim();
 
     // Message Central strictly requires redirect_url to start with https://

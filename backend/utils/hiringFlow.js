@@ -25,6 +25,14 @@ function ensureHiring(app) {
   return app.hiring;
 }
 
+const ROUND_ORDER = ["exam", "technical", "hr"];
+const roundOn = (setup, r) => !setup || !setup.workflow || setup.workflow[r] !== false;
+/** First enabled round after `from` (null = before the first round); "approval" when none are left. */
+function nextRound(setup, from) {
+  const start = from ? ROUND_ORDER.indexOf(from) + 1 : 0;
+  return ROUND_ORDER.slice(start).find((r) => roundOn(setup, r)) || "approval";
+}
+
 function setStage(app, stage) {
   const h = ensureHiring(app);
   h.stage = stage;
@@ -124,7 +132,7 @@ async function notifyCandidate(app, { title, message, type = "hiring_update", co
       toName: name || "there",
       subject: title,
       html: wrapEmailTemplate(title, emailHtml || `<p style="margin:0 0 12px;">Dear ${name || "Candidate"},</p><p style="margin:0 0 12px;">${message}</p>`, {
-        cta: { label: "Open Hiring Rounds", url: `${(process.env.FRONTEND_URL || "http://localhost:5173").replace(/\/$/, "")}/login` },
+        cta: { label: "Open Hiring Rounds", url: `${require("./appUrl").appUrl()}/login` },
         preheader: message,
       }),
     }).catch((err) => logger.warn(`Hiring email failed for ${email}: ${err.message}`));
@@ -163,5 +171,5 @@ function gradeExam(questions, answers) {
 
 module.exports = {
   STAGES, STAGE_TO_STATUS, ensureHiring, setStage, audit, randomToken, buildMeetingLink,
-  pickPanel, pickHr, compositeScore, notifyCandidate, runParallel, gradeExam, pct, candidateText,
+  pickPanel, pickHr, nextRound, roundOn, compositeScore, notifyCandidate, runParallel, gradeExam, pct, candidateText,
 };

@@ -15,6 +15,7 @@ const { sendTransactionalEmail, wrapEmailTemplate } = require("../utils/email");
 const { cashfreeVerificationService } = require("../utils/cashfreeVerificationService");
 const { emitAcademyEvent } = require("../utils/academyEvents");
 const logger = require("../utils/logger");
+const { isEduDoc, eduUnlocked, eduDocsForCompany } = require("../utils/educationDocs");
 const { announcePostedJob, announceOnboardingJd } = require("../utils/jobAlerts");
 
 const router = express.Router();
@@ -258,7 +259,8 @@ router.put("/stage/:id", async (req, res) => {
   // (Custom rubrics and ATS / webhook integrations are open to every plan.)
 
   const key = `stage${stageId}`;
-  company[key] = { ...(company[key] || {}), ...req.body };
+  const incoming = stageId === "2" ? require("../utils/companyProfileView").sanitizeProfileStage(req.body) : req.body;
+  company[key] = { ...(company[key] || {}), ...incoming };
   if (stageId === "9") {
     syncSpecialtyString(company[key]);
   }
@@ -758,7 +760,7 @@ router.put("/jobs/:id", async (req, res) => {
 // pagination on list endpoints."
 // What a company is allowed to see about one candidate (contact masking by KYC, scores and
 // certificates by plan). Shared by the applicants list and the JD-matched candidate pull.
-function formatCandidateForCompany(candidate, isKycVerified, plan) {
+function formatCandidateForCompany(candidate, isKycVerified, plan, application = null) {
     const rawMobile = candidate.stage1?.mobile || candidate.mobile || "";
     const rawEmail = candidate.email || "";
 
@@ -829,11 +831,14 @@ function formatCandidateForCompany(candidate, isKycVerified, plan) {
         ...(candidate.stage5 || {}),
         videoUrl: candidate.stage5?.selfIntroVideoUrl || candidate.stage5?.videoUrl || candidate.stage5?.proctoredInterviewVideoUrl || candidate.stage5?.url || candidate.stage5?.fileUrl || candidate.stage5?.videoFileName || candidate.stage8?.aiInterview?.videoUrl || candidate.videoUrl || null,
       },
+      selfIntroVideoUrl: candidate.stage5?.selfIntroVideoUrl || candidate.stage5?.videoUrl || candidate.videoUrl || null,
+      assessmentVideoUrl: (candidate.stage5?.proctoredInterviewVideoUrl || candidate.stage8?.aiInterview?.videoUrl || null) !== (candidate.stage5?.selfIntroVideoUrl || candidate.stage5?.videoUrl || candidate.videoUrl || null) ? (candidate.stage5?.proctoredInterviewVideoUrl || candidate.stage8?.aiInterview?.videoUrl || null) : null,
       videoUrl: candidate.stage5?.selfIntroVideoUrl || candidate.stage5?.videoUrl || candidate.stage5?.proctoredInterviewVideoUrl || candidate.stage5?.url || candidate.stage5?.fileUrl || candidate.stage5?.videoFileName || candidate.stage8?.aiInterview?.videoUrl || candidate.videoUrl || null,
       liveCharts: canViewScoresAndCerts ? { ...s6, realChartCount } : { masked: true },
       summary: stage7ForCompany,
       employmentStatus: candidate.stage8 || {},
-      documentVault: canViewScoresAndCerts ? (candidate.documentVault || []) : [],
+      documentVault: canViewScoresAndCerts ? (candidate.documentVault || []).filter((d) => !isEduDoc(d)) : [],
+      educationDocs: eduDocsForCompany(candidate, isKycVerified && eduUnlocked(application), application?._id || application?.id),
       // Education (Stage 1) and the candidate's resume file / live resume for the applicant detail popup
       education: {
         degree: candidate.stage1?.degree || candidate.stage1?.degreeName || "",
@@ -913,7 +918,7 @@ router.get("/applications", async (req, res) => {
       rejectionDetails: app.rejectionDetails || "",
       createdAt: app.createdAt,
       isKycVerified,
-      candidate: formatCandidateForCompany(candidate, isKycVerified, plan),
+      candidate: formatCandidateForCompany(candidate, isKycVerified, plan, app),
     };
   });
 
@@ -1049,6 +1054,48 @@ router.get("/matched-candidates", async (req, res) => {
   } catch (err) {
     logger.error(`Matched candidates error: ${err.message}`);
     res.status(500).json({ message: "Failed to load matched candidates." });
+  }
+});
+
+// GET /api/company/candidate-resume/:candidateId - the resume the candidate built in their dashboard
+// (Stage 7 Resume Studio), for the recruiter to view. Needs a KYC-verified company; no ID proofs,
+// password hash or document vault are returned.
+router.get("/candidate-resume/:candidateId", async (req, res) => {
+  try {
+    const id = String(req.params.candidateId || "");
+    if (!/^[a-f\d]{24}$/i.test(id)) return res.status(400).json({ message: "Invalid candidate." });
+    const company = await Company.findById(req.companyId);
+    const kyc = Boolean(company && (company.kycStatus === "verified" || company.kycVerifiedAt));
+    if (!kyc) return res.status(403).json({ message: "Resume is shown after Account & KYC verification." });
+    const c = await Candidate.findById(id).lean();
+    if (!c) return res.status(404).json({ message: "Candidate not found." });
+    const s1 = { ...(c.stage1 || {}) };
+    ["idProofUrl", "idDocName", "aadhaarNumber", "aadhaarLast4", "idNumber", "aadhaarRefId", "degreeCertUrl"].forEach((k) => delete s1[k]);
+    res.json({
+      candidate: {
+        _id: c._id,
+        email: c.email,
+        mobile: c.mobile,
+        name: c.name,
+        candidateType: c.candidateType,
+        isVerified: c.isVerified,
+        verifiedAt: c.verifiedAt,
+        completedStages: c.completedStages,
+        stage1: s1,
+        stage2: c.stage2,
+        stage3: c.stage3,
+        stage4: c.stage4,
+        stage5: c.stage5,
+        stage6: c.stage6,
+        stage7: c.stage7,
+        manualResume: c.manualResume,
+        resumeTemplate: c.resumeTemplate,
+        experienced: c.experienced,
+      },
+    });
+  } catch (err) {
+    logger.error(`Company candidate-resume error: ${err.message}`);
+    res.status(500).json({ message: "Failed to load resume." });
   }
 });
 
@@ -1377,7 +1424,8 @@ router.put("/applications/:id/interview-outcome", async (req, res) => {
     }
     const application = await Application.findOne({ _id: req.params.id, companyId: req.companyId }).populate("candidateId", "email stage1 stage2 collegeId");
     if (!application) return res.status(404).json({ message: "Application not found." });
-    if (!["interviewing", "shortlisted"].includes(application.status) && outcome !== "clear") {
+    const inHiringInterview = ["technical", "hr"].includes(application.hiring?.stage);
+    if (!["interviewing", "shortlisted"].includes(application.status) && !inHiringInterview && outcome !== "clear") {
       return res.status(400).json({ message: "Interview outcomes can only be set for candidates who are in the interview stage." });
     }
 
@@ -1399,6 +1447,10 @@ router.put("/applications/:id/interview-outcome", async (req, res) => {
       application.interviewConfirmed = false;
       application.interviewConfirmedAt = null;
       application.rescheduleCount = (application.rescheduleCount || 0) + 1;
+      // Hiring Flow: keep the technical / HR round's own schedule in step so scoring opens at the new time
+      const hf = application.hiring;
+      if (hf && hf.stage === "technical" && hf.technical) { hf.technical.scheduledAt = d.toISOString(); application.markModified("hiring"); }
+      if (hf && hf.stage === "hr" && hf.hr && hf.hr.interview) { hf.hr.interview.scheduledAt = d.toISOString(); application.markModified("hiring"); }
     }
     application.interviewOutcome = outcome;
     application.interviewOutcomeNote = note;

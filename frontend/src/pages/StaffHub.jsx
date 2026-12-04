@@ -1,4 +1,6 @@
+import StaffChapterEvents from "../components/staff/StaffChapterEvents.jsx";
 import React, { useState, useEffect, useRef } from "react";
+import CandidateProfileEditor from "../components/staff/CandidateProfileEditor.jsx";
 import StaffEnquiries from "../components/StaffEnquiries.jsx";
 import { useNavigate } from "react-router-dom";
 import { safeJson } from "../utils/safeJson.js";
@@ -2587,6 +2589,7 @@ export default function StaffHub() {
                 { id: "retakes", icon: "zap", label: "Assessment Retakes", count: retakeCounts.pending },
                 { id: "enquiries", icon: "message", label: "Candidate Enquiries", count: enquiryCounts.open },
                 { id: "questions", icon: "mic", label: "Interview Questions" },
+                { id: "chapterEvents", icon: "graduation", label: "CEUs & Webinars" },
                 { id: "reports", icon: "chartBar", label: "Reports & Metrics" },
                 { id: "activity", icon: "clock", label: "Activity Log" },
               ].map((m) => (
@@ -9101,6 +9104,13 @@ export default function StaffHub() {
             );
           })()}
 
+          {/* TAB MODULE: CEUs & AAPC LOCAL CHAPTER WEBINARS */}
+          {activeNav === "chapterEvents" && (
+            <div className="tt-content">
+              <StaffChapterEvents getAuthHeader={getAuthHeader} showToast={showToast} />
+            </div>
+          )}
+
           {/* TAB MODULE 7: ACTIVITY LOG */}
           {activeNav === "activity" && (
             <div className="tt-content">
@@ -12025,6 +12035,7 @@ export default function StaffHub() {
                   { id: "legal", label: "Stage 1A: Legal & KYC" },
                   { id: "poc", label: "Stage 1B: Point of Contact" },
                   { id: "profile", label: "Stage 2: Profile & Details" },
+                  { id: "candprofile", label: "Candidate-facing Profile" },
                   { id: "plan", label: "Plan & Billing" },
                   { id: "jobs", label: `Posted Jobs (${(selectedCompany.jobs || []).length + (selectedCompany.jdPublished ? 1 : 0)})` },
                   { id: "applicants", label: `Applicants (${selectedCompany.applicationsCount || 0})` },
@@ -12280,7 +12291,7 @@ export default function StaffHub() {
                     <div className="staff-meta-grid">
                       <div className="staff-meta-item">
                         <div className="staff-meta-label">Company Headquarters</div>
-                        <div className="staff-meta-value">{s2.hq || s2.headoffice || "Not provided"}</div>
+                        <div className="staff-meta-value">{s2.hq || s2.headoffice || (Array.isArray(s2.branchlocs) && s2.branchlocs[0]?.branch) || "Not provided"}</div>
                       </div>
                       <div className="staff-meta-item">
                         <div className="staff-meta-label">Branches</div>
@@ -12302,6 +12313,16 @@ export default function StaffHub() {
                   </div>
                 );
               })()}
+
+              {/* TAB: CANDIDATE-FACING PROFILE (what candidates see in Company Full Details) */}
+              {companyModalTab === "candprofile" && (
+                <CandidateProfileEditor
+                  company={selectedCompany}
+                  getAuthHeader={getAuthHeader}
+                  showToast={showToast}
+                  onSaved={(cp) => setSelectedCompany((prev) => ({ ...prev, candidateProfile: cp }))}
+                />
+              )}
 
               {/* TAB: PLAN & BILLING */}
               {companyModalTab === "plan" && (

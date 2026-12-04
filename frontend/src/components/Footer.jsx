@@ -229,7 +229,7 @@ export default function Footer() {
                   <Link to="/companies/register">Company Registration</Link>
                 </li>
                 <li>
-                  <Link to="/companies/login">Employer Portal Login</Link>
+                  <Link to="/companies/register?tab=login">Employer Portal Login</Link>
                 </li>
                 <li>
                   <Link to="/companies/directory">Candidate Directory</Link>

@@ -237,6 +237,10 @@ const CandidateSchema = new mongoose.Schema(
       type: Boolean,
       default: true,
     },
+    // International opportunity alerts (utils/internationalAlerts.js): opt-in, plus optional preferred countries (empty = any).
+    internationalOptIn: { type: Boolean, default: false },
+    internationalCountries: { type: [String], default: [] },
+    internshipOptIn: { type: Boolean, default: false }, // opt in to internship alerts (bell + email)
     // Twice-weekly career updates (utils/candidateEngagement.js). Default on; candidates can switch either off in Settings.
     updatesEmail: { type: Boolean, default: true },
     updatesWhatsapp: { type: Boolean, default: true },

@@ -115,6 +115,8 @@ router.get("/candidates", attachVerifiedCompanyStatus, async (req, res) => {
         assessmentAttemptsCount: Array.isArray(stage4.attempts) ? stage4.attempts.length : (stage4.score != null ? 1 : 0),
         assessmentAttempts: Array.isArray(stage4.attempts) && stage4.attempts.length > 0 ? stage4.attempts : (stage4.score != null ? [{ attemptNumber: 1, score: stage4.score, medal: stage4.medal || 'Gold', completedAt: stage4.completedAt || c.updatedAt, type: 'Initial Attempt' }] : []),
         assessmentHighestScore: stage4.highestScore || stage4.score || null,
+        selfIntroVideoUrl: stage5.selfIntroVideoUrl || stage5.videoUrl || c.videoUrl || null,
+        assessmentVideoUrl: (stage5.proctoredInterviewVideoUrl || c.stage8?.aiInterview?.videoUrl || null) !== (stage5.selfIntroVideoUrl || stage5.videoUrl || c.videoUrl || null) ? (stage5.proctoredInterviewVideoUrl || c.stage8?.aiInterview?.videoUrl || null) : null,
         videoUrl: stage5.selfIntroVideoUrl || stage5.videoUrl || stage5.proctoredInterviewVideoUrl || stage5.url || stage5.fileUrl || stage5.videoFileName || c.stage8?.aiInterview?.videoUrl || c.videoUrl || null,
         stage5Score: typeof stage5.aiScore === "number" ? stage5.aiScore : null,
         interviewMode: stage5.interviewMode || null,
@@ -481,6 +483,8 @@ router.get("/verify/candidate/:id", async (req, res) => {
     },
     videoIntro: {
       ...stage5,
+      selfIntroVideoUrl: stage5.selfIntroVideoUrl || stage5.videoUrl || candidate.videoUrl || null,
+      assessmentVideoUrl: (stage5.proctoredInterviewVideoUrl || candidate.stage8?.aiInterview?.videoUrl || null) !== (stage5.selfIntroVideoUrl || stage5.videoUrl || candidate.videoUrl || null) ? (stage5.proctoredInterviewVideoUrl || candidate.stage8?.aiInterview?.videoUrl || null) : null,
       videoUrl: stage5.selfIntroVideoUrl || stage5.videoUrl || stage5.proctoredInterviewVideoUrl || stage5.url || stage5.fileUrl || stage5.videoFileName || candidate.stage8?.aiInterview?.videoUrl || candidate.videoUrl || null,
     },
     liveCharts: stage6,

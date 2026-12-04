@@ -5,7 +5,7 @@ import { getCandidateType } from "../utils/candidateType";
 
 /**
  * One login, two profiles. With both profiles it shows a Fresher | Experienced switch; a Fresher-only account gets
- * a "+ Add Experienced profile" button (pre-filled from the fresher data). Switching reopens the matching dashboard.
+ * a "+ Add Experienced profile" button (pre-filled from the fresher data). Switching swaps the sections on the same dashboard.
  */
 export default function ProfileSwitcher() {
   const { candidate, switchProfile, addProfile } = useAuth();
@@ -23,7 +23,7 @@ export default function ProfileSwitcher() {
     setMsg("");
     try {
       await fn(type);
-      navigate(`/dashboard/${type}`);
+      navigate("/dashboard");
     } catch (err) {
       setMsg(err.response?.data?.message || "Couldn't switch profile.");
     } finally {

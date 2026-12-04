@@ -7,11 +7,14 @@ const InterviewQuestion = require("../models/InterviewQuestion");
 const AssessmentQuestion = require("../models/AssessmentQuestion");
 const { DEFAULT_ASSESSMENT_QUESTIONS } = require("../data/defaultAssessmentQuestions");
 const Notification = require("../models/Notification");
+const CompanyReview = require("../models/CompanyReview");
+const { validateReview } = require("../utils/employmentLinks");
 const StudentInvite = require("../models/StudentInvite");
 const Academy = require("../models/Academy");
 const RetakeRequest = require("../models/RetakeRequest");
 const { requireAuth } = require("../middleware/auth");
 const { upload, handleUpload } = require("../middleware/upload");
+const { EDU_TYPES } = require("../utils/educationDocs");
 const { calculateVerificationScore, isExperiencedCandidate } = require("../utils/verificationScore");
 const passport = require("../utils/experiencedPassport");
 const profileUtil = require("../utils/fresherToExperienced");
@@ -55,6 +58,7 @@ const { computeStage6Result } = require("../utils/stage6Score");
 const { isExpiringInOneMonth, dispatchRenewalReminder, checkAndSendRenewalReminders } = require("../utils/membershipRenewalReminder");
 const { getAssessmentRetakeStatus, formatRetakeType } = require("../utils/assessmentRetakePolicy");
 
+const { computeExperience, syncExperienceNotifications, opportunityState } = require("../utils/experienceTracker");
 const router = express.Router();
 router.use(requireAuth); // every route below requires a valid JWT
 
@@ -1336,9 +1340,12 @@ router.put("/stage/:n", async (req, res) => {
       candidate.markModified("stage7");
     } else if (stageNum === 8) {
       const s8 = candidate.stage8 || {};
+      // Server-managed fields (verified employment records, unlock state, AI interview result) can never be set from the client.
+      const clientS8 = { ...(req.body || {}) };
+      ["employmentHistory", "currentEmployment", "opportunitiesUnlockedAt", "aiInterview", "activatedAt"].forEach((k) => delete clientS8[k]);
       candidate.stage8 = {
         ...s8,
-        ...req.body,
+        ...clientS8,
         consent: req.body.consent !== undefined ? req.body.consent : true,
         isLive: req.body.isLive !== undefined ? req.body.isLive : true,
         liveForHiring: req.body.isLive !== undefined ? Boolean(req.body.isLive) : true,
@@ -2683,9 +2690,19 @@ router.post(
         issueDate: req.body.issueDate || "",
         expiryDate: req.body.expiryDate || "",
       };
+      // Educational documents: shown to a company only after shortlisting / at the HR round.
+      const isEdu = EDU_TYPES.includes(docItem.docType);
+      if (isEdu) {
+        docItem.isEducationDoc = true;
+        docItem.status = "uploaded";
+        docItem.verified = false;
+        docItem.stage = "Education";
+      }
 
+      // One marks memo per level: a new upload replaces the earlier one.
       const existingVault = (Array.isArray(candidate.documentVault) ? candidate.documentVault : [])
-        .filter((d) => d.id !== "verified_resume_stage7");
+        .filter((d) => d.id !== "verified_resume_stage7")
+        .filter((d) => !(isEdu && docItem.docType !== "Other Educational Document" && d.docType === docItem.docType));
       candidate.documentVault = [docItem, ...existingVault];
 
       // If this was an AAPC or professional certification, link onto stage 3
@@ -3216,6 +3233,10 @@ router.get("/applications", async (req, res) => {
 router.get("/notifications", async (req, res) => {
   try {
     const candidateId = req.candidateId;
+    try {
+      const expCand = await Candidate.findById(candidateId).select("stage8.employmentHistory").lean();
+      await syncExperienceNotifications(candidateId, expCand?.stage8?.employmentHistory);
+    } catch (e) { /* milestone sync is best-effort */ }
     const dbNotifications = await Notification.find({
       recipientType: "candidate",
       recipientId: String(candidateId),
@@ -3778,6 +3799,170 @@ router.get("/academies", async (req, res) => {
   }
 });
 
+// GET /api/candidate/academy-directory - verified medical coding / billing academies with their branches, courses and
+// accreditations, for the candidate "Academy Directory" tab. No contact persons or KYC documents are exposed.
+router.get("/academy-directory", async (req, res) => {
+  try {
+    const Academy = require("../models/Academy");
+    const { stripSeedCourses, realBranches } = require("../utils/academyData");
+    const academies = await Academy.find({ kycStatus: "verified" }).select("-passwordHash -questions -placements").sort({ name: 1 }).limit(300).lean();
+    const clip = (v, n = 200) => String(v == null ? "" : v).trim().slice(0, n);
+    const list = academies.map((a) => {
+      const kyc = a.kycData || {};
+      const kycBranches = (Array.isArray(kyc.branches) ? kyc.branches : [])
+        .map((b) => ({ name: clip(b && b.name, 120), city: clip(b && b.city, 80), state: clip(b && b.state, 80), address: clip(b && b.address, 300), phone: clip(b && b.phone, 20) }))
+        .filter((b) => b.name || b.city || b.address);
+      const branches = kycBranches.length ? kycBranches : realBranches(a).map((n) => ({ name: clip(n, 120), city: "", state: "", address: "", phone: "" }));
+      const specialties = Array.isArray(kyc.specialties) && kyc.specialties.length ? kyc.specialties : [a.specialty || "Medical Coding"];
+      return {
+        id: String(a._id),
+        name: a.name,
+        specialties,
+        headquarters: a.headquarters || kyc.city || "",
+        city: kyc.city || a.headquarters || "",
+        state: kyc.state || "",
+        yearEstablished: kyc.yearEstablished || "",
+        registrationType: kyc.registrationType || "",
+        website: kyc.website || "",
+        partnerSince: a.partnerSince || "",
+        tier: a.tier || "Verified Partner",
+        certifiedTrainedCount: kyc.certifiedTrainedCount || a.totalAlumni || "",
+        activeBatchesPerYear: kyc.activeBatchesPerYear || "",
+        accreditations: (Array.isArray(kyc.accreditations) ? kyc.accreditations : []).map((x) => clip(typeof x === "string" ? x : (x && (x.name || x.body || x.title)) || "", 120)).filter(Boolean).slice(0, 20),
+        branches,
+        courses: stripSeedCourses(a.courses).map((c) => ({
+          title: clip(c.title, 120), category: clip(c.category, 60), duration: clip(c.duration, 40), totalHrs: c.totalHrs || 0,
+          trainingMode: c.trainingMode || "", fees: c.fees == null ? null : c.fees,
+          syllabus: (Array.isArray(c.syllabus) ? c.syllabus : []).map((s) => clip(s, 120)).slice(0, 30),
+        })),
+      };
+    });
+    res.json({ success: true, academies: list });
+  } catch (err) {
+    logger.error(`Academy directory error: ${err.message}`);
+    res.status(500).json({ message: "Failed to load the academy directory." });
+  }
+});
+
+// ───────────────────────── CEUs & AAPC local chapter webinars (candidate side) ─────────────────────────
+const ChapterEvent = require("../models/ChapterEvent");
+const ChapterEventRegistration = require("../models/ChapterEventRegistration");
+const zoomApi = require("../utils/zoom");
+const CHAPTER_JOIN_OPENS_MIN = 30; // join link opens 30 minutes before start
+
+const shapeChapterEvent = (e, reg, registeredCount, includeSecrets) => {
+  const now = Date.now();
+  const end = e.endsAt ? new Date(e.endsAt).getTime() : new Date(e.startsAt).getTime() + 2 * 3600 * 1000;
+  const deadlinePassed = e.registrationDeadline ? new Date(e.registrationDeadline).getTime() < now : false;
+  const full = e.capacity > 0 && registeredCount >= e.capacity;
+  const over = end < now;
+  const isRegistered = !!reg && reg.status === "registered";
+  return {
+    id: String(e._id), title: e.title, chapterName: e.chapterName, chapterCity: e.chapterCity, chapterState: e.chapterState, topic: e.topic,
+    description: e.description, speaker: e.speaker, startsAt: e.startsAt, endsAt: e.endsAt, mode: e.mode, venue: e.venue,
+    ceus: e.ceus, ceuNote: e.ceuNote, fee: e.fee, capacity: e.capacity, spotsLeft: e.capacity > 0 ? Math.max(0, e.capacity - registeredCount) : null,
+    registrationDeadline: e.registrationDeadline, cancelled: e.status === "cancelled", over,
+    canRegister: e.status === "published" && !over && !deadlinePassed && !full && !isRegistered,
+    closedReason: isRegistered ? "" : e.status === "cancelled" ? "Cancelled" : over ? "Ended" : deadlinePassed ? "Registration closed" : full ? "Full" : "",
+    registered: isRegistered,
+    joinOpen: isRegistered && e.mode === "virtual" && !over && now >= new Date(e.startsAt).getTime() - CHAPTER_JOIN_OPENS_MIN * 60000,
+    attended: !!(reg && reg.attended), ceusAwarded: (reg && reg.ceusAwarded) || 0,
+    ...(includeSecrets && isRegistered && e.mode === "virtual" ? { hasJoinLink: !!e.joinLink } : {}),
+  };
+};
+
+// GET /api/candidate/chapter-events - upcoming + recent webinars with my registration state, and my CEU total
+router.get("/chapter-events", async (req, res) => {
+  try {
+    const since = new Date(Date.now() - 30 * 24 * 3600 * 1000);
+    const events = await ChapterEvent.find({ status: { $in: ["published", "cancelled"] }, startsAt: { $gte: since } }).sort({ startsAt: 1 }).limit(200).lean();
+    const ids = events.map((e) => e._id);
+    const [counts, mine, att] = await Promise.all([
+      ChapterEventRegistration.aggregate([{ $match: { eventId: { $in: ids }, status: "registered" } }, { $group: { _id: "$eventId", n: { $sum: 1 } } }]),
+      ChapterEventRegistration.find({ eventId: { $in: ids }, candidateId: req.candidateId }).lean(),
+      ChapterEventRegistration.find({ candidateId: req.candidateId, attended: true }).populate("eventId", "title chapterName startsAt").lean(),
+    ]);
+    const cnt = Object.fromEntries(counts.map((c) => [String(c._id), c.n]));
+    const regBy = Object.fromEntries(mine.map((r) => [String(r.eventId), r]));
+    res.json({
+      success: true,
+      events: events.map((e) => shapeChapterEvent(e, regBy[String(e._id)], cnt[String(e._id)] || 0, true)),
+      ceuTotal: att.reduce((s, r) => s + (r.ceusAwarded || 0), 0),
+      ceuHistory: att.filter((r) => r.eventId).map((r) => ({ title: r.eventId.title, chapterName: r.eventId.chapterName, date: r.eventId.startsAt, ceus: r.ceusAwarded || 0 })).sort((a, b) => new Date(b.date) - new Date(a.date)),
+    });
+  } catch (err) {
+    logger.error(`Candidate chapter events error: ${err.message}`);
+    res.status(500).json({ message: "Failed to load webinars." });
+  }
+});
+
+// POST /api/candidate/chapter-events/:id/register
+router.post("/chapter-events/:id/register", async (req, res) => {
+  try {
+    if (!/^[a-f0-9]{24}$/i.test(req.params.id)) return res.status(404).json({ message: "Event not found." });
+    const e = await ChapterEvent.findById(req.params.id).lean();
+    if (!e || e.status !== "published") return res.status(404).json({ message: "This event is not open for registration." });
+    const end = e.endsAt ? new Date(e.endsAt).getTime() : new Date(e.startsAt).getTime() + 2 * 3600 * 1000;
+    if (end < Date.now()) return res.status(400).json({ message: "This event has already ended." });
+    if (e.registrationDeadline && new Date(e.registrationDeadline) < new Date()) return res.status(400).json({ message: "Registration for this event has closed." });
+    let reg = await ChapterEventRegistration.findOne({ eventId: e._id, candidateId: req.candidateId });
+    if (reg && reg.status === "registered") return res.json({ message: "You are already registered.", alreadyRegistered: true });
+    if (e.capacity > 0) {
+      const n = await ChapterEventRegistration.countDocuments({ eventId: e._id, status: "registered" });
+      if (n >= e.capacity) return res.status(400).json({ message: "Sorry, this event is full." });
+    }
+    if (reg) { reg.status = "registered"; reg.registeredAt = new Date(); reg.cancelledAt = null; await reg.save(); }
+    else reg = await ChapterEventRegistration.create({ eventId: e._id, candidateId: req.candidateId });
+    // Zoom-linked events: register the member on the Zoom meeting with their account email, so Zoom's report names them
+    if (e.zoomMeetingId && e.mode === "virtual" && zoomApi.isConfigured() && !reg.zoomRegistrantId) {
+      try {
+        const cand = await Candidate.findById(req.candidateId).select("email stage1").lean();
+        const z = await zoomApi.addRegistrant(e.zoomMeetingId, { email: cand.email, name: (cand.stage1 && cand.stage1.fullName) || "" });
+        reg.zoomRegistrantId = z.registrantId; reg.zoomJoinUrl = z.joinUrl; await reg.save();
+      } catch (zerr) { logger.error(`Zoom registrant error: ${zerr.message}`); }
+    }
+    require("../utils/chapterNotify").notifyRegistered(e, reg).catch((err) => logger.warn(`Chapter registration notice failed: ${err.message}`));
+    res.json({ message: "You are registered.", registered: true });
+  } catch (err) {
+    if (err && err.code === 11000) return res.json({ message: "You are already registered.", alreadyRegistered: true });
+    logger.error(`Chapter register error: ${err.message}`);
+    res.status(500).json({ message: "Could not register. Please try again." });
+  }
+});
+
+// DELETE /api/candidate/chapter-events/:id/register
+router.delete("/chapter-events/:id/register", async (req, res) => {
+  try {
+    const reg = await ChapterEventRegistration.findOne({ eventId: req.params.id, candidateId: req.candidateId });
+    if (!reg || reg.status !== "registered") return res.status(404).json({ message: "You are not registered for this event." });
+    if (reg.attended) return res.status(400).json({ message: "Attendance is already recorded for this event." });
+    reg.status = "cancelled"; reg.cancelledAt = new Date(); await reg.save();
+    res.json({ message: "Registration cancelled." });
+  } catch (err) {
+    res.status(500).json({ message: "Could not cancel the registration." });
+  }
+});
+
+// POST /api/candidate/chapter-events/:id/join - returns the join link to registered members once the room opens, and records that they joined
+router.post("/chapter-events/:id/join", async (req, res) => {
+  try {
+    const e = await ChapterEvent.findById(req.params.id).lean();
+    const reg = e && (await ChapterEventRegistration.findOne({ eventId: e._id, candidateId: req.candidateId, status: "registered" }));
+    if (!e || !reg) return res.status(403).json({ message: "Register for this event to get the join link." });
+    if (e.status === "cancelled") return res.status(400).json({ message: "This event has been cancelled." });
+    const link = reg.zoomJoinUrl || e.joinLink;
+    if (e.mode !== "virtual" || !link) return res.status(400).json({ message: "No join link has been added for this event yet." });
+    const start = new Date(e.startsAt).getTime();
+    const end = e.endsAt ? new Date(e.endsAt).getTime() : start + 2 * 3600 * 1000;
+    if (Date.now() < start - CHAPTER_JOIN_OPENS_MIN * 60000) return res.status(400).json({ message: `The room opens ${CHAPTER_JOIN_OPENS_MIN} minutes before the start.` });
+    if (Date.now() > end + 30 * 60000) return res.status(400).json({ message: "This event has ended." });
+    if (!reg.joinedAt) { reg.joinedAt = new Date(); await reg.save(); }
+    res.json({ joinLink: link });
+  } catch (err) {
+    res.status(500).json({ message: "Could not open the webinar." });
+  }
+});
+
 // GET /api/candidate/referrals - Get complete referral metrics & lists
 router.get("/referrals", async (req, res) => {
   try {
@@ -4080,6 +4265,40 @@ router.get("/referrals/leaderboard", async (req, res) => {
 });
 
 // GET /api/candidate/jobs - Real database jobs & hiring analytics for Candidate Dashboard
+// GET/PUT /api/candidate/international-preferences - opt in to international opportunity alerts
+router.get("/international-preferences", async (req, res) => {
+  try {
+    const c = await Candidate.findById(req.candidateId).select("internationalOptIn internationalCountries").lean();
+    res.json({ optIn: !!c?.internationalOptIn, countries: c?.internationalCountries || [] });
+  } catch (err) { res.status(500).json({ message: "Could not load preferences." }); }
+});
+router.put("/international-preferences", async (req, res) => {
+  try {
+    const set = {};
+    if (typeof req.body.optIn === "boolean") set.internationalOptIn = req.body.optIn;
+    if (Array.isArray(req.body.countries)) set.internationalCountries = [...new Set(req.body.countries.map((x) => String(x).trim()).filter(Boolean))].slice(0, 30);
+    const c = await Candidate.findByIdAndUpdate(req.candidateId, { $set: set }, { new: true }).select("internationalOptIn internationalCountries").lean();
+    let sent = 0;
+    if (c.internationalOptIn) sent = await require("../utils/internationalAlerts").notifyCandidateOfOpenJobs(req.candidateId);
+    res.json({ optIn: !!c.internationalOptIn, countries: c.internationalCountries || [], notified: sent });
+  } catch (err) { res.status(500).json({ message: "Could not save preferences." }); }
+});
+// GET/PUT /api/candidate/internship-preferences - opt in to internship alerts
+router.get("/internship-preferences", async (req, res) => {
+  try {
+    const c = await Candidate.findById(req.candidateId).select("internshipOptIn").lean();
+    res.json({ optIn: !!c?.internshipOptIn });
+  } catch (err) { res.status(500).json({ message: "Could not load preferences." }); }
+});
+router.put("/internship-preferences", async (req, res) => {
+  try {
+    if (typeof req.body.optIn !== "boolean") return res.status(400).json({ message: "optIn must be true or false." });
+    const c = await Candidate.findByIdAndUpdate(req.candidateId, { $set: { internshipOptIn: req.body.optIn } }, { new: true }).select("internshipOptIn").lean();
+    let sent = 0;
+    if (c.internshipOptIn) sent = await require("../utils/internshipAlerts").notifyCandidateOfOpenInternships(req.candidateId);
+    res.json({ optIn: !!c.internshipOptIn, notified: sent });
+  } catch (err) { res.status(500).json({ message: "Could not save preferences." }); }
+});
 // GET/PUT /api/candidate/update-preferences - Email / WhatsApp career-update opt-in
 router.get("/update-preferences", async (req, res) => {
   try {
@@ -4244,6 +4463,11 @@ router.get("/jobs", async (req, res) => {
         location: location,
         mode: workMode,
         workMode: workMode,
+        isInternational: /^international/i.test(String(f.intl || "")),
+        isInternship: /intern/i.test(String(f.jobtype || "")),
+        internshipDuration: f.internshipduration || "",
+        country: f.country || "",
+        visa: f.visa || "",
         salary: formatSalary(f),
         compMin: minSalary,
         compMax: maxSalary,
@@ -4328,6 +4552,11 @@ router.get("/jobs", async (req, res) => {
         minTierRequired: "Silver+",
         isWalkIn: /immediate|critical/i.test(s9.urgency || ""),
         isFeatured: openings >= 10,
+        isInternational: /^international/i.test(String(s9.intl || "")),
+        isInternship: /intern/i.test(String(s9.jobtype || "")),
+        internshipDuration: s9.internshipduration || "",
+        country: s9.country || "",
+        visa: s9.visa || "",
         isOpenToGlobal: isRemoteJob(location, workMode),
         isEmployerVerified: c.kycStatus === "verified" || Boolean(c.kycVerifiedAt),
       });
@@ -4425,48 +4654,15 @@ router.get("/companies", async (req, res) => {
 // (Company Profile onboarding stage) for the candidate "Company Full Details" tab.
 router.get("/company-profiles", async (req, res) => {
   try {
-    const hasVal = (v) => v !== undefined && v !== null && String(v).trim() !== "";
-    const asList = (v) =>
-      Array.isArray(v)
-        ? v.map((x) => String(x).trim()).filter(Boolean)
-        : hasVal(v)
-        ? String(v).split(/[,;\n]/).map((x) => x.trim()).filter(Boolean)
-        : [];
-    const companies = await Company.find({
-      $or: [{ isVerified: true }, { kycStatus: "verified" }, { jdPublished: true }],
-    })
-      .select("companyName stage1a stage2 stage4 stage7")
+    const { buildCandidateProfile } = require("../utils/companyProfileView");
+    // Everything the recruiter entered in the Company Profile stage shows here; Talentera's verified edits take priority,
+    // and unverified entries are labelled "pending Talentera verification". Only KYC-verified companies (or ones Talentera published) appear.
+    const companies = await Company.find({ $or: [{ "candidateProfile.published": true }, { kycStatus: "verified" }, { kycVerifiedAt: { $ne: null } }] })
+      .select("companyName candidateProfile stage1a stage2 stage4")
       .sort({ companyName: 1 })
-      .limit(200)
+      .limit(500)
       .lean();
-
-    const profiles = companies
-      .map((c) => {
-        const s1 = c.stage1a || {};
-        const s2 = c.stage2 || {};
-        const name = c.companyName || s1.legalname || "";
-        if (!name) return null;
-        return {
-          id: String(c._id),
-          name,
-          logo: c.stage4?.blogo?.docUrl || s2.logo?.docUrl || null,
-          about: hasVal(s2.about) ? String(s2.about) : "",
-          mission: hasVal(s2.mission) ? String(s2.mission) : "",
-          departments: asList(s2.departments),
-          size: hasVal(s1.cosize) ? String(s1.cosize) : "",
-          headquarters: hasVal(s2.hq) ? String(s2.hq) : "",
-          branches: asList(s2.branches),
-          operatingAddresses: (Array.isArray(s1.opaddress)
-            ? s1.opaddress.map((a) => (typeof a === "string" ? { branch: "", address: a } : { branch: String(a?.branch || ""), address: String(a?.address || "") }))
-            : hasVal(s1.opaddress) ? String(s1.opaddress).split(/\r?\n/).filter(Boolean).map((l) => ({ branch: "", address: l.trim() })) : []
-          ).filter((a) => a.address.trim()),
-          policies: asList(s2.policies),
-          yearEstablished: hasVal(s2.yearest) ? String(s2.yearest) : "",
-          website: hasVal(s1.website) ? String(s1.website) : "",
-        };
-      })
-      .filter(Boolean);
-
+    const profiles = companies.map(buildCandidateProfile).filter(Boolean);
     res.json({ success: true, companies: profiles });
   } catch (err) {
     logger.error(`Fetch company profiles error: ${err.message}`);
@@ -4553,35 +4749,54 @@ router.post("/invites/:id/confirm", async (req, res) => {
 // POST /api/candidate/employment - Save lifetime employment record
 router.post("/employment", async (req, res) => {
   try {
-    const { companyName, role, specialty, location, joiningDate, ctc, employmentType, uan, manager, project } = req.body;
+    const { companyName, role, specialty, location, joiningDate, endDate, ctc, employmentType, uan, manager, project } = req.body;
 
     const candidate = await Candidate.findById(req.candidateId);
     if (!candidate) return res.status(404).json({ message: "Candidate not found." });
 
+    const today = new Date().toISOString().split("T")[0];
+    const joined = joiningDate || today;
+    if (Number.isNaN(new Date(joined).getTime()) || joined > today) {
+      return res.status(400).json({ message: "Joining date cannot be in the future." });
+    }
+    if (endDate) {
+      if (Number.isNaN(new Date(endDate).getTime()) || endDate > today) return res.status(400).json({ message: "Last working date cannot be in the future." });
+      if (endDate < joined) return res.status(400).json({ message: "Last working date cannot be before the joining date." });
+    }
+
     if (!candidate.stage8) candidate.stage8 = {};
+    if (!Array.isArray(candidate.stage8.employmentHistory)) candidate.stage8.employmentHistory = [];
+    const isPast = Boolean(endDate);
     const newRecord = {
       id: "emp-" + Date.now(),
       companyName: companyName || "",
       role: role || "",
       specialty: specialty || "",
       location: location || "",
-      joiningDate: joiningDate || new Date().toISOString().split("T")[0],
+      joiningDate: joined,
+      endDate: isPast ? endDate : null,
       ctc: ctc || "",
       employmentType: employmentType || "Full Time",
       uan: uan || "",
       manager: manager || "",
       project: project || "",
-      status: "active",
+      status: isPast ? "past" : "active",
       createdAt: new Date(),
     };
 
-    candidate.stage8.currentEmployment = newRecord;
-    if (!Array.isArray(candidate.stage8.employmentHistory)) {
-      candidate.stage8.employmentHistory = [];
+    if (!isPast) {
+      // A new current job closes any earlier job that is still open, on the day the new one starts.
+      candidate.stage8.employmentHistory = candidate.stage8.employmentHistory.map((j) =>
+        j && j.status === "active" && !j.endDate ? { ...j, status: "past", endDate: joined >= String(j.joiningDate || "") ? joined : j.joiningDate } : j
+      );
+      candidate.stage8.currentEmployment = newRecord;
     }
     candidate.stage8.employmentHistory.unshift(newRecord);
+    candidate.stage8.employmentHistory.sort((a, b) => String(b.joiningDate || "").localeCompare(String(a.joiningDate || "")));
     candidate.markModified("stage8");
     await candidate.save();
+
+    syncExperienceNotifications(candidate._id, candidate.stage8.employmentHistory).catch(() => {});
 
     res.json({
       success: true,
@@ -4591,6 +4806,132 @@ router.post("/employment", async (req, res) => {
   } catch (err) {
     logger.error(`Save candidate employment error: ${err.message}`);
     res.status(500).json({ message: "Failed to save employment record." });
+  }
+});
+
+// PUT /api/candidate/employment/:id/end - mark a job as left (sets the last working date)
+router.put("/employment/:id/end", async (req, res) => {
+  try {
+    const { endDate } = req.body || {};
+    const today = new Date().toISOString().split("T")[0];
+    if (!endDate || Number.isNaN(new Date(endDate).getTime())) return res.status(400).json({ message: "Please enter your last working date." });
+    if (endDate > today) return res.status(400).json({ message: "Last working date cannot be in the future." });
+
+    const candidate = await Candidate.findById(req.candidateId);
+    if (!candidate) return res.status(404).json({ message: "Candidate not found." });
+    const hist = Array.isArray(candidate.stage8?.employmentHistory) ? candidate.stage8.employmentHistory : [];
+    const job = hist.find((j) => j && j.id === req.params.id);
+    if (!job) return res.status(404).json({ message: "Employment record not found." });
+    if (String(job.joiningDate || "") > endDate) return res.status(400).json({ message: "Last working date cannot be before the joining date." });
+
+    candidate.stage8.employmentHistory = hist.map((j) => (j.id === job.id ? { ...j, endDate, status: "past" } : j));
+    if (candidate.stage8.currentEmployment && candidate.stage8.currentEmployment.id === job.id) candidate.stage8.currentEmployment = null;
+    candidate.markModified("stage8");
+    await candidate.save();
+    syncExperienceNotifications(candidate._id, candidate.stage8.employmentHistory).catch(() => {});
+    res.json({ success: true, message: "Last working date saved." });
+  } catch (err) {
+    logger.error(`End candidate employment error: ${err.message}`);
+    res.status(500).json({ message: "Failed to update employment record." });
+  }
+});
+
+// GET /api/candidate/employment/reviews - my reviews of companies I have left
+router.get("/employment/reviews", async (req, res) => {
+  try {
+    const list = await CompanyReview.find({ candidateId: req.candidateId }).lean();
+    res.json({ success: true, reviews: list.map((r) => ({ employmentId: r.employmentId, rating: r.rating, recommend: r.recommend, oneLine: r.oneLine, anonymous: r.anonymous, verified: r.verified, updatedAt: r.updatedAt })) });
+  } catch (err) { res.status(500).json({ message: "Failed to load your reviews." }); }
+});
+
+// POST /api/candidate/employment/:id/review { rating 1-5, recommend: boolean, oneLine, anonymous } - review a company after leaving it
+router.post("/employment/:id/review", async (req, res) => {
+  try {
+    const candidate = await Candidate.findById(req.candidateId).select("stage1 stage8").lean();
+    if (!candidate) return res.status(404).json({ message: "Candidate not found." });
+    const job = (candidate.stage8?.employmentHistory || []).find((j) => j && j.id === req.params.id);
+    const v = validateReview(req.body, job);
+    if (!v.ok) return res.status(400).json({ message: v.message });
+    const doc = await CompanyReview.findOneAndUpdate(
+      { candidateId: req.candidateId, employmentId: job.id },
+      { $set: { ...v.data, companyId: job.verified && job.companyId ? job.companyId : null, companyName: job.companyName || "", role: job.role || "", verified: Boolean(job.verified && job.companyId), authorName: candidate.stage1?.fullName || "" } },
+      { upsert: true, new: true, setDefaultsOnInsert: true }
+    );
+    res.json({ success: true, message: "Thanks - your review is saved.", review: { employmentId: doc.employmentId, rating: doc.rating, recommend: doc.recommend, oneLine: doc.oneLine, anonymous: doc.anonymous, verified: doc.verified } });
+  } catch (err) {
+    logger.error(`Company review error: ${err.message}`);
+    res.status(500).json({ message: "Could not save your review." });
+  }
+});
+
+// GET /api/candidate/employment/experience - total experience, per-role tenure, unlock state and milestones
+router.get("/employment/experience", async (req, res) => {
+  try {
+    const candidate = await Candidate.findById(req.candidateId).select("stage8 candidateType candidateTypes").lean();
+    if (!candidate) return res.status(404).json({ message: "Candidate not found." });
+    const history = candidate.stage8?.employmentHistory || [];
+    await syncExperienceNotifications(req.candidateId, history).catch(() => {});
+    const experience = computeExperience(history);
+    const unlockedAt = candidate.stage8?.opportunitiesUnlockedAt || null;
+    experience.opportunities = {
+      state: opportunityState(experience, unlockedAt, candidate.candidateType || "fresher"),
+      unlockedAt,
+    };
+    res.json({ success: true, experience });
+  } catch (err) {
+    logger.error(`Candidate experience error: ${err.message}`);
+    res.status(500).json({ message: "Failed to load experience." });
+  }
+});
+
+// POST /api/candidate/employment/unlock-opportunities
+// Fresher with 6+ months in a role activates experienced-job access: the Experienced profile is created
+// (pre-filled from the fresher data) or switched to, and the employment history is carried across.
+router.post("/employment/unlock-opportunities", async (req, res) => {
+  try {
+    const candidate = await Candidate.findById(req.candidateId);
+    if (!candidate) return res.status(404).json({ message: "Candidate not found." });
+
+    const history = Array.isArray(candidate.stage8?.employmentHistory) ? candidate.stage8.employmentHistory : [];
+    const exp = computeExperience(history);
+    const activeType = profileUtil.activeType(candidate);
+    const alreadyUnlocked = Boolean(candidate.stage8?.opportunitiesUnlockedAt);
+    if (!alreadyUnlocked && activeType !== "experienced" && !exp.unlocked) {
+      return res.status(403).json({ message: "Opportunities unlock after 6 months in a role." });
+    }
+
+    const unlockedAt = candidate.stage8?.opportunitiesUnlockedAt || new Date().toISOString();
+    const carried = {
+      employmentHistory: history,
+      currentEmployment: candidate.stage8?.currentEmployment || null,
+      opportunitiesUnlockedAt: unlockedAt,
+    };
+
+    if (activeType === "fresher") {
+      // stamp the flag on the fresher profile first so it is stashed with it
+      candidate.stage8 = { ...(candidate.stage8 || {}), opportunitiesUnlockedAt: unlockedAt };
+      candidate.markModified("stage8");
+      if (profileUtil.typesOf(candidate).includes("experienced")) profileUtil.switchProfile(candidate, "experienced");
+      else await profileUtil.addProfile(candidate, "experienced");
+    }
+    candidate.stage8 = { ...(candidate.stage8 || {}), ...carried };
+    candidate.markModified("stage8");
+    await candidate.save();
+
+    if (!alreadyUnlocked) {
+      Notification.create({
+        recipientType: "candidate",
+        recipientId: String(candidate._id),
+        title: "Opportunities unlocked",
+        message: "Congratulations! Your 6 months of experience are verified. Experienced-job opportunities are now unlocked on your Experienced dashboard.",
+        type: "system",
+        meta: { key: `exp:opportunities-unlocked`, source: "admin", senderName: "Talentera Career Passport" },
+      }).catch(() => {});
+    }
+    res.json({ success: true, candidate, state: "completed" });
+  } catch (err) {
+    logger.error(`Unlock opportunities error: ${err.message}`);
+    res.status(500).json({ message: "Couldn't unlock opportunities. Please try again." });
   }
 });
 

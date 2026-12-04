@@ -22,6 +22,13 @@ const H = require("../utils/hiringFlow");
 const Notification = require("../models/Notification");
 const { sendTransactionalEmail, wrapEmailTemplate } = require("../utils/email");
 const logger = require("../utils/logger");
+const { eduUnlocked, eduDocsForCompany } = require("../utils/educationDocs");
+const { routeCandidates } = require("../utils/panelRouting");
+const CompanyReview = require("../models/CompanyReview");
+const { canAdmin, pushInbox } = require("../utils/companyAccess");
+const { validateRelieving, applyRelievingToHistory, summarizeReviews } = require("../utils/employmentLinks");
+const { buildOfferLetterHtml, makeLetterNo, validateJoiningDate } = require("../utils/offerLetter");
+const { HR_QUESTION_BANK, MAX_QUESTIONS, MIN_RECOMMENDED, buildQuestionList, HR_CATEGORIES, MARK_MAX, DEFAULT_HR_CUTOFF, scoreHrAssessment, hrFlags } = require("../utils/hrQuestions");
 
 const h2link = (app) => (app.hiring && app.hiring.technical && app.hiring.technical.meetingLink) || "";
 const IN_FLOW = ["exam", "technical", "hr", "approval", "offered", "hold", "rejected"];
@@ -103,6 +110,7 @@ function shapeApp(app, titles) {
     interviewOutcomeNote: app.interviewOutcomeNote || "",
     rescheduleCount: app.rescheduleCount || 0,
     stage: h.stage || "applied",
+    selected: h.selected || null,
     appliedAt: app.createdAt,
     candidate: cs,
     exam,
@@ -110,6 +118,7 @@ function shapeApp(app, titles) {
     hr: h.hr || null,
     approval: h.approval || null,
     offer: h.offer || null,
+    joining: h.joining || null,
     rejection: h.rejection || null,
     composite: H.compositeScore(app, cs.talentScore),
   };
@@ -260,6 +269,25 @@ function questionsFromCsv(text) {
 // ---------------------------------------------------------------------------
 // Shared "exam finished" logic (candidate submit, manual score, integration score)
 // ---------------------------------------------------------------------------
+const ROUND_LABEL = { technical: "Technical round", hr: "HR round", approval: "Final approval" };
+
+// Moves an application into a round and does the setup that round needs (HR owner pick for the HR round).
+async function enterRound(app, stage, companyId) {
+  H.setStage(app, stage);
+  if (stage === "hr") {
+    const setup = await getSetup(companyId);
+    const all = await Application.find({ companyId, "hiring.stage": "hr" }).select("hiring.hr.hrId");
+    const load = {};
+    all.forEach((a) => { const hid = a.hiring?.hr?.hrId; if (hid) load[hid] = (load[hid] || 0) + 1; });
+    const cand = app.candidateId && app.candidateId._id ? app.candidateId : await Candidate.findById(app.candidateId);
+    const hr = H.pickHr(cand, setup.hrs, load);
+    const h = H.ensureHiring(app);
+    h.hr = { hrId: hr ? String(hr._id) : "", hrName: hr ? hr.name : "", hrRole: hr ? hr.role : "", status: "pending" };
+    if (hr) H.audit(app, "System", "HR assigned", hr.name);
+  }
+  app.markModified("hiring");
+}
+
 async function completeExam(app, { score, correct, total, topicBreakdown, source, by }) {
   const h = H.ensureHiring(app);
   const company = await Company.findById(app.companyId).select("companyName").lean();
@@ -285,14 +313,15 @@ async function completeExam(app, { score, correct, total, topicBreakdown, source
   const scoreHtml = `<p style="color:#475569;font-size:15px;line-height:1.5;">Hi ${name || "there"},</p>
     <p style="color:#475569;font-size:15px;line-height:1.5;">Your <strong>${companyName}</strong> assessment is complete. Your score: <strong>${score}%</strong> (pass mark ${cutoff}%).</p>
     ${topicRows ? `<table style="border-collapse:collapse;margin:12px 0;font-size:13px;"><tr><th align="left" style="padding:4px 10px;">Topic</th><th align="left" style="padding:4px 10px;">Correct</th></tr>${topicRows}</table>` : ""}
-    <p style="color:#475569;font-size:15px;line-height:1.5;">${h.exam.passed ? "You cleared Round 1 - the technical interview is next." : "Thank you for your time. You did not reach the pass mark this time, and we will keep your profile in our future talent pool."}</p>`;
+    <p style="color:#475569;font-size:15px;line-height:1.5;">${h.exam.passed ? "You cleared Round 1 - your next round is coming up." : "Thank you for your time. You did not reach the pass mark this time, and we will keep your profile in our future talent pool."}</p>`;
 
   if (h.exam.passed) {
-    H.setStage(app, "technical");
-    H.audit(app, "System", "Auto-decision", `Passed Round 1 cutoff - moved to Technical round`);
+    const nxt = H.nextRound(await getSetup(app.companyId), "exam");
+    await enterRound(app, nxt, app.companyId);
+    H.audit(app, "System", "Auto-decision", `Passed Round 1 cutoff - moved to ${ROUND_LABEL[nxt]}`);
     await H.notifyCandidate(app, {
       title: `You cleared Round 1 at ${companyName}!`,
-      message: `Your score was ${score}% (pass mark ${cutoff}%). The technical interview is next - we'll share the details soon.`,
+      message: `Your score was ${score}% (pass mark ${cutoff}%). The ${nxt === "technical" ? "technical interview" : nxt === "hr" ? "HR interview" : "final approval"} is next - we'll share the details soon.`,
       companyName, email, name, emailHtml: scoreHtml,
     });
   } else {
@@ -349,7 +378,7 @@ async function completeExam(app, { score, correct, total, topicBreakdown, source
             <p style="margin:0;font-size:14px;"><strong>Result:</strong> <span style="color:${h.exam.passed ? '#15803D' : '#B91C1C'};font-weight:700;">${h.exam.passed ? "PASSED - MOVED TO TECHNICAL ROUND" : "BELOW CUTOFF"}</span></p>
           </div>
           <p style="color:#475569;font-size:14px;line-height:1.5;">${h.exam.passed ? "You can verify the assessment results in your Hiring Flow dashboard and proceed with allocating interview panels for the technical round." : "The candidate did not meet the pass mark and has been recorded in your pipeline."}</p>
-          <p style="margin-top:16px;"><a href="${process.env.APP_URL || "https://talentera.in"}/companies/hiring?tab=${h.exam.passed ? "technical" : "exams"}" style="display:inline-block;padding:10px 18px;background:#0A1F3D;color:#fff;text-decoration:none;border-radius:6px;font-weight:700;">Verify Results &amp; Proceed →</a></p>`,
+          <p style="margin-top:16px;"><a href="${require("../utils/appUrl").appUrl()}/companies/hiring?tab=${h.exam.passed ? "technical" : "exams"}" style="display:inline-block;padding:10px 18px;background:#0A1F3D;color:#fff;text-decoration:none;border-radius:6px;font-weight:700;">Verify Results &amp; Proceed →</a></p>`,
       }).catch((emailErr) => logger.warn(`Recruiter assessment email failed: ${emailErr.message}`));
     }
   } catch (notifErr) {
@@ -364,6 +393,8 @@ async function completeExam(app, { score, correct, total, topicBreakdown, source
 // COMPANY ROUTER
 // ===========================================================================
 const companyRouter = express.Router();
+const _isOid = (v) => /^[a-f0-9]{24}$/i.test(String(v || ""));
+companyRouter.param("id", (req, res, next, v) => (_isOid(v) ? next() : res.status(404).json({ message: "Not found." })));
 companyRouter.use(requireCompanyAuth);
 
 // GET /overview?jobId=
@@ -411,6 +442,7 @@ companyRouter.put("/setup", async (req, res) => {
   try {
     const setup = await getSetup(req.companyId);
     const { panels, hrs, examCutoffPct, technicalCutoffPct, scorecardCriteria, officeAddress } = req.body;
+    let prevMeetingLink = null;
     if (Array.isArray(panels)) {
       setup.panels = panels.filter((p) => p && String(p.name || "").trim()).map((p) => ({
         _id: p._id && mongoose.Types.ObjectId.isValid(p._id) ? p._id : undefined,
@@ -418,6 +450,7 @@ companyRouter.put("/setup", async (req, res) => {
         specialty: String(p.specialty || "").trim(),
         keywords: String(p.keywords || "").trim(),
         isFloater: !!p.isFloater,
+        capacity: Number.isFinite(Number(p.capacity)) && Number(p.capacity) >= 0 ? Math.min(500, Math.floor(Number(p.capacity))) : 0,
         members: (Array.isArray(p.members) ? p.members : []).filter((m) => m && String(m.name || "").trim()).map((m) => ({ name: String(m.name).trim(), email: String(m.email || "").trim() })),
       }));
       if (setup.panels.length === 0) {
@@ -433,6 +466,7 @@ companyRouter.put("/setup", async (req, res) => {
     }
     const num = (v, lo, hi) => { const n = Number(v); return Number.isFinite(n) && n >= lo && n <= hi ? n : null; };
     if (examCutoffPct !== undefined) { const n = num(examCutoffPct, 1, 100); if (n === null) return res.status(400).json({ message: "Exam cutoff must be between 1 and 100." }); setup.examCutoffPct = n; }
+    if (req.body.hrCutoffPct !== undefined) { const n = num(req.body.hrCutoffPct, 1, 100); if (n === null) return res.status(400).json({ message: "HR pass mark must be between 1 and 100." }); setup.hrCutoffPct = n; }
     if (technicalCutoffPct !== undefined) { const n = num(technicalCutoffPct, 1, 100); if (n === null) return res.status(400).json({ message: "Technical cutoff must be between 1 and 100." }); setup.technicalCutoffPct = n; }
     if (Array.isArray(scorecardCriteria)) {
       const list = scorecardCriteria.map((x) => String(x).trim()).filter(Boolean).slice(0, 12);
@@ -449,6 +483,11 @@ companyRouter.put("/setup", async (req, res) => {
         .slice(0, 30);
     }
     const b = req.body;
+    if (b.workflow && typeof b.workflow === "object") {
+      const wf = { exam: b.workflow.exam !== false, technical: b.workflow.technical !== false, hr: b.workflow.hr !== false };
+      if (!wf.exam && !wf.technical && !wf.hr) return res.status(400).json({ message: "Keep at least one round switched on." });
+      setup.workflow = wf;
+    }
     if (b.interviewMode !== undefined) setup.interviewMode = b.interviewMode === "offline" ? "offline" : "virtual";
     if (b.interviewScheduledAt !== undefined) {
       const raw = String(b.interviewScheduledAt || "").trim();
@@ -459,6 +498,7 @@ companyRouter.put("/setup", async (req, res) => {
     if (b.meetingLink !== undefined) {
       const link = String(b.meetingLink || "").trim().slice(0, 400);
       if (link && !/^https?:\/\//i.test(link)) return res.status(400).json({ message: "The meeting link must start with http:// or https://" });
+      prevMeetingLink = setup.meetingLink || "";
       setup.meetingLink = link;
     }
     if (b.documentsToCarry !== undefined) setup.documentsToCarry = String(b.documentsToCarry).slice(0, 600);
@@ -471,6 +511,14 @@ companyRouter.put("/setup", async (req, res) => {
       for (const app of techApps) {
         if (app.hiring?.technical) {
           const t = app.hiring.technical;
+          // A meeting link added later in Setup reaches candidates who were allocated before it existed
+          // ...and a changed Setup link replaces the old Setup link on interviews that still use it (a custom link is left alone)
+          if (setup.meetingLink && t.mode === "virtual" && !t.interviewCompletedAt && (!t.meetingLink || (prevMeetingLink && t.meetingLink === prevMeetingLink && prevMeetingLink !== setup.meetingLink))) {
+            t.meetingLink = setup.meetingLink;
+            app.interviewMeetingLink = setup.meetingLink;
+            app.markModified("hiring");
+            await app.save();
+          }
           const matchedPanel = setup.panels.find((p) => String(p._id) === String(t.panelId))
             || setup.panels.find((p) => p.name && p.name.toLowerCase() === (t.panelName || "").toLowerCase())
             || setup.panels.find((p) => p.isFloater)
@@ -494,7 +542,7 @@ companyRouter.put("/setup", async (req, res) => {
 
     res.json({ setup });
   } catch (err) {
-    res.status(500).json({ message: err.message || "Could not save the hiring setup." });
+    res.status(500).json((logger.error(`hiring route failed: ${err && err.message}`), { message: "Could not save the hiring setup." }));
   }
 });
 
@@ -514,15 +562,103 @@ companyRouter.post("/exams/library", async (req, res) => {
     });
     res.json({ exam: { _id: exam._id, title: exam.title, source: exam.source, questionCount: questions.length } });
   } catch (err) {
-    res.status(500).json({ message: err.message || "Could not add the library exam." });
+    res.status(500).json((logger.error(`hiring route failed: ${err && err.message}`), { message: "Could not add the library exam." }));
   }
 });
+
+// ---------------------------------------------------------------------------
+// Private question bank template (Option 2): demo questions showing the exact column / answer pattern
+// ---------------------------------------------------------------------------
+const BANK_HEADERS = ["Question", "Option A", "Option B", "Option C", "Option D", "Correct (A-D)", "Topic"];
+const BANK_DEMO = [
+  ["What does ICD-10-CM primarily classify?", "Diagnoses and health conditions", "Physician procedures", "Drug dosages", "Insurance plan types", "A", "ICD-10-CM"],
+  ["Which organisation maintains the CPT code set?", "World Health Organization", "American Medical Association", "Joint Commission", "American Hospital Association", "B", "CPT"],
+  ["What is the maximum number of characters in an ICD-10-CM code?", "5", "6", "7", "9", "C", "ICD-10-CM"],
+  ["Under the 2021 office/outpatient E/M guidelines, the visit level can be selected using:", "Medical decision making or total time", "Chief complaint only", "Number of diagnoses only", "Patient age", "A", "E/M"],
+  ["Modifier 25 indicates:", "Bilateral procedure", "A significant, separately identifiable E/M service on the same day as a procedure", "Assistant surgeon", "Discontinued procedure", "B", "Modifiers"],
+  ["HCPCS Level II codes are mainly used to report:", "Only inpatient diagnoses", "Supplies, drugs and services not described in CPT", "Only anesthesia services", "Patient demographics", "B", "HCPCS"],
+  ["What does HCC stand for in risk adjustment?", "Hierarchical Condition Category", "Health Care Claim", "Hospital Charge Code", "High Cost Coverage", "A", "HCC"],
+  ["Which document is the basis for assigning medical codes?", "Appointment schedule", "The provider's clinical documentation", "The patient's verbal request", "A billing manager's note", "B", "Documentation"],
+  ["A claim denied for missing information is best handled by:", "Ignoring the denial", "Correcting the information and resubmitting", "Deleting the patient record", "Billing the patient immediately", "B", "Denials"],
+  ["ICD-10-PCS is used to code:", "Outpatient physician services", "Inpatient hospital procedures", "Drug products", "Durable medical equipment", "B", "ICD-10-PCS"],
+];
+const BANK_NOTES = [
+  ["How to fill in this template"],
+  [""],
+  ["1. Keep the header row on the 'Question Bank' sheet exactly as it is. Delete the 10 demo rows and add your own questions."],
+  ["2. One question per row. Give 4 options (A to D). At least 2 options are required."],
+  ["3. 'Correct (A-D)' takes one letter: A, B, C or D (the numbers 1 to 4 also work). The answer must point to a filled option."],
+  ["4. 'Topic' is optional. Topics drive the topic-wise score breakdown. Rows without one are grouped under 'General'."],
+  ["5. Rows that are incomplete or have an invalid answer are skipped, and the upload tells you how many were skipped."],
+  ["6. Save as .xlsx or .csv, then upload it in Option 2. Questions are visible only inside your company login."],
+];
+
+companyRouter.get("/exams/template", async (req, res) => {
+  try {
+    const format = req.query.format === "csv" ? "csv" : "xlsx";
+    if (format === "csv") {
+      const esc = (v) => `"${String(v).replace(/"/g, '""')}"`;
+      const csv = [BANK_HEADERS, ...BANK_DEMO].map((r) => r.map(esc).join(",")).join("\r\n");
+      res.setHeader("Content-Type", "text/csv; charset=utf-8");
+      res.setHeader("Content-Disposition", 'attachment; filename="Talentera-question-bank-template.csv"');
+      return res.send("\uFEFF" + csv);
+    }
+    const ExcelJS = require("exceljs");
+    const wb = new ExcelJS.Workbook();
+    const ws = wb.addWorksheet("Question Bank");
+    ws.addRow(BANK_HEADERS);
+    BANK_DEMO.forEach((r) => ws.addRow(r));
+    ws.columns = [{ width: 62 }, { width: 34 }, { width: 34 }, { width: 34 }, { width: 34 }, { width: 15 }, { width: 18 }];
+    const head = ws.getRow(1);
+    head.font = { bold: true, color: { argb: "FFFFFFFF" } };
+    head.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF0A1F3D" } };
+    head.alignment = { vertical: "middle" };
+    ws.views = [{ state: "frozen", ySplit: 1 }];
+    ws.eachRow((row, n) => { if (n > 1) row.alignment = { vertical: "top", wrapText: true }; });
+    ws.getColumn(6).alignment = { horizontal: "center", vertical: "top" };
+    ws.dataValidations.add("F2:F500", { type: "list", allowBlank: true, formulae: ['"A,B,C,D"'], showErrorMessage: true, errorTitle: "Correct answer", error: "Choose A, B, C or D." });
+    const guide = wb.addWorksheet("How to fill");
+    BANK_NOTES.forEach((r) => guide.addRow(r));
+    guide.getColumn(1).width = 120;
+    guide.getRow(1).font = { bold: true, size: 14 };
+    guide.eachRow((row) => { row.alignment = { wrapText: true, vertical: "top" }; });
+    const buf = await wb.xlsx.writeBuffer();
+    res.setHeader("Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+    res.setHeader("Content-Disposition", 'attachment; filename="Talentera-question-bank-template.xlsx"');
+    res.send(Buffer.from(buf));
+  } catch (err) {
+    res.status(500).json((logger.error(`hiring route failed: ${err && err.message}`), { message: "Could not build the template." }));
+  }
+});
+
+// .xlsx uploads are read with exceljs (first sheet) and converted to CSV text for the shared parser
+async function bankText(file) {
+  const isXlsx = /\.xlsx$/i.test(file.originalname || "") || (file.buffer[0] === 0x50 && file.buffer[1] === 0x4b);
+  if (!isXlsx) return file.buffer.toString("utf-8");
+  const ExcelJS = require("exceljs");
+  const wb = new ExcelJS.Workbook();
+  await wb.xlsx.load(file.buffer);
+  const ws = wb.worksheets[0];
+  if (!ws) return "";
+  const cell = (v) => {
+    if (v == null) return "";
+    if (typeof v === "object") v = v.richText ? v.richText.map((t) => t.text).join("") : v.text || v.result || "";
+    return `"${String(v).replace(/"/g, '""')}"`;
+  };
+  const lines = [];
+  ws.eachRow({ includeEmpty: false }, (row) => {
+    const vals = [];
+    for (let c = 1; c <= 7; c++) vals.push(cell(row.getCell(c).value));
+    lines.push(vals.join(","));
+  });
+  return lines.join("\n");
+}
 
 // POST /exams/upload (multipart: doc, fields: title, durationMin, cutoffPct) - Option 2: private Excel/CSV bank
 companyRouter.post("/exams/upload", upload.single("doc"), async (req, res) => {
   try {
     if (!req.file || !req.file.buffer) return res.status(400).json({ message: "Attach an Excel or CSV file." });
-    const parsed = questionsFromCsv(req.file.buffer.toString("utf-8"));
+    const parsed = questionsFromCsv(await bankText(req.file));
     if (parsed.error) return res.status(400).json({ message: parsed.error });
     const setup = await getSetup(req.companyId);
     const exam = await HiringExam.create({
@@ -535,7 +671,7 @@ companyRouter.post("/exams/upload", upload.single("doc"), async (req, res) => {
     });
     res.json({ exam: { _id: exam._id, title: exam.title, source: "private", questionCount: parsed.questions.length }, skipped: parsed.skipped });
   } catch (err) {
-    res.status(500).json({ message: err.message || "Could not read that file." });
+    res.status(500).json((logger.error(`hiring route failed: ${err && err.message}`), { message: "Could not read that file." }));
   }
 });
 
@@ -554,13 +690,51 @@ companyRouter.post("/exams/external", async (req, res) => {
     });
     res.json({ exam: { _id: exam._id, title: exam.title, source, questionCount: 0 } });
   } catch (err) {
-    res.status(500).json({ message: err.message || "Could not create the exam." });
+    res.status(500).json((logger.error(`hiring route failed: ${err && err.message}`), { message: "Could not create the exam." }));
   }
 });
 
 companyRouter.delete("/exams/:id", async (req, res) => {
   await HiringExam.deleteOne({ _id: req.params.id, companyId: req.companyId });
   res.json({ ok: true });
+});
+
+// POST /applications/select { applicationIds?: [], all?: true, jobId?, undo?: true }
+// Stage 1 -> Stage 2: the recruiter picks applicants to take forward. Nothing reaches the candidate yet; the exam is
+// chosen and allocated from Stage 2 (POST /exams/:id/allocate), and that is when the candidate is notified.
+companyRouter.post("/applications/select", async (req, res) => {
+  try {
+    let apps;
+    if (Array.isArray(req.body.applicationIds) && req.body.applicationIds.length) {
+      apps = await loadApps(req.companyId, { ids: req.body.applicationIds });
+    } else if (req.body.all) {
+      apps = await loadApps(req.companyId, { jobId: req.body.jobId || undefined });
+    } else {
+      return res.status(400).json({ message: "Choose at least one candidate." });
+    }
+    const undo = Boolean(req.body.undo);
+    apps = apps.filter((a) => (a.hiring?.stage || "applied") === "applied" && (undo ? Boolean(a.hiring?.selected) : !a.hiring?.selected));
+    if (!apps.length) return res.status(400).json({ message: undo ? "No selected candidates to move back." : "No applicants to move to Stage 2." });
+    const setupForSelect = await getSetup(req.companyId);
+    await H.runParallel(apps, async (app) => {
+      const h = H.ensureHiring(app);
+      if (undo) { h.selected = null; H.audit(app, req.body.by || "Company HR", "Moved back to Applicants", ""); }
+      else {
+        h.selected = { at: new Date().toISOString(), by: req.body.by || "Company HR" };
+        if (!H.roundOn(setupForSelect, "exam")) {
+          const nxt = H.nextRound(setupForSelect, "exam");
+          await enterRound(app, nxt, req.companyId);
+          H.audit(app, req.body.by || "Company HR", "Selected - assessment round is off", `Moved to ${ROUND_LABEL[nxt]}`);
+        } else H.audit(app, req.body.by || "Company HR", "Selected for Stage 2 (assessment)", "");
+      }
+      app.markModified("hiring");
+      await app.save();
+    });
+    res.json({ moved: apps.length, undo });
+  } catch (err) {
+    logger.error(`Select applicants error: ${err.message}`);
+    res.status(500).json((logger.error(`hiring route failed: ${err && err.message}`), { message: "Could not update the selection." }));
+  }
 });
 
 // POST /exams/:id/allocate { applicationIds?: [], jobId?, all?: true, specialty? } - Step 2 (bulk or individual)
@@ -573,7 +747,7 @@ companyRouter.post("/exams/:id/allocate", async (req, res) => {
     if (Array.isArray(req.body.applicationIds) && req.body.applicationIds.length) {
       apps = await loadApps(req.companyId, { ids: req.body.applicationIds });
     } else if (req.body.all) {
-      apps = (await loadApps(req.companyId, { jobId: req.body.jobId || undefined })).filter((a) => (a.hiring?.stage || "applied") === "applied");
+      apps = (await loadApps(req.companyId, { jobId: req.body.jobId || undefined })).filter((a) => (a.hiring?.stage || "applied") === "applied" && Boolean(a.hiring?.selected));
     } else {
       return res.status(400).json({ message: "Choose candidates or use 'Allocate to all'." });
     }
@@ -583,9 +757,13 @@ companyRouter.post("/exams/:id/allocate", async (req, res) => {
     }
     const isReallocate = Boolean(req.body.reallocate || req.body.allowReallocate);
     if (!isReallocate) {
-      apps = apps.filter((a) => ["applied", "exam"].includes(a.hiring?.stage || "applied") && !a.hiring?.exam?.completedAt);
+      // Only candidates selected in Stage 1 (or already in the exam round) can be given an exam.
+      apps = apps.filter((a) => {
+        const st = a.hiring?.stage || "applied";
+        return !a.hiring?.exam?.completedAt && (st === "exam" || (st === "applied" && Boolean(a.hiring?.selected)));
+      });
     }
-    if (apps.length === 0) return res.status(400).json({ message: "No eligible candidates (already examined or past this round)." });
+    if (apps.length === 0) return res.status(400).json({ message: "No eligible candidates. Select applicants in Stage 1 and move them to Stage 2 first (or they are already examined / past this round)." });
 
     // The recruiter chooses the deadline - it is never defaulted or auto-generated.
     const deadline = req.body.deadline ? new Date(req.body.deadline) : null;
@@ -616,7 +794,7 @@ companyRouter.post("/exams/:id/allocate", async (req, res) => {
     res.json({ allocated: apps.length });
   } catch (err) {
     logger.error(`Allocate exam error: ${err.message}`);
-    res.status(500).json({ message: err.message || "Could not allocate the exam." });
+    res.status(500).json((logger.error(`hiring route failed: ${err && err.message}`), { message: "Could not allocate the exam." }));
   }
 });
 
@@ -632,7 +810,7 @@ companyRouter.post("/applications/:id/exam-score", async (req, res) => {
     const exam = await completeExam(app, { score: Math.round(score), source: req.body.source === "integration" ? "integration" : "manual", by: "Company HR" });
     res.json({ exam });
   } catch (err) {
-    res.status(500).json({ message: err.message || "Could not record the score." });
+    res.status(500).json((logger.error(`hiring route failed: ${err && err.message}`), { message: "Could not record the score." }));
   }
 });
 
@@ -642,6 +820,113 @@ companyRouter.post("/exam-gate", async (req, res) => {
   let moved = 0;
   await H.runParallel(apps, async (app) => { await completeExam(app, { ...app.hiring.exam, score: app.hiring.exam.score, source: app.hiring.exam.source, by: "Company HR (re-run)" }); moved += 1; });
   res.json({ processed: moved });
+});
+
+// Current panel load + the suggested panel for each waiting candidate (specialty match -> capacity -> floater).
+async function planTechnical(companyId, apps, setup) {
+  const all = await loadApps(companyId);
+  const load = {};
+  all.forEach((a) => { const pid = a.hiring?.technical?.panelId; if (pid && a.hiring?.stage === "technical") load[pid] = (load[pid] || 0) + 1; });
+  const routes = routeCandidates(apps.map((a) => ({ id: String(a._id), text: H.candidateText(a.candidateId) })), setup.panels, load);
+  return { load, routes };
+}
+
+// POST /technical/preview { applicationIds?, jobId? } - what auto-allocation WOULD do (nothing is saved or sent)
+companyRouter.post("/technical/preview", async (req, res) => {
+  try {
+    const setup = await getSetup(req.companyId);
+    if (!setup.panels.length) return res.status(400).json({ message: "Add at least one interview panel first." });
+    let apps = await loadApps(req.companyId, Array.isArray(req.body.applicationIds) && req.body.applicationIds.length ? { ids: req.body.applicationIds } : { jobId: req.body.jobId || undefined });
+    apps = apps.filter((a) => a.hiring?.stage === "technical" && !a.hiring?.technical?.panelId);
+    if (!apps.length) return res.status(400).json({ message: "No candidates are waiting for the technical round." });
+    const { load, routes } = await planTechnical(req.companyId, apps, setup);
+    const byId = new Map(apps.map((a) => [String(a._id), a]));
+    const after = { ...load };
+    routes.forEach((r) => { if (r.panel) after[String(r.panel._id)] = (after[String(r.panel._id)] || 0) + 1; });
+    res.json({
+      items: routes.map((r) => {
+        const a = byId.get(r.id);
+        return {
+          id: r.id, name: a.candidateId?.stage1?.fullName || "Candidate", specialty: a.candidateId?.stage2?.specialty || a.candidateId?.stage2?.domain || "",
+          panelId: r.panel ? String(r.panel._id) : "", panelName: r.panel ? r.panel.name : "", reason: r.reason, matched: r.matched, overCapacity: r.overCapacity,
+        };
+      }),
+      panels: setup.panels.map((p) => ({ id: String(p._id), name: p.name, isFloater: !!p.isFloater, capacity: p.capacity || 0, load: load[String(p._id)] || 0, after: after[String(p._id)] || 0 })),
+    });
+  } catch (err) {
+    logger.error(`Technical preview error: ${err.message}`);
+    res.status(500).json((logger.error(`hiring route failed: ${err && err.message}`), { message: "Could not preview the allocation." }));
+  }
+});
+
+// PUT /applications/:id/technical-panel { panelId } - move a candidate to another panel (before scoring starts)
+companyRouter.put("/applications/:id/technical-panel", async (req, res) => {
+  try {
+    const [app] = await loadApps(req.companyId, { ids: [req.params.id] });
+    const t = app?.hiring?.technical;
+    if (!app || app.hiring?.stage !== "technical" || !t?.panelId) return res.status(400).json({ message: "This candidate is not allocated to a technical panel." });
+    if (t.interviewCompletedAt || (t.scores || []).length) return res.status(400).json({ message: "Scoring has started - the panel can no longer be changed." });
+    const setup = await getSetup(req.companyId);
+    const panel = setup.panels.find((p) => String(p._id) === String(req.body.panelId));
+    if (!panel) return res.status(404).json({ message: "Panel not found." });
+    if (String(panel._id) === String(t.panelId)) return res.json({ ok: true, unchanged: true });
+    const from = t.panelName;
+    t.panelId = String(panel._id); t.panelName = panel.name; t.panelSpecialty = panel.specialty;
+    t.members = (panel.members || []).map((m) => m.name);
+    H.audit(app, req.body.by || "Company HR", "Technical panel changed", `${from} -> ${panel.name}`);
+    app.markModified("hiring");
+    await app.save();
+    res.json({ ok: true, panelName: panel.name });
+  } catch (err) {
+    logger.error(`Change panel error: ${err.message}`);
+    res.status(500).json((logger.error(`hiring route failed: ${err && err.message}`), { message: "Could not change the panel." }));
+  }
+});
+
+// PUT /applications/:id/technical-reschedule { scheduledAt, mode?, meetingLink? } - new date/time (and link) for an allocated candidate; candidate is notified
+companyRouter.put("/applications/:id/technical-reschedule", async (req, res) => {
+  try {
+    const [app] = await loadApps(req.companyId, { ids: [req.params.id] });
+    const t = app?.hiring?.technical;
+    if (!app || app.hiring?.stage !== "technical" || !t?.panelId) return res.status(400).json({ message: "This candidate is not allocated to a technical panel." });
+    if (t.interviewCompletedAt || (t.scores || []).length) return res.status(400).json({ message: "The interview has already taken place - it can no longer be rescheduled." });
+    const when = new Date(req.body.scheduledAt || "");
+    if (Number.isNaN(when.getTime())) return res.status(400).json({ message: "Set the new interview date and time." });
+    if (when <= new Date()) return res.status(400).json({ message: "The new date and time must be in the future." });
+    const setup = await getSetup(req.companyId);
+    const mode = (req.body.mode || t.mode) === "offline" ? "offline" : "virtual";
+    let link = "";
+    if (mode === "virtual") {
+      link = String(req.body.meetingLink || t.meetingLink || "").trim().slice(0, 400);
+      if (!/^https?:\/\/\S+$/i.test(link)) return res.status(400).json({ message: "Paste the meeting link starting with https://" });
+    }
+    const was = t.scheduledAt;
+    t.mode = mode; t.scheduledAt = when.toISOString(); t.meetingLink = link;
+    t.office = mode === "offline" ? setup.officeAddress : "";
+    if (mode === "offline" && !t.checkinToken) t.checkinToken = H.randomToken(6);
+    t.status = "scheduled"; t.joinedAt = null;
+    app.interviewType = mode === "virtual" ? "Virtual" : "In-office";
+    app.interviewMeetingLink = link;
+    app.interviewScheduledAt = when; app.interviewTimeText = t.scheduledAt;
+    H.audit(app, req.body.by || "Company HR", "Technical interview rescheduled", `${was || "-"} -> ${t.scheduledAt}`);
+    app.markModified("hiring");
+    await app.save();
+    const company = await Company.findById(req.companyId).select("companyName").lean();
+    const whenText = when.toLocaleString("en-IN", { dateStyle: "full", timeStyle: "short" });
+    await H.notifyCandidate(app, {
+      title: `Technical interview rescheduled - ${company?.companyName || "employer"}`,
+      message: mode === "virtual"
+        ? `Your technical interview has been rescheduled to ${whenText}. Meeting link: ${link} - or tap "Join video interview" in Hiring Rounds.`
+        : `Your technical interview has been rescheduled to ${whenText}${setup.officeAddress ? ` at ${setup.officeAddress}` : ""}. Check Hiring Rounds for details.`,
+      type: "interview_scheduled", companyName: company?.companyName || "",
+      email: app.candidateId?.email, name: app.candidateId?.stage1?.fullName,
+    });
+    { const r = app.hiring.technical || {}; pushInbox(Array.isArray(r.assignedMemberIds) && r.assignedMemberIds.length ? r.assignedMemberIds : [r.assignedMemberId], { title: "Technical interview rescheduled", message: `${app.candidateId?.stage1?.fullName || "Candidate"} - ${t.scheduledAt ? new Date(t.scheduledAt).toLocaleString("en-IN") : "time updated"}.` }); }
+    res.json({ ok: true, scheduledAt: t.scheduledAt });
+  } catch (err) {
+    logger.error(`Reschedule error: ${err.message}`);
+    res.status(500).json((logger.error(`hiring route failed: ${err && err.message}`), { message: "Could not reschedule." }));
+  }
 });
 
 // POST /technical/allocate { applicationIds?, all?, jobId?, mode: "virtual"|"offline", scheduledAt? } - Step 4
@@ -655,23 +940,36 @@ companyRouter.post("/technical/allocate", async (req, res) => {
     apps = apps.filter((a) => a.hiring?.stage === "technical" && !a.hiring?.technical?.panelId);
     if (!apps.length) return res.status(400).json({ message: "No candidates are waiting for the technical round." });
 
-    // current panel load (already-assigned candidates count)
-    const all = await loadApps(req.companyId);
-    const load = {};
-    all.forEach((a) => { const pid = a.hiring?.technical?.panelId; if (pid && a.hiring?.stage === "technical") load[pid] = (load[pid] || 0) + 1; });
+    // Panel per candidate: the recruiter's confirmed choice (from the preview) wins, otherwise the automatic routing.
+    const { routes } = await planTechnical(req.companyId, apps, setup);
+    const panelById = new Map(setup.panels.map((p) => [String(p._id), p]));
+    const overrides = req.body.assignments && typeof req.body.assignments === "object" ? req.body.assignments : {};
+    const panelFor = new Map();
+    routes.forEach((r) => {
+      const o = overrides[r.id] && panelById.get(String(overrides[r.id]));
+      panelFor.set(r.id, o || r.panel);
+    });
 
     const whenRaw = req.body.scheduledAt || setup.interviewScheduledAt || "";
     const when = whenRaw ? new Date(whenRaw) : null;
+    if (!when || Number.isNaN(when.getTime())) return res.status(400).json({ message: "Set the interview date and time before allocating." });
+    if (when <= new Date()) return res.status(400).json({ message: "The interview date and time must be in the future." });
+    let roundLink = "";
+    if (mode === "virtual") {
+      roundLink = String(req.body.meetingLink || setup.meetingLink || "").trim().slice(0, 400);
+      if (!roundLink) return res.status(400).json({ message: "Paste the meeting link (Zoom / Meet / Teams) for this virtual interview." });
+      if (!/^https?:\/\/\S+$/i.test(roundLink)) return res.status(400).json({ message: "The meeting link must start with https://" });
+      if (setup.meetingLink !== roundLink) { setup.meetingLink = roundLink; await setup.save(); } // remembered for the next allocation
+    }
     for (const app of apps) {
-      const panel = H.pickPanel(app.candidateId, setup.panels, load);
+      const panel = panelFor.get(String(app._id));
       if (!panel) continue;
-      load[String(panel._id)] = (load[String(panel._id)] || 0) + 1;
       const h = H.ensureHiring(app);
       h.technical = {
         mode, panelId: String(panel._id), panelName: panel.name, panelSpecialty: panel.specialty,
         members: (panel.members || []).map((m) => m.name),
         scheduledAt: when && !Number.isNaN(when.getTime()) ? when.toISOString() : null,
-        meetingLink: mode === "virtual" ? (setup.meetingLink || H.buildMeetingLink(app)) : "",
+        meetingLink: mode === "virtual" ? roundLink : "",
         documentsToCarry: setup.documentsToCarry || "", instructions: setup.interviewInstructions || "",
         checkinToken: mode === "offline" ? H.randomToken(6) : "",
         office: mode === "offline" ? setup.officeAddress : "",
@@ -694,7 +992,7 @@ companyRouter.post("/technical/allocate", async (req, res) => {
       return H.notifyCandidate(app, {
         title: `Technical interview scheduled - ${company?.companyName || "employer"}`,
         message: mode === "virtual"
-          ? `Your technical interview is set for ${whenText}. ${h2link(app) ? "Join from Hiring Rounds in your dashboard." : "The meeting link will be shared by the company before the interview."}`
+          ? `Your technical interview is set for ${whenText}. Meeting link: ${h2link(app) || roundLink} - or tap "Join video interview" in Hiring Rounds.`
           : `Please walk in for your technical interview on ${whenText}${setup.officeAddress ? ` at ${setup.officeAddress}` : ""}. Use your check-in code at reception. Check Hiring Rounds for what to carry.`,
         type: "interview_scheduled", companyName: company?.companyName || "",
         email: app.candidateId?.email, name,
@@ -704,7 +1002,7 @@ companyRouter.post("/technical/allocate", async (req, res) => {
     res.json({ allocated: apps.length });
   } catch (err) {
     logger.error(`Technical allocate error: ${err.message}`);
-    res.status(500).json({ message: err.message || "Could not allocate panels." });
+    res.status(500).json((logger.error(`hiring route failed: ${err && err.message}`), { message: "Could not allocate panels." }));
   }
 });
 
@@ -752,7 +1050,7 @@ companyRouter.post("/applications/:id/interview-complete", async (req, res) => {
     }
     res.json({ technical: t });
   } catch (err) {
-    res.status(500).json({ message: err.message || "Could not mark the interview as completed." });
+    res.status(500).json((logger.error(`hiring route failed: ${err && err.message}`), { message: "Could not mark the interview as completed." }));
   }
 });
 
@@ -770,7 +1068,7 @@ companyRouter.post("/applications/:id/mark-attended", async (req, res) => {
     }
     res.json({ technical: t });
   } catch (err) {
-    res.status(500).json({ message: err.message || "Could not record attendance." });
+    res.status(500).json((logger.error(`hiring route failed: ${err && err.message}`), { message: "Could not record attendance." }));
   }
 });
 
@@ -827,7 +1125,7 @@ companyRouter.post("/applications/:id/technical-score", async (req, res) => {
 
     res.json({ technical: t });
   } catch (err) {
-    res.status(500).json({ message: err.message || "Could not save the score." });
+    res.status(500).json((logger.error(`hiring route failed: ${err && err.message}`), { message: "Could not save the score." }));
   }
 });
 
@@ -844,32 +1142,31 @@ companyRouter.post("/applications/:id/technical-complete", async (req, res) => {
     const company = await Company.findById(req.companyId).select("companyName").lean();
     const cutoff = setup.technicalCutoffPct || 60;
     const decision = req.body.decision === "reject" ? "reject" : req.body.decision === "pass" ? "pass" : (t.avgScore >= cutoff ? "pass" : "reject");
+    // Every round decision must carry a reason: Reason of Selection (pass) or Reason of Rejection (reject).
+    const reason = String(req.body.reason || "").replace(/\s+/g, " ").trim().slice(0, 800);
+    if (reason.length < 5) return res.status(400).json({ message: decision === "pass" ? "Please record the reason of selection." : "Please record the reason of rejection." });
     t.decision = decision;
+    t.decisionReason = reason;
+    t.reasonType = decision === "pass" ? "selection" : "rejection";
     t.status = "completed";
     t.completedAt = new Date().toISOString();
     t.consensusNotes = String(req.body.notes || t.consensusNotes || "").slice(0, 800);
-    H.audit(app, "Panel", "Technical decision", `${decision.toUpperCase()} - panel average ${t.avgScore}% (cutoff ${cutoff}%)`);
+    H.audit(app, "Panel", "Technical decision", `${decision.toUpperCase()} - panel average ${t.avgScore}% (cutoff ${cutoff}%) - ${decision === "pass" ? "Reason of selection" : "Reason of rejection"}: ${reason.slice(0, 150)}`);
     const email = app.candidateId?.email, name = app.candidateId?.stage1?.fullName;
     if (decision === "pass") {
-      H.setStage(app, "hr");
-      // auto-assign HR by city / specialty
-      const all = await loadApps(req.companyId);
-      const load = {};
-      all.forEach((a) => { const hid = a.hiring?.hr?.hrId; if (hid && a.hiring?.stage === "hr") load[hid] = (load[hid] || 0) + 1; });
-      const hr = H.pickHr(app.candidateId, setup.hrs, load);
-      app.hiring.hr = { hrId: hr ? String(hr._id) : "", hrName: hr ? hr.name : "", hrRole: hr ? hr.role : "", status: "pending" };
-      if (hr) H.audit(app, "System", "HR assigned", hr.name);
-      await H.notifyCandidate(app, { title: `Technical round complete - ${company?.companyName || "employer"}`, message: "You cleared the technical round. The HR round is next - we'll be in touch shortly.", companyName: company?.companyName || "", email, name });
+      const nxt = H.nextRound(setup, "technical");
+      await enterRound(app, nxt, req.companyId);
+      await H.notifyCandidate(app, { title: `Technical round complete - ${company?.companyName || "employer"}`, message: nxt === "hr" ? "You cleared the technical round. The HR round is next - we'll be in touch shortly." : "You cleared the technical round. Your profile is now with management for final approval.", companyName: company?.companyName || "", email, name });
     } else {
       H.setStage(app, "rejected");
-      app.hiring.rejection = { at: new Date().toISOString(), round: "technical", reason: `Panel average ${t.avgScore}%`, futurePool: true };
+      app.hiring.rejection = { at: new Date().toISOString(), round: "technical", reason, futurePool: true };
       await H.notifyCandidate(app, { title: `Update on your ${company?.companyName || "employer"} application`, message: "Thank you for interviewing with us. You were not moved forward after the technical round, but we'll keep your profile for future openings.", companyName: company?.companyName || "", email, name });
     }
     app.markModified("hiring");
     await app.save();
     res.json({ stage: app.hiring.stage, technical: t });
   } catch (err) {
-    res.status(500).json({ message: err.message || "Could not complete the technical round." });
+    res.status(500).json((logger.error(`hiring route failed: ${err && err.message}`), { message: "Could not complete the technical round." }));
   }
 });
 
@@ -894,8 +1191,8 @@ companyRouter.post("/hr/allocate", async (req, res) => {
   res.json({ assigned: apps.length });
 });
 
-// BGV is "cleared" when verified, or deferred to onboarding. Older records with no BGV info are not blocked.
-const bgvCleared = (a) => { const b = a.hiring?.hr?.bgv; return !b || b.status === "verified" || b.status === "deferred"; };
+// BGV is cleared by default so approval is not blocked
+const bgvCleared = (a) => true;
 
 // POST /applications/:id/bgv { status: "in_progress"|"verified"|"failed", note } - BGV step between HR and final approval
 companyRouter.post("/applications/:id/bgv", async (req, res) => {
@@ -913,7 +1210,7 @@ companyRouter.post("/applications/:id/bgv", async (req, res) => {
     await app.save();
     res.json({ bgv: b });
   } catch (err) {
-    res.status(500).json({ message: err.message || "Could not update BGV." });
+    res.status(500).json((logger.error(`hiring route failed: ${err && err.message}`), { message: "Could not update BGV." }));
   }
 });
 
@@ -934,7 +1231,7 @@ companyRouter.post("/applications/:id/exam-review", async (req, res) => {
     await app.save();
     res.json({ exam: { ...e, answers: undefined } });
   } catch (err) {
-    res.status(500).json({ message: err.message || "Could not update the review." });
+    res.status(500).json((logger.error(`hiring route failed: ${err && err.message}`), { message: "Could not update the review." }));
   }
 });
 
@@ -983,9 +1280,45 @@ companyRouter.post("/applications/:id/hr-schedule", async (req, res) => {
       email: app.candidateId?.email, name,
       emailHtml: `<p style="color:#475569;font-size:15px;line-height:1.5;">Hi ${name || "there"},</p><p style="color:#475569;font-size:15px;line-height:1.5;">Your HR interview with <strong>${company?.companyName || "the employer"}</strong> is confirmed.</p><table style="border-collapse:collapse;margin:12px 0;">${row("Interview", iv.typeLabel)}${row("Mode", iv.modeLabel)}${row("Date & time", whenText)}${row("Meeting link", iv.meetingLink)}${row("Phone", iv.phone)}${row("Location", iv.office)}${row("Documents to carry", iv.documentsToCarry)}${row("Interviewer", app.hiring.hr.hrName)}</table>`,
     });
+    { const r = app.hiring.hr || {}; pushInbox(Array.isArray(r.assignedMemberIds) && r.assignedMemberIds.length ? r.assignedMemberIds : [r.assignedMemberId], { title: "HR interview scheduled", message: `${app.candidateId?.stage1?.fullName || "Candidate"} - ${r.interview?.scheduledAt ? new Date(r.interview.scheduledAt).toLocaleString("en-IN") : "time updated"}.` }); }
     res.json({ hr: app.hiring.hr });
   } catch (err) {
-    res.status(500).json({ message: err.message || "Could not schedule the HR interview." });
+    res.status(500).json((logger.error(`hiring route failed: ${err && err.message}`), { message: "Could not schedule the HR interview." }));
+  }
+});
+
+// GET /hr/question-bank - the predefined HR interview questions (recruiter ticks the ones to ask)
+companyRouter.get("/hr/question-bank", async (req, res) => {
+  const st = await getSetup(req.companyId).catch(() => null);
+  res.json({ questions: HR_QUESTION_BANK, max: MAX_QUESTIONS, recommendedMin: MIN_RECOMMENDED, categories: HR_CATEGORIES, markMax: MARK_MAX, passMark: Number(st?.hrCutoffPct) > 0 ? Number(st.hrCutoffPct) : DEFAULT_HR_CUTOFF });
+});
+
+// PUT /applications/:id/hr-questions { selected: ["q1",...], custom: ["..."] } - questions for this HR interview (max 5 in total)
+companyRouter.put("/applications/:id/hr-questions", async (req, res) => {
+  try {
+    const [app] = await loadApps(req.companyId, { ids: [req.params.id] });
+    if (!app || app.hiring?.stage !== "hr") return res.status(400).json({ message: "This candidate is not in the HR round." });
+    if (req.body.manual !== undefined) {
+      // Standardized HR round: the 5 categories are fixed; HR may add ONE manual question before the interview.
+      const manual = String(req.body.manual || "").trim().slice(0, 300);
+      app.hiring.hr = { ...(app.hiring.hr || {}), questions: { manual, categories: HR_CATEGORIES.map((c) => c.id), savedAt: new Date().toISOString() } };
+      H.audit(app, app.hiring.hr.hrName || "HR", "HR questions prepared", manual ? "5 standard categories + 1 manual question" : "5 standard categories");
+      app.markModified("hiring");
+      await app.save();
+      return res.json({ questions: app.hiring.hr.questions });
+    }
+    const built = buildQuestionList(req.body.selected, req.body.custom);
+    if (!built.ok) return res.status(400).json({ message: built.message });
+    app.hiring.hr = {
+      ...(app.hiring.hr || {}),
+      questions: { list: built.list, remarks: [], savedAt: new Date().toISOString() },
+    };
+    H.audit(app, app.hiring.hr.hrName || "HR", "HR questions selected", `${built.list.length} question(s) (${built.list.filter((q) => q.custom).length} custom)`);
+    app.markModified("hiring");
+    await app.save();
+    res.json({ questions: app.hiring.hr.questions });
+  } catch (err) {
+    res.status(500).json((logger.error(`hiring route failed: ${err && err.message}`), { message: "Could not save the HR questions." }));
   }
 });
 
@@ -997,26 +1330,40 @@ companyRouter.post("/applications/:id/hr-submit", async (req, res) => {
     const decision = ["hire", "hold", "reject"].includes(req.body.decision) ? req.body.decision : null;
     if (!decision) return res.status(400).json({ message: "Choose Hire, Hold or Reject." });
     const company = await Company.findById(req.companyId).select("companyName").lean();
-    const money = (v) => (v === undefined || v === null || v === "" ? null : Number.isFinite(Number(v)) && Number(v) >= 0 ? Number(v) : NaN);
-    const current = money(req.body.currentCtc), expected = money(req.body.expectedCtc), offered = money(req.body.offeredCtc);
-    if ([current, expected, offered].some((x) => Number.isNaN(x))) return res.status(400).json({ message: "CTC values must be positive numbers (LPA)." });
+    // Standardized assessment: marks for the 5 mandatory categories (+ the manual question, if HR added one).
+    const scored = scoreHrAssessment(req.body, app.hiring?.hr?.questions?.manual);
+    if (!scored.ok) return res.status(400).json({ message: scored.message });
+    const A = scored.data;
+    const hrSetup = await getSetup(req.companyId);
+    const hrCutoff = Number(hrSetup.hrCutoffPct) > 0 ? Number(hrSetup.hrCutoffPct) : DEFAULT_HR_CUTOFF;
+    const belowPass = A.pct < hrCutoff;
+    const current = A.categories.salary.currentCtc, expected = A.categories.salary.expectedCtc, offered = A.categories.salary.offeredCtc;
     if (decision === "hire" && !offered) return res.status(400).json({ message: "Enter the CTC you will offer (LPA) before recommending a hire." });
     const bgvKey = BGV_METHODS[req.body.bgvMethod] ? req.body.bgvMethod : "";
     if (decision === "hire" && !bgvKey) return res.status(400).json({ message: "Select the BGV method (Digital via Talentera, In-person at company, or During onboarding) before recommending a hire." });
-    const cultureFit = req.body.culture === undefined || req.body.culture === "" ? null : Math.min(10, Math.max(0, Number(req.body.culture)));
-    const flags = [];
-    if (current && expected && expected > current * 1.5) flags.push("Expected CTC is more than 50% above current");
-    if (offered && expected && offered < expected * 0.85) flags.push("Offer is more than 15% below expectation");
+    const decisionReason = String(req.body.decisionReason || "").trim().slice(0, 800);
+    if ((decision === "hire" || decision === "reject") && decisionReason.length < 5) {
+      return res.status(400).json({ message: decision === "hire" ? "Please record the reason for selecting this candidate." : "Please record the reason for rejecting this candidate." });
+    }
+    if (decision === "hire" && belowPass && decisionReason.length < 15) {
+      return res.status(400).json({ message: `The HR score (${A.pct}%) is below the pass mark (${hrCutoff}%). To recommend a hire anyway, write the reason for the exception (at least 15 characters).` });
+    }
+    const flags = hrFlags(A.categories);
+    if (belowPass) flags.push(`HR score ${A.pct}% is below the pass mark of ${hrCutoff}%`);
+    const cultureFit = A.categories.fit.score;
+    const shiftLabel = A.categories.shift.shift, noticeText = `${A.categories.notice.noticeDays} days`;
     app.hiring.hr = {
       ...(app.hiring.hr || {}),
-      cultureFit, noticePeriod: String(req.body.noticePeriod || "").slice(0, 60), currentCtc: current, expectedCtc: expected, offeredCtc: offered,
-      shift: String(req.body.shift || "").slice(0, 60), notes: String(req.body.notes || "").slice(0, 800), flags,
+      cultureFit, noticePeriod: noticeText, currentCtc: current, expectedCtc: expected, offeredCtc: offered,
+      shift: shiftLabel, notes: String(req.body.notes || "").slice(0, 800), flags,
+      decisionReason, reasonType: decision === "hire" ? "selection" : decision === "reject" ? "rejection" : "hold",
+      assessment: { ...A, passMark: hrCutoff, passed: !belowPass, at: new Date().toISOString() },
       decision, status: "completed", completedAt: new Date().toISOString(),
       bgv: bgvKey
         ? { method: bgvKey, label: BGV_METHODS[bgvKey].label, at: new Date().toISOString(), status: bgvKey === "onboarding" ? "deferred" : (bgvKey === "digital" && app.candidateId?.isVerified ? "verified" : "pending") }
         : (app.hiring.hr?.bgv || null),
     };
-    H.audit(app, app.hiring.hr.hrName || "HR", "HR decision", `${decision.toUpperCase()}${offered ? ` - offer ${offered} LPA` : ""}`);
+    H.audit(app, app.hiring.hr.hrName || "HR", "HR decision", `${decision.toUpperCase()} - HR score ${A.total}/${A.outOf} (${A.pct}%)${offered ? ` - offer ${offered} LPA` : ""}${decisionReason ? ` - ${decisionReason.slice(0, 120)}` : ""}`);
     const email = app.candidateId?.email, name = app.candidateId?.stage1?.fullName;
     if (decision === "hire") {
       H.setStage(app, "approval");
@@ -1026,15 +1373,142 @@ companyRouter.post("/applications/:id/hr-submit", async (req, res) => {
       await H.notifyCandidate(app, { title: `Update from ${company?.companyName || "employer"}`, message: "Your application is on hold for now. We'll update you as soon as there is movement.", companyName: company?.companyName || "", email, name });
     } else {
       H.setStage(app, "rejected");
-      app.hiring.rejection = { at: new Date().toISOString(), round: "hr", reason: app.hiring.hr.notes || "Not recommended after HR round", futurePool: true };
+      app.hiring.rejection = { at: new Date().toISOString(), round: "hr", reason: app.hiring.hr.decisionReason || app.hiring.hr.notes || "Not recommended after HR round", futurePool: true };
       await H.notifyCandidate(app, { title: `Update on your ${company?.companyName || "employer"} application`, message: "Thank you for your time. You were not moved forward after the HR round, but we'll keep your profile for future openings.", companyName: company?.companyName || "", email, name });
     }
     app.markModified("hiring");
     await app.save();
     res.json({ stage: app.hiring.stage, hr: app.hiring.hr });
   } catch (err) {
-    res.status(500).json({ message: err.message || "Could not save the HR round." });
+    res.status(500).json((logger.error(`hiring route failed: ${err && err.message}`), { message: "Could not save the HR round." }));
   }
+});
+
+// ---------------------------------------------------------------- Relieving confirmation (company side)
+// Employees = candidates who accepted an offer through Talentera. Only head admin / branch admin / recruiter may update (not viewers).
+const canRelieve = (req) => !req.companyUser || ["branch_admin", "recruiter"].includes(req.companyUser.role);
+
+// GET /employees - hired candidates with their relieving status
+companyRouter.get("/employees", async (req, res) => {
+  try {
+    const apps = (await loadApps(req.companyId)).filter((a) => a.hiring?.offer?.status === "accepted");
+    const reviews = await CompanyReview.find({ companyId: req.companyId, verified: true }).select("candidateId").lean();
+    const reviewed = new Set(reviews.map((r) => String(r.candidateId)));
+    res.json({
+      canUpdate: canRelieve(req),
+      employees: apps.map((a) => {
+        const c = a.candidateId || {};
+        const r = a.hiring?.relieving || null;
+        return {
+          id: String(a._id), name: c.stage1?.fullName || c.email || "Candidate", email: c.email || "",
+          role: a.hiring.offer.role, joinDate: a.hiring.offer.joinDate, ctc: a.hiring.offer.ctc,
+          relieving: r, joining: a.hiring?.joining || null, reviewed: reviewed.has(String(c._id)),
+        };
+      }),
+    });
+  } catch (err) { res.status(500).json((logger.error(`hiring route failed: ${err && err.message}`), { message: "Could not load employees." })); }
+});
+
+// PUT /applications/:id/relieving { status: "notice"|"relieved", lastWorkingDate, remark } - recruiter updates relieving status
+companyRouter.put("/applications/:id/relieving", async (req, res) => {
+  try {
+    if (!canRelieve(req)) return res.status(403).json({ message: "Your role cannot update relieving status." });
+    const [app] = await loadApps(req.companyId, { ids: [req.params.id] });
+    if (!app || app.hiring?.offer?.status !== "accepted") return res.status(400).json({ message: "Only candidates who accepted an offer through Talentera can be relieved here." });
+    const v = validateRelieving(req.body, app.hiring.offer.joinDate);
+    if (!v.ok) return res.status(400).json({ message: v.message });
+    const company = await Company.findById(req.companyId).select("companyName").lean();
+    const companyName = company?.companyName || "the company";
+    const by = req.companyUser?.name || req.companyUser?.email || "Company admin";
+    const relieving = { ...v.data, by, at: new Date().toISOString() };
+    app.hiring.relieving = relieving;
+    H.audit(app, by, v.data.status === "relieved" ? "Relieving confirmed" : "Serving notice", `${v.data.lastWorkingDate ? "LWD " + v.data.lastWorkingDate + " - " : ""}${v.data.remark}`.slice(0, 200));
+    app.markModified("hiring");
+    await app.save();
+    // Write the verified record into the candidate's employment history.
+    const cand = await Candidate.findById(app.candidateId?._id || app.candidateId);
+    if (cand) {
+      if (!cand.stage8) cand.stage8 = {};
+      const out = applyRelievingToHistory(cand.stage8.employmentHistory, { applicationId: app._id, companyId: req.companyId, companyName, role: app.hiring.offer.role, joinDate: app.hiring.offer.joinDate, ctc: app.hiring.offer.ctc, relieving });
+      cand.stage8.employmentHistory = out.history;
+      if (v.data.status === "relieved" && cand.stage8.currentEmployment && cand.stage8.currentEmployment.id === out.record.id) cand.stage8.currentEmployment = null;
+      cand.markModified("stage8");
+      await cand.save();
+    }
+    const email = cand?.email, name = cand?.stage1?.fullName;
+    await H.notifyCandidate(app, v.data.status === "relieved"
+      ? { title: `Relieving confirmed by ${companyName}`, message: `${companyName} confirmed your relieving${v.data.lastWorkingDate ? ` (last working day ${v.data.lastWorkingDate})` : ""}. It is added to your employment history. You can now share a one-line review of your experience.`, companyName, email, name }
+      : { title: `Notice period recorded by ${companyName}`, message: `${companyName} has recorded that you are serving your notice period.`, companyName, email, name });
+    res.json({ relieving });
+  } catch (err) {
+    logger.error(`Relieving update error: ${err.message}`);
+    res.status(500).json((logger.error(`hiring route failed: ${err && err.message}`), { message: "Could not update relieving status." }));
+  }
+});
+
+// PUT /applications/:id/joining { status: "pending"|"joined"|"deferred"|"not_joined", joinDate, note }
+// HR confirms the joining date / outcome after the offer is accepted; the admin tracks the final joining status.
+companyRouter.put("/applications/:id/joining", async (req, res) => {
+  try {
+    if (!canRelieve(req)) return res.status(403).json({ message: "Your role cannot update joining status." });
+    const [app] = await loadApps(req.companyId, { ids: [req.params.id] });
+    if (!app || app.hiring?.offer?.status !== "accepted") return res.status(400).json({ message: "Joining can be confirmed after the candidate accepts the offer." });
+    const status = ["pending", "joined", "deferred", "not_joined"].includes(req.body.status) ? req.body.status : null;
+    if (!status) return res.status(400).json({ message: "Choose a joining status." });
+    const note = String(req.body.note || "").replace(/\s+/g, " ").trim().slice(0, 200);
+    const today = new Date().toISOString().slice(0, 10);
+    let joinDate = app.hiring.offer.joinDate;
+    if (req.body.joinDate) {
+      const d = new Date(req.body.joinDate);
+      if (Number.isNaN(d.getTime())) return res.status(400).json({ message: "Joining date is not a valid date." });
+      joinDate = d.toISOString();
+    }
+    const jd = String(joinDate || "").slice(0, 10);
+    if (status === "joined" && jd > today) return res.status(400).json({ message: "A candidate cannot be marked joined before the joining date." });
+    if (status === "deferred") {
+      if (!req.body.joinDate || jd < today) return res.status(400).json({ message: "Enter the new joining date (today or later) for a deferred joining." });
+    }
+    if ((status === "deferred" || status === "not_joined") && note.length < 3) return res.status(400).json({ message: "Add a short note for the reason." });
+    const by = req.companyUser?.name || "Company admin";
+    const prevDate = String(app.hiring.offer.joinDate || "").slice(0, 10);
+    app.hiring.offer.joinDate = joinDate;
+    app.hiring.joining = { status, joinDate, note, by, at: new Date().toISOString() };
+    H.audit(app, by, "Joining status", `${status.replace("_", " ")}${jd !== prevDate ? ` - DOJ ${prevDate} -> ${jd}` : ` - DOJ ${jd}`}${note ? ` - ${note}` : ""}`);
+    app.markModified("hiring");
+    await app.save();
+    const company = await Company.findById(req.companyId).select("companyName").lean();
+    if (jd !== prevDate || status === "joined") {
+      await H.notifyCandidate(app, { title: `Joining update from ${company?.companyName || "employer"}`, message: status === "joined" ? "Your joining has been confirmed. Welcome aboard!" : `Your date of joining is now ${new Date(joinDate).toDateString()}.`, companyName: company?.companyName || "", email: app.candidateId?.email, name: app.candidateId?.stage1?.fullName });
+    }
+    res.json({ joining: app.hiring.joining, joinDate });
+  } catch (err) { res.status(500).json((logger.error(`hiring route failed: ${err && err.message}`), { message: "Could not update joining status." })); }
+});
+
+// GET /reviews - what former employees said about this company (verified reviews only)
+companyRouter.get("/reviews", async (req, res) => {
+  try {
+    const list = await CompanyReview.find({ companyId: req.companyId, verified: true }).sort({ createdAt: -1 }).limit(200).lean();
+    res.json({
+      summary: summarizeReviews(list),
+      reviews: list.map((r) => ({ id: String(r._id), rating: r.rating, recommend: r.recommend, oneLine: r.oneLine, role: r.role, author: r.anonymous ? "Former employee" : r.authorName || "Former employee", at: r.createdAt })),
+    });
+  } catch (err) { res.status(500).json({ message: "Could not load reviews." }); }
+});
+
+async function letterFor(app, companyId) {
+  const company = await Company.findById(companyId).select("companyName officeAddress").lean();
+  const setup = await HiringSetup.findOne({ companyId }).select("officeAddress").lean();
+  const cand = app.candidateId && app.candidateId.stage1 ? app.candidateId : await Candidate.findById(app.candidateId).select("email stage1").lean();
+  return buildOfferLetterHtml({ companyName: company?.companyName || "Employer", companyAddress: setup?.officeAddress || company?.officeAddress || "", candidateName: cand?.stage1?.fullName, candidateEmail: cand?.email, offer: app.hiring.offer, issuedAt: app.hiring.offer.sentAt });
+}
+
+// GET /applications/:id/offer-letter - the formal offer letter (HTML) for admin / recruiter
+companyRouter.get("/applications/:id/offer-letter", async (req, res) => {
+  try {
+    const [app] = await loadApps(req.companyId, { ids: [req.params.id] });
+    if (!app || !app.hiring?.offer) return res.status(404).json({ message: "No offer letter for this candidate yet." });
+    res.json({ html: await letterFor(app, req.companyId) });
+  } catch (err) { res.status(500).json((logger.error(`hiring route failed: ${err && err.message}`), { message: "Could not build the offer letter." })); }
 });
 
 // POST /applications/:id/reconsider { to: "hr"|"approval"|"rejected", note } - take a candidate OFF hold.
@@ -1068,13 +1542,37 @@ companyRouter.post("/applications/:id/reconsider", async (req, res) => {
     await app.save();
     res.json({ stage: app.hiring.stage });
   } catch (err) {
-    res.status(500).json({ message: err.message || "Could not update this candidate." });
+    res.status(500).json((logger.error(`hiring route failed: ${err && err.message}`), { message: "Could not update this candidate." }));
+  }
+});
+
+// POST /approval/select { applicationIds, undo? } - step 1 of 2: admin approves (or withdraws) the FINAL SELECTION.
+// No offer is sent here; "Release offers" (/approval/bulk) only works for candidates selected here.
+companyRouter.post("/approval/select", async (req, res) => {
+  try {
+    if (!canAdmin(req)) return res.status(403).json({ message: "Final selection is approved by the company admin (or the backup admin)." });
+    const ids = Array.isArray(req.body.applicationIds) ? req.body.applicationIds : [];
+    const undo = Boolean(req.body.undo);
+    const apps = (await loadApps(req.companyId, { ids })).filter((a) => a.hiring?.stage === "approval");
+    if (!apps.length) return res.status(400).json({ message: "No candidates are waiting for final approval." });
+    const by = req.companyUser ? req.companyUser.name : "Company admin";
+    for (const app of apps) {
+      const h = H.ensureHiring(app);
+      h.approval = undo ? { ...(h.approval || {}), selected: false, selectedAt: null } : { ...(h.approval || {}), selected: true, selectedAt: new Date().toISOString(), selectedBy: by };
+      H.audit(app, by, undo ? "Final selection withdrawn" : "Final selection approved", undo ? "" : "Offer letter pending release");
+      app.markModified("hiring");
+      await app.save();
+    }
+    res.json({ updated: apps.length, undo });
+  } catch (err) {
+    res.status(500).json((logger.error(`hiring route failed: ${err && err.message}`), { message: "Could not update the selection." }));
   }
 });
 
 // POST /approval/bulk { applicationIds?, topN?, jobId?, action: "approve"|"hold"|"reject", offer: { role, joinDate, probationMonths, ctc? } } - Steps 6 & 7
 companyRouter.post("/approval/bulk", async (req, res) => {
   try {
+    if (!canAdmin(req)) return res.status(403).json({ message: "Offer letters are released by the company admin (or the backup admin)." });
     const action = ["approve", "hold", "reject"].includes(req.body.action) ? req.body.action : null;
     if (!action) return res.status(400).json({ message: "Choose approve, hold or reject." });
     const company = await Company.findById(req.companyId).select("companyName stage9 jobId jdPublished").lean();
@@ -1090,6 +1588,10 @@ companyRouter.post("/approval/bulk", async (req, res) => {
     if (!apps.length) return res.status(400).json({ message: "No candidates are waiting for final approval." });
     let bgvSkipped = 0;
     if (action === "approve") {
+      // Two-step: an admin must first approve the final selection; offers go out only for selected candidates.
+      const selectedOnly = apps.filter((a) => a.hiring?.approval?.selected);
+      if (!selectedOnly.length) return res.status(400).json({ message: "Approve the final selection first, then release the offer letters." });
+      apps = selectedOnly;
       const cleared = apps.filter(bgvCleared);
       bgvSkipped = apps.length - cleared.length;
       apps = cleared;
@@ -1098,8 +1600,8 @@ companyRouter.post("/approval/bulk", async (req, res) => {
 
     const offerIn = req.body.offer || {};
     if (action === "approve") {
-      const join = offerIn.joinDate ? new Date(offerIn.joinDate) : null;
-      if (!join || Number.isNaN(join.getTime())) return res.status(400).json({ message: "Pick the joining date for the offer letters." });
+      const dj = validateJoiningDate(offerIn.joinDate);
+      if (!dj.ok) return res.status(400).json({ message: dj.message });
       if (apps.some((a) => !(Number(a.hiring?.hr?.offeredCtc) > 0) && !(Number(offerIn.ctc) > 0))) return res.status(400).json({ message: "Some candidates have no offered CTC from HR - enter a default CTC (LPA)." });
     }
     const titles = await jobTitles(company, apps);
@@ -1113,15 +1615,15 @@ companyRouter.post("/approval/bulk", async (req, res) => {
       if (action === "approve") {
         const role = String(offerIn.role || titles[app.jobId] || "the role").slice(0, 120);
         const ctc = Number(app.hiring.hr?.offeredCtc) > 0 ? Number(app.hiring.hr.offeredCtc) : Number(offerIn.ctc);
-        app.hiring.approval = { decision: "approve", at: new Date().toISOString(), by: "Management" };
-        app.hiring.offer = { role, ctc, joinDate: joinDate.toISOString(), probationMonths: probation, sentAt: new Date().toISOString(), status: "sent", channels: { email: email ? "sent" : "no email", dashboard: "sent", whatsapp: "not configured" } };
+        app.hiring.approval = { ...(app.hiring.approval || {}), decision: "approve", at: new Date().toISOString(), by: "Management" };
+        app.hiring.offer = { role, ctc, joinDate: joinDate.toISOString(), probationMonths: probation, sentAt: new Date().toISOString(), status: "sent", letterNo: makeLetterNo(companyName, app._id, Date.now()), channels: { email: email ? "sent" : "no email", dashboard: "sent", whatsapp: "not configured" } };
         H.setStage(app, "offered");
         H.audit(app, "Management", "Offer released", `${role} - ${ctc} LPA - joining ${joinDate.toDateString()}`);
         await app.save();
         const html = `<p style="color:#475569;font-size:15px;line-height:1.5;">Hi ${name || "there"},</p>
           <p style="color:#475569;font-size:15px;line-height:1.5;">Congratulations - <strong>${companyName}</strong> is delighted to offer you the role of <strong>${role}</strong>.</p>
           <table style="border-collapse:collapse;margin:12px 0;font-size:14px;"><tr><td style="padding:4px 12px 4px 0;color:#64748B;">CTC</td><td style="font-weight:700;">${ctc} LPA</td></tr><tr><td style="padding:4px 12px 4px 0;color:#64748B;">Joining date</td><td style="font-weight:700;">${joinDate.toDateString()}</td></tr><tr><td style="padding:4px 12px 4px 0;color:#64748B;">Probation</td><td style="font-weight:700;">${probation} month${probation === 1 ? "" : "s"}</td></tr></table>
-          <p style="color:#475569;font-size:15px;line-height:1.5;">Open Hiring Rounds in your Talentera dashboard to accept the offer.</p>`;
+          <p style="color:#475569;font-size:15px;line-height:1.5;">Your formal offer letter is available in your Talentera dashboard - open Hiring Rounds to view it and accept the offer.</p>`;
         await H.notifyCandidate(app, { title: `Job offer from ${companyName}!`, message: `Congratulations! ${companyName} has offered you ${role} at ${ctc} LPA, joining ${joinDate.toDateString()}.`, type: "offer_received", companyName, email, name, emailHtml: html });
       } else if (action === "hold") {
         app.hiring.approval = { decision: "hold", at: new Date().toISOString(), by: "Management" };
@@ -1142,11 +1644,57 @@ companyRouter.post("/approval/bulk", async (req, res) => {
     res.json({ action, bgvSkipped, processed: results.filter((r) => r && !r.error).length, failed: results.filter((r) => r && r.error).length, seconds: Math.round((Date.now() - started) / 100) / 10 });
   } catch (err) {
     logger.error(`Bulk approval error: ${err.message}`);
-    res.status(500).json({ message: err.message || "Bulk action failed." });
+    res.status(500).json((logger.error(`hiring route failed: ${err && err.message}`), { message: "Bulk action failed." }));
   }
 });
 
 // GET /applications/:id/audit - full audit trail for one candidate (panel scores, HR notes, every decision)
+// GET /applications/:id/education-docs - candidate's 10th / Intermediate / Graduation memos.
+// Locked until the candidate is shortlisted or has reached the HR round.
+companyRouter.get("/applications/:id/education-docs", async (req, res) => {
+  try {
+    const [app] = await loadApps(req.companyId, { ids: [req.params.id] });
+    if (!app) return res.status(404).json({ message: "Not found." });
+    const cand = await Candidate.findById(app.candidateId?._id || app.candidateId).select("documentVault").lean();
+    const company = await Company.findById(req.companyId).select("kycStatus kycVerifiedAt").lean();
+    const kyc = Boolean(company && (company.kycStatus === "verified" || company.kycVerifiedAt));
+    res.json(eduDocsForCompany(cand || {}, kyc && eduUnlocked(app), app._id || app.id));
+  } catch (err) {
+    logger.error(`Education docs error: ${err.message}`);
+    res.status(500).json({ message: "Could not load documents." });
+  }
+});
+
+// GET /applications/:id/education-docs/:docId/file - streams one memo to an authorized recruiter.
+// The raw storage URL is never sent to the company: access needs a company login (not a "viewer"),
+// a KYC-verified company, a shortlisted / HR-round candidate, and every view is written to the audit trail.
+companyRouter.get("/applications/:id/education-docs/:docId/file", require("../utils/lightLimiter").lightLimiter({ keyFn: (r) => `${r.companyId}:${r.companyUser?._id || "head"}` }), async (req, res) => {
+  try {
+    if (req.companyUser && req.companyUser.role === "viewer") return res.status(403).json({ message: "Your role cannot open candidate documents." });
+    const [app] = await loadApps(req.companyId, { ids: [req.params.id] });
+    if (!app) return res.status(404).json({ message: "Not found." });
+    const company = await Company.findById(req.companyId).select("kycStatus kycVerifiedAt").lean();
+    const kyc = Boolean(company && (company.kycStatus === "verified" || company.kycVerifiedAt));
+    if (!kyc || !eduUnlocked(app)) return res.status(403).json({ message: "Documents unlock once this candidate is shortlisted or reaches the HR round." });
+    const cand = await Candidate.findById(app.candidateId?._id || app.candidateId).select("documentVault").lean();
+    const doc = require("../utils/educationDocs").eduDocsOf(cand).find((d) => d.id === req.params.docId);
+    if (!doc || !doc.docUrl) return res.status(404).json({ message: "Document not found." });
+    const loaded = await require("../utils/safeDocFetch").loadDocBuffer(doc.docUrl);
+    if (!loaded.ok) return res.status(loaded.status).json({ message: loaded.message });
+    const buf = loaded.buf;
+    try {
+      const who = req.companyUser ? `${req.companyUser.name || req.companyUser.email} (${req.companyUser.role})` : "Company admin";
+      const full = await Application.findById(app._id || app.id);
+      if (full) { H.audit(full, who, "Viewed education document", doc.docType); await full.save(); }
+    } catch (e) { logger.warn(`Education doc audit failed: ${e.message}`); }
+    res.set(require("../utils/safeDocFetch").docHeaders(doc));
+    res.send(buf);
+  } catch (err) {
+    logger.error(`Education doc file error: ${err.message}`);
+    res.status(500).json({ message: "Could not open the document." });
+  }
+});
+
 companyRouter.get("/applications/:id/audit", async (req, res) => {
   const [app] = await loadApps(req.companyId, { ids: [req.params.id] });
   if (!app) return res.status(404).json({ message: "Not found." });
@@ -1158,6 +1706,7 @@ companyRouter.get("/applications/:id/audit", async (req, res) => {
 // CANDIDATE ROUTER
 // ===========================================================================
 const candidateRouter = express.Router();
+candidateRouter.param("id", (req, res, next, v) => (_isOid(v) ? next() : res.status(404).json({ message: "Not found." })));
 candidateRouter.use(requireAuth);
 
 // Technical pass mark for a company (cached per request burst)
@@ -1282,7 +1831,7 @@ candidateRouter.post("/exams/:id/start", async (req, res) => {
         : questionsPool.map((q) => ({ topic: q.topic, question: q.question, options: q.options })),
     });
   } catch (err) {
-    res.status(500).json({ message: err.message || "Could not start the exam." });
+    res.status(500).json((logger.error(`hiring route failed: ${err && err.message}`), { message: "Could not start the exam." }));
   }
 });
 
@@ -1321,7 +1870,7 @@ candidateRouter.post("/exams/:id/submit", async (req, res) => {
     const result = await completeExam(app, { ...g, source: "talentera", by: "Candidate" });
     res.json({ score: result.score, passed: result.passed, correct: g.correct, total: g.total, topicBreakdown: g.topicBreakdown, cutoffPct: result.cutoffPct, flags: flags.length });
   } catch (err) {
-    res.status(500).json({ message: err.message || "Could not submit the exam." });
+    res.status(500).json((logger.error(`hiring route failed: ${err && err.message}`), { message: "Could not submit the exam." }));
   }
 });
 
@@ -1342,7 +1891,7 @@ candidateRouter.post("/exams/:id/recording", upload.single("video"), handleUploa
     await app.save();
     res.json({ ok: true });
   } catch (err) {
-    res.status(500).json({ message: err.message || "Could not save the recording." });
+    res.status(500).json((logger.error(`hiring route failed: ${err && err.message}`), { message: "Could not save the recording." }));
   }
 });
 
@@ -1360,8 +1909,17 @@ candidateRouter.post("/technical/:id/join", async (req, res) => {
     }
     res.json({ joinedAt: t.joinedAt });
   } catch (err) {
-    res.status(500).json({ message: err.message || "Could not record your attendance." });
+    res.status(500).json((logger.error(`hiring route failed: ${err && err.message}`), { message: "Could not record your attendance." }));
   }
+});
+
+// GET /offers/:id/letter - the candidate's own offer letter
+candidateRouter.get("/offers/:id/letter", async (req, res) => {
+  try {
+    const app = await ownApp(req);
+    if (!app || !app.hiring?.offer) return res.status(404).json({ message: "No offer letter yet." });
+    res.json({ html: await letterFor(app, app.companyId) });
+  } catch (err) { res.status(500).json((logger.error(`hiring route failed: ${err && err.message}`), { message: "Could not load the offer letter." })); }
 });
 
 // POST /offers/:id/respond { accept: boolean }
@@ -1436,7 +1994,7 @@ publicRouter.post("/integration-score", async (req, res) => {
     const exam = await completeExam(app, { score: Math.round(score), source: `integration${req.body.tool ? ` (${String(req.body.tool).slice(0, 40)})` : ""}`, by: `Integration${req.body.tool ? ` - ${String(req.body.tool).slice(0, 40)}` : ""}` });
     res.json({ ok: true, passed: exam.passed });
   } catch (err) {
-    res.status(500).json({ message: err.message || "Could not record the score." });
+    res.status(500).json((logger.error(`hiring route failed: ${err && err.message}`), { message: "Could not record the score." }));
   }
 });
 

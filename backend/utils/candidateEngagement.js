@@ -20,7 +20,7 @@ const { sendTransactionalEmail, wrapEmailTemplate, isBrevoConfigured } = require
 const { sendWhatsAppMessage } = require("./whatsapp");
 const { describeJob } = require("./jobAlerts");
 
-const APP_URL = (process.env.APP_URL || "https://talentera-nine.vercel.app").replace(/\/$/, "");
+const APP_URL = require("./appUrl").appUrl();
 const DIGEST_DAYS = [2, 5]; // Tuesday, Friday (IST)
 const DIGEST_FROM_HOUR_IST = 10;
 const MIN_GAP_MS = 2.5 * 24 * 60 * 60 * 1000; // never more than one digest per ~2.5 days

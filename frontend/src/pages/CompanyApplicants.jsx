@@ -5,6 +5,8 @@ import companyApi from "../api/companyClient";
 import { useCompanyAuth } from "../context/CompanyAuthContext.jsx";
 import { useToast } from "../components/Toast.jsx";
 import AcademyProfileModal from "../components/AcademyProfileModal.jsx";
+import EducationDocsBox from "../components/company/EducationDocsBox.jsx";
+import CandidateResumeSection from "../components/CandidateResumeSection.jsx";
 
 import HeadOnly from "../components/company/HeadOnly.jsx";
 const STATUS_OPTIONS = ["applied", "shortlisted", "interviewing", "hired", "on_hold", "rejected"];
@@ -272,7 +274,6 @@ export default function CompanyApplicants() {
           <Link to="/companies/hiring" style={{ color: "rgba(255,255,255,0.85)", fontSize: 13, fontWeight: 700, textDecoration: "none" }}>
             Hiring Flow
           </Link>
-          <HeadOnly><Link to="/companies/team" style={{ color: "rgba(255,255,255,0.85)", fontSize: 13, fontWeight: 700, textDecoration: "none" }}>Team Logins</Link></HeadOnly>
           <HeadOnly><Link to="/companies/dashboard" style={{ color: "rgba(255,255,255,0.85)", fontSize: 13, fontWeight: 700, textDecoration: "none" }}>
             Edit Profile
           </Link></HeadOnly>
@@ -630,7 +631,6 @@ function ApplicantDetailModal({ application, canViewScoresAndCerts = true, updat
   const training = c.training || {};
   const certification = c.certification || c.stage3 || {};
   const assessment = c.assessment || c.stage4 || {};
-  const videoIntro = c.videoIntro || c.stage5 || {};
   const liveCharts = c.liveCharts || c.stage6 || {};
   const summary = c.summary || {};
   const employment = c.employmentStatus || {};
@@ -639,6 +639,24 @@ function ApplicantDetailModal({ application, canViewScoresAndCerts = true, updat
   const resumeInfo = c.resume || {};
   const [showMore, setShowMore] = useState(false);
   const [showContact, setShowContact] = useState(false);
+  const [resumeCand, setResumeCand] = useState(null);
+  const [resumeOpen, setResumeOpen] = useState(false);
+  const [resumeLoading, setResumeLoading] = useState(false);
+  const [resumeError, setResumeError] = useState("");
+  const openGeneratedResume = async () => {
+    setResumeOpen(true);
+    if (resumeCand) return;
+    setResumeLoading(true);
+    setResumeError("");
+    try {
+      const r = await companyApi.get(`/company/candidate-resume/${c._id || c.id}`);
+      setResumeCand(r.data.candidate);
+    } catch (err) {
+      setResumeError(err.response?.data?.message || "Could not load the resume.");
+    } finally {
+      setResumeLoading(false);
+    }
+  };
   const isScoresLocked = !canViewScoresAndCerts || assessment.scoreLocked || liveCharts.locked;
 
   const Section = ({ title, children }) => (
@@ -663,6 +681,18 @@ function ApplicantDetailModal({ application, canViewScoresAndCerts = true, updat
       onClick={onClose}
       style={{ position: "fixed", inset: 0, background: "rgba(10,31,61,0.55)", display: "flex", alignItems: "center", justifyContent: "center", padding: 20, zIndex: 1000 }}
     >
+      {resumeOpen && (
+        <div onClick={(e) => { e.stopPropagation(); setResumeOpen(false); }} style={{ position: "fixed", inset: 0, background: "rgba(10,31,61,0.7)", zIndex: 1200, overflowY: "auto", padding: 20 }}>
+          <div onClick={(e) => e.stopPropagation()} style={{ background: "#fff", borderRadius: 14, maxWidth: 980, margin: "0 auto", padding: 16 }}>
+            <div style={{ display: "flex", justifyContent: "flex-end", marginBottom: 8 }}>
+              <button type="button" onClick={() => setResumeOpen(false)} style={{ border: "1px solid #CBD5E1", background: "#fff", borderRadius: 8, padding: "6px 14px", fontWeight: 700, cursor: "pointer" }}>Close</button>
+            </div>
+            {resumeLoading ? <div style={{ padding: 40, textAlign: "center", color: "#64748B" }}>Loading resume…</div>
+              : resumeError ? <div style={{ padding: 40, textAlign: "center", color: "#B91C1C" }}>{resumeError}</div>
+              : resumeCand ? <CandidateResumeSection candidate={resumeCand} readOnly /> : null}
+          </div>
+        </div>
+      )}
       {showAcademyProfile && training.academyId && (
         <div onClick={(e) => e.stopPropagation()}>
           <AcademyProfileModal academyId={training.academyId} onClose={() => setShowAcademyProfile(false)} />
@@ -845,6 +875,25 @@ function ApplicantDetailModal({ application, canViewScoresAndCerts = true, updat
             </Section>
           ) : null}
 
+          {(c.selfIntroVideoUrl || c.assessmentVideoUrl) && (
+            <Section title="Videos">
+              {c.selfIntroVideoUrl && (
+                <div style={{ marginBottom: 12 }}>
+                  <div style={{ fontSize: 12, fontWeight: 800, color: "#475569", marginBottom: 6 }}>Self-introduction video</div>
+                  <video controls src={getAssetUrl(c.selfIntroVideoUrl)} style={{ width: "100%", maxHeight: 280, borderRadius: 10, background: "#000", display: "block" }} />
+                </div>
+              )}
+              {c.assessmentVideoUrl && (
+                <div>
+                  <div style={{ fontSize: 12, fontWeight: 800, color: "#475569", marginBottom: 6 }}>Assessment video (proctored interview)</div>
+                  <video controls src={getAssetUrl(c.assessmentVideoUrl)} style={{ width: "100%", maxHeight: 280, borderRadius: 10, background: "#000", display: "block" }} />
+                </div>
+              )}
+            </Section>
+          )}
+
+          <EducationDocsBox info={c.educationDocs} />
+
           <Section title="Resume">
             {resumeInfo.url ? (
               <div style={{ padding: "4px 0", fontSize: 13.5 }}>
@@ -853,15 +902,11 @@ function ApplicantDetailModal({ application, canViewScoresAndCerts = true, updat
                 </a>
               </div>
             ) : null}
-            {resumeInfo.verifyPath ? (
-              <div style={{ padding: "4px 0", fontSize: 13.5 }}>
-                <a href={resumeInfo.verifyPath} target="_blank" rel="noreferrer" style={{ color: "#2563EB", fontWeight: 700 }}>
-                  View Talentera verified resume →
-                </a>
-              </div>
-            ) : (
-              <div style={{ fontSize: 13, color: "#64748B", background: "#F8FAFC", padding: 12, borderRadius: 8, textAlign: "center" }}>No resume available yet</div>
-            )}
+            <div style={{ padding: "4px 0", fontSize: 13.5 }}>
+              <button type="button" onClick={openGeneratedResume} style={{ background: "none", border: "none", padding: 0, cursor: "pointer", color: "#2563EB", fontWeight: 700, fontSize: 13.5 }}>
+                View Talentera resume →
+              </button>
+            </div>
             {!application.isKycVerified && !resumeInfo.url && <div style={{ fontSize: 12, color: "#92400E", marginTop: 4 }}>🔒 Uploaded resume file is shown after Account &amp; KYC verification.</div>}
           </Section>
 

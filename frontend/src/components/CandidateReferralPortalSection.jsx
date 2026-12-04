@@ -6,6 +6,7 @@ export default function CandidateReferralPortalSection({
   referralsData,
   onRefresh,
   triggerToast,
+  hideHeader = false,
 }) {
   const [showInviteModal, setShowInviteModal] = useState(false);
   const [inviteForm, setInviteForm] = useState({ name: '', email: '', mobile: '', note: '' });
@@ -135,15 +136,17 @@ export default function CandidateReferralPortalSection({
   };
 
   return (
-    <div className="page active" id="page-refer">
+    <div className="page active" id="page-refer" style={hideHeader ? { padding: 0 } : {}}>
       {/* PAGE HEADER */}
-      <div className="page-head">
-        <div className="page-eyebrow">Talentera Referral Program · Earn points · Redeem cash + vouchers</div>
-        <h1 className="page-title">Refer &amp; Earn</h1>
-        <p className="page-sub">
-          Refer your friends to Talentera. Earn points as they progress. Redeem for cash, gift vouchers, free CPC exams, or Ambassador rewards. Your network becomes your income stream.
-        </p>
-      </div>
+      {!hideHeader && (
+        <div className="page-head">
+          <div className="page-eyebrow">Talentera Referral Program · Earn points · Redeem cash + vouchers</div>
+          <h1 className="page-title">Refer &amp; Earn</h1>
+          <p className="page-sub">
+            Refer your friends to Talentera. Earn points as they progress. Redeem for cash, gift vouchers, free CPC exams, or Ambassador rewards. Your network becomes your income stream.
+          </p>
+        </div>
+      )}
 
       {/* POINTS WALLET HERO BANNER */}
       <div style={{ background: 'linear-gradient(135deg, var(--navy), #1E3A8A)', color: 'var(--white)', borderRadius: '18px', padding: '28px 32px', marginBottom: '20px', position: 'relative', overflow: 'hidden', boxShadow: '0 8px 24px rgba(15,27,61,.2)' }}>
