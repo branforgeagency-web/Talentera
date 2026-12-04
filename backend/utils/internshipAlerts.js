@@ -7,7 +7,6 @@
  * Each (job, candidate) pair is notified once (Notification meta.key).
  */
 const Candidate = require("../models/Candidate");
-const Company = require("../models/Company");
 const Job = require("../models/Job");
 const Notification = require("../models/Notification");
 const logger = require("./logger");

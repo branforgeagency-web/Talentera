@@ -6,7 +6,7 @@
  */
 require("dotenv").config();
 // Some networks block DNS SRV lookups (needed by mongodb+srv://). Use public DNS for this script.
-try { require("dns").setServers(["8.8.8.8", "1.1.1.1"]); } catch (_) {}
+try { require("dns").setServers(["8.8.8.8", "1.1.1.1"]); } catch (_) { /* custom DNS servers are optional */ }
 const mongoose = require("mongoose");
 const ExcelJS = require("exceljs");
 

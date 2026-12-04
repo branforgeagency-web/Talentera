@@ -8,7 +8,7 @@ const AssessmentQuestion = require("../models/AssessmentQuestion");
 const { DEFAULT_ASSESSMENT_QUESTIONS } = require("../data/defaultAssessmentQuestions");
 const Notification = require("../models/Notification");
 const CompanyReview = require("../models/CompanyReview");
-const { validateReview, summarizeReviews } = require("../utils/employmentLinks");
+const { validateReview } = require("../utils/employmentLinks");
 const StudentInvite = require("../models/StudentInvite");
 const Academy = require("../models/Academy");
 const RetakeRequest = require("../models/RetakeRequest");
@@ -1341,7 +1341,8 @@ router.put("/stage/:n", async (req, res) => {
     } else if (stageNum === 8) {
       const s8 = candidate.stage8 || {};
       // Server-managed fields (verified employment records, unlock state, AI interview result) can never be set from the client.
-      const { employmentHistory: _eh, currentEmployment: _ce, opportunitiesUnlockedAt: _ou, aiInterview: _ai, activatedAt: _aa, ...clientS8 } = req.body || {};
+      const clientS8 = { ...(req.body || {}) };
+      ["employmentHistory", "currentEmployment", "opportunitiesUnlockedAt", "aiInterview", "activatedAt"].forEach((k) => delete clientS8[k]);
       candidate.stage8 = {
         ...s8,
         ...clientS8,

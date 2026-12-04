@@ -14,5 +14,5 @@
     "no-unused-vars": ["warn", { "args": "none" }],
     "no-console": "off"
   },
-  "ignorePatterns": ["node_modules/", "uploads/", "coverage/"]
+  "ignorePatterns": ["node_modules/", "uploads/", "coverage/", "_to_delete/", "tmp-email-previews/"]
 }

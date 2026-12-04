@@ -28,7 +28,6 @@ const { appUrl } = require("../utils/appUrl");
 const logger = require("../utils/logger");
 const { canAdmin, pushInbox } = require("../utils/companyAccess");
 const { eduDocsForCompany, eduDocsOf, eduUnlocked } = require("../utils/educationDocs");
-const Candidate = require("../models/Candidate");
 
 const router = express.Router();
 router.param("id", (req, res, next, v) => (/^[a-f0-9]{24}$/i.test(String(v || "")) ? next() : res.status(404).json({ message: "Not found." })));

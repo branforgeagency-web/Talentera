@@ -59,7 +59,7 @@ function buildCandidateProfile(company) {
 }
 
 const LIMITS = { brandname: 100, vision: 200, mission: 300, about: 1500, learning: 600, benefitsnote: 300, hq: 200, focusarea: 120, cosizeglobal: 60, indiastrength: 60, yearest: 4 };
-const SITE_RE = /^(https?:\/\/)?([a-z0-9-]+\.)+[a-z]{2,}(:\d+)?([\/?#][^\s]*)?$/i;
+const SITE_RE = /^(https?:\/\/)?([a-z0-9-]+\.)+[a-z]{2,}(:\d+)?([/?#][^\s]*)?$/i;
 
 /** Server-side clean-up of the Company Profile stage (stage 2): enforces the character limits and keeps the website a real web address. */
 function sanitizeProfileStage(body) {
