@@ -237,7 +237,11 @@ router.post("/notifications/mark-read", async (req, res) => {
 });
 
 // PUT /api/company/stage/:id - save-on-blur: persists one stage's field values
-router.put("/stage/:id", async (req, res) => {
+router.put("/stage/:id", (req, res) => saveStage(req, res).catch((err) => {
+  logger.error(`Save stage failed: ${err.message}`);
+  if (!res.headersSent) res.status(500).json({ message: "Could not save this section. Please try again." });
+}));
+async function saveStage(req, res) {
   const stageId = String(req.params.id).toLowerCase();
   if (!VALID_STAGE_IDS.includes(stageId)) {
     return res.status(400).json({ message: "Invalid onboarding stage." });
@@ -270,7 +274,7 @@ router.put("/stage/:id", async (req, res) => {
   await company.save();
 
   res.json({ company, plan: plan.id });
-});
+}
 
 // POST /api/company/verify-pan - Real-time PAN validation via Cashfree
 router.post("/verify-pan", async (req, res) => {
