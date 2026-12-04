@@ -146,6 +146,12 @@ app.use((err, req, res, _next) => {
 });
 
 const PORT = process.env.PORT || 5000;
+if (process.env.NODE_ENV !== "production") {
+  console.warn("[security] NODE_ENV is not 'production': OTPs are returned in API responses and dev shortcuts are active. Set NODE_ENV=production on the live server.");
+}
+if (process.env.ALLOW_DEMO_AUTH === "true") {
+  console.warn("[security] ALLOW_DEMO_AUTH is on: demo_* tokens are accepted. Never enable this on a production server.");
+}
 app.listen(PORT, () => {
   logger.info(`Talentera API running on port ${PORT}`);
   if (isGcpConfigured()) {

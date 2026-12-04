@@ -12,6 +12,10 @@ const jwt = require("jsonwebtoken");
  * before server.js calls app.listen(), so throwing here stops the process
  * before it ever accepts a request.
  */
+// Demo logins / unauthenticated fallbacks exist for local demos only. They are OFF unless ALLOW_DEMO_AUTH=true is set explicitly
+// (never set it on a production server: anyone could otherwise sign in as a demo candidate, company, academy, college or staff user).
+const demoAuthOn = () => process.env.ALLOW_DEMO_AUTH === "true" && process.env.NODE_ENV !== "production";
+
 const JWT_SECRET = process.env.JWT_SECRET;
 if (!JWT_SECRET) {
   throw new Error(
@@ -37,7 +41,7 @@ async function requireAuth(req, res, next) {
   const token = header.startsWith("Bearer ") ? header.slice(7) : null;
 
   if (!token) {
-    if (process.env.NODE_ENV !== "production") {
+    if (demoAuthOn()) {
       try {
         const Candidate = require("../models/Candidate");
         let candidate = await Candidate.findOne({ email: "demo.candidate@talentera.in" });
@@ -53,7 +57,7 @@ async function requireAuth(req, res, next) {
     return res.status(401).json({ message: "No auth token provided." });
   }
 
-  if (token === "demo_candidate_token_12345" || token.startsWith("demo_candidate_")) {
+  if (demoAuthOn() && (token === "demo_candidate_token_12345" || token.startsWith("demo_candidate_"))) {
     try {
       const Candidate = require("../models/Candidate");
       let candidate = await Candidate.findOne({ email: "demo.candidate@talentera.in" });
@@ -79,7 +83,7 @@ async function requireAuth(req, res, next) {
     req.candidateId = decoded.id;
     next();
   } catch (err) {
-    if (process.env.NODE_ENV !== "production") {
+    if (demoAuthOn()) {
       try {
         const Candidate = require("../models/Candidate");
         let candidate = await Candidate.findOne({ email: "demo.candidate@talentera.in" });
@@ -105,7 +109,7 @@ async function requireCompanyAuth(req, res, next) {
     return res.status(401).json({ message: "No auth token provided." });
   }
 
-  if (token === "demo_company_token_12345" || token.startsWith("demo_company_")) {
+  if (demoAuthOn() && (token === "demo_company_token_12345" || token.startsWith("demo_company_"))) {
     try {
       const Company = require("../models/Company");
       let company = await Company.findOne({ email: "demo.employer@talentera.in" });
@@ -170,7 +174,7 @@ async function requireAcademyAuth(req, res, next) {
     return res.status(401).json({ message: "No auth token provided." });
   }
 
-  if (token === "demo_academy_token_12345" || token.startsWith("demo_academy_")) {
+  if (demoAuthOn() && (token === "demo_academy_token_12345" || token.startsWith("demo_academy_"))) {
     try {
       const Academy = require("../models/Academy");
       let academy = await Academy.findOne({ email: "demo.academy@talentera.in" });
@@ -226,7 +230,7 @@ async function requireStaffAuth(req, res, next) {
     return res.status(401).json({ message: "No auth token provided." });
   }
 
-  if (token === "demo_staff_token_12345" || token.startsWith("demo_staff_")) {
+  if (demoAuthOn() && (token === "demo_staff_token_12345" || token.startsWith("demo_staff_"))) {
     try {
       const Staff = require("../models/Staff");
       let staff = await Staff.findOne({
@@ -290,7 +294,7 @@ async function requireCollegeAuth(req, res, next) {
     return res.status(401).json({ message: "No auth token provided." });
   }
 
-  if (token === "demo_college_token_12345" || token.startsWith("demo_college_")) {
+  if (demoAuthOn() && (token === "demo_college_token_12345" || token.startsWith("demo_college_"))) {
     try {
       const College = require("../models/College");
       let college = await College.findOne({ placementOfficerEmail: "placement@demo-college.edu.in" });
