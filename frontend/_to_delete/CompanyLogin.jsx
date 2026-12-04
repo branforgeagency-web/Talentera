@@ -65,19 +65,31 @@ export default function CompanyLogin() {
   };
 
 
-  const handleRequestForgot = async (e) => {
-    e.preventDefault();
+  const maskEmail = (m) => {
+    const [u, d] = String(m || "").split("@");
+    if (!d) return m;
+    return `${u.slice(0, 2)}${"*".repeat(Math.max(1, Math.min(6, u.length - 2)))}@${d}`;
+  };
+  const [sending, setSending] = useState(false);
+
+  // The registered email comes from the sign-in form (no second entry) and the code is sent straight away.
+  const sendResetCode = async (target) => {
     setForgotErr("");
     setForgotMsg("");
+    setSending(true);
     try {
-      const res = await fetch("/api/company/auth/forgot-password", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email: forgotEmail }),
-      });
+      // Keep the "sending" screen with its loader up for at least 3 seconds.
+      const [res] = await Promise.all([
+        fetch("/api/company/auth/forgot-password", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ email: target }),
+        }),
+        new Promise((r) => setTimeout(r, 3000)),
+      ]);
       const data = await safeJson(res);
       if (res.ok) {
-        setForgotMsg(data.message);
+        setForgotMsg(`If an employer account exists for ${maskEmail(target)}, a 6-digit code has been sent to it. The code is valid for 10 minutes.`);
         setResetStep(2);
       } else {
         setForgotErr(data.message || "Request failed.");
@@ -85,7 +97,26 @@ export default function CompanyLogin() {
     } catch (err) {
       console.error(err);
       setForgotErr("Error sending reset request.");
+    } finally {
+      setSending(false);
     }
+  };
+
+  const openForgot = () => {
+    const em = email.trim().toLowerCase();
+    if (!em || !em.includes("@")) {
+      setError("Enter your registered work email above first, then click Forgot password.");
+      return;
+    }
+    setError("");
+    setShowForgotModal(true);
+    setForgotEmail(em);
+    setResetStep(1);
+    setResetCode("");
+    setNewPassword("");
+    setForgotMsg("");
+    setForgotErr("");
+    sendResetCode(em);
   };
 
   const handleResetPassword = async (e) => {
@@ -201,7 +232,7 @@ export default function CompanyLogin() {
               </label>
               <button
                 type="button"
-                onClick={() => { setShowForgotModal(true); setForgotEmail(email); }}
+                onClick={openForgot}
                 style={{ background: "none", border: "none", color: "var(--gold)", fontSize: 11.5, fontWeight: 700, cursor: "pointer" }}
               >
                 Forgot password?
@@ -276,8 +307,8 @@ export default function CompanyLogin() {
               </h3>
               <p style={{ fontSize: 13, color: "rgba(255,255,255,0.65)", marginBottom: 20 }}>
                 {resetStep === 1
-                  ? "Enter your corporate work email to receive a password reset verification code."
-                  : `Enter the verification code sent to ${forgotEmail} and your new password.`}
+                  ? "We are sending a 6-digit verification code to your registered work email."
+                  : `Enter the verification code sent to ${maskEmail(forgotEmail)} and your new password.`}
               </p>
 
               {forgotMsg && (
@@ -293,27 +324,27 @@ export default function CompanyLogin() {
               )}
 
               {resetStep === 1 ? (
-                <form onSubmit={handleRequestForgot}>
-                  <div style={{ marginBottom: 20 }}>
-                    <label style={{ display: "block", fontSize: 11, fontWeight: 700, color: "rgba(255,255,255,0.6)", marginBottom: 6 }}>WORK EMAIL</label>
-                    <input
-                      type="email"
-                      value={forgotEmail}
-                      onChange={(e) => setForgotEmail(e.target.value)}
-                      placeholder="you@company.com"
-                      required
-                      style={{ width: "100%", padding: 12, background: "rgba(0,0,0,0.4)", border: "1px solid rgba(255,255,255,0.2)", borderRadius: 8, color: "#fff" }}
-                    />
+                <div style={{ textAlign: "center", padding: "6px 0 4px" }}>
+                  {sending && (
+                    <div style={{ display: "flex", justifyContent: "center", marginBottom: 14 }}>
+                      <div style={{ width: 38, height: 38, borderRadius: "50%", border: "4px solid rgba(255,255,255,0.15)", borderTopColor: "#E5A82E", animation: "fpSpin 0.9s linear infinite" }} />
+                    </div>
+                  )}
+                  <style>{"@keyframes fpSpin { to { transform: rotate(360deg); } }"}</style>
+                  <div style={{ fontSize: 13.5, color: "rgba(255,255,255,0.75)", marginBottom: 14 }}>
+                    {sending ? `Sending a code to ${maskEmail(forgotEmail)}…` : `We could not send the code to ${maskEmail(forgotEmail)}.`}
                   </div>
                   <div style={{ display: "flex", gap: 10 }}>
                     <button type="button" onClick={() => setShowForgotModal(false)} style={{ flex: 1, padding: 10, background: "transparent", color: "#fff", border: "1px solid rgba(255,255,255,0.2)", borderRadius: 8, cursor: "pointer" }}>
                       Cancel
                     </button>
-                    <button type="submit" className="btn-gold" style={{ flex: 1, justifyContent: "center" }}>
-                      Send Code →
-                    </button>
+                    {!sending && (
+                      <button type="button" className="btn-gold" style={{ flex: 1, justifyContent: "center" }} onClick={() => sendResetCode(forgotEmail)}>
+                        Try again →
+                      </button>
+                    )}
                   </div>
-                </form>
+                </div>
               ) : (
                 <form onSubmit={handleResetPassword}>
                   <div style={{ marginBottom: 14 }}>
@@ -339,8 +370,8 @@ export default function CompanyLogin() {
                     />
                   </div>
                   <div style={{ display: "flex", gap: 10 }}>
-                    <button type="button" onClick={() => setResetStep(1)} style={{ flex: 1, padding: 10, background: "transparent", color: "#fff", border: "1px solid rgba(255,255,255,0.2)", borderRadius: 8, cursor: "pointer" }}>
-                      Back
+                    <button type="button" onClick={() => { setResetStep(1); sendResetCode(forgotEmail); }} style={{ flex: 1, padding: 10, background: "transparent", color: "#fff", border: "1px solid rgba(255,255,255,0.2)", borderRadius: 8, cursor: "pointer" }}>
+                      Resend code
                     </button>
                     <button type="submit" className="btn-gold" style={{ flex: 1, justifyContent: "center" }}>
                       Update Password

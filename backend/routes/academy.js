@@ -23,7 +23,8 @@ const AcademyCoordinator = require("../models/AcademyCoordinator");
 const { verifyWidgetAccessToken } = require("../utils/msg91Widget");
 const { requireAcademyAuth, signToken, signAcademyCoordinatorToken } = require("../middleware/auth");
 const { upload, handleUpload } = require("../middleware/upload");
-const { authLimiter } = require("../middleware/rateLimit");
+const { authLimiter, otpLimiter } = require("../middleware/rateLimit");
+const { mountResetRoutes } = require("../utils/accountReset");
 const { sendTransactionalEmail, wrapEmailTemplate } = require("../utils/email");
 const logger = require("../utils/logger");
 
@@ -32,8 +33,8 @@ router.use(require("../middleware/academyHeadOnly").academyHeadOnlyGuard); // Br
 
 const DASHBOARD_FETCH_CAP = 500;
 
-// Where a student invite's signup link points. Uses https://talentera-nine.vercel.app as requested.
-const APP_URL = (process.env.APP_URL || "https://talentera-nine.vercel.app").replace(/\/$/, "");
+// Where a student invite's signup link points: APP_URL from the environment.
+const APP_URL = require("../utils/appUrl").appUrl();
 
 /**
  * Dispatch credentials & activation link to a newly registered Branch Placement Coordinator.
@@ -3389,6 +3390,7 @@ router.get("/company-data", requireAcademyAuth, async (req, res) => {
       .map((c) => {
         const locs = new Set(locationsByCompany.get(String(c._id)) || []);
         if (c.stage2?.hq) locs.add(String(c.stage2.hq).trim());
+        (Array.isArray(c.stage2?.branchlocs) ? c.stage2.branchlocs : []).forEach((l) => { const n = String((l && l.branch) || "").replace(/\s*[–-]\s*(head office|headquarters?|hq|branch)\s*$/i, "").trim(); if (n) locs.add(n); });
         if (c.stage2?.branches) String(c.stage2.branches).split(",").map((x) => x.trim()).filter(Boolean).forEach((x) => locs.add(x));
         return {
           companyId: c._id,
@@ -6270,6 +6272,20 @@ router.post("/coordinator/activate", async (req, res) => {
     logger.error(`Activate coordinator error: ${err.message}`);
     res.status(500).json({ message: "Failed to activate account." });
   }
+});
+
+// Forgot password (email OTP) for academy admins and coordinators.
+mountResetRoutes(router, {
+  accountType: "academy",
+  label: "academy",
+  limiter: otpLimiter,
+  findAccount: async (email) => {
+    const academy = await Academy.findOne({ email });
+    if (academy) return { email: academy.email, name: academy.name, setPassword: async (h) => { academy.passwordHash = h; await academy.save(); } };
+    const coord = await AcademyCoordinator.findOne({ email });
+    if (coord) return { email: coord.email, name: coord.name, setPassword: async (h) => { coord.passwordHash = h; await coord.save(); } };
+    return null;
+  },
 });
 
 module.exports = router;

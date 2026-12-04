@@ -2,7 +2,7 @@ import React from "react";
 import { Navigate } from "react-router-dom";
 import { useCompanyAuth } from "../context/CompanyAuthContext.jsx";
 
-export default function CompanyRequireAuth({ children, headOnly = false }) {
+export default function CompanyRequireAuth({ children, headOnly = false, panelPage = false }) {
   const { company, loading } = useCompanyAuth();
 
   if (loading) {
@@ -14,8 +14,13 @@ export default function CompanyRequireAuth({ children, headOnly = false }) {
   }
 
   if (!company) {
-    return <Navigate to="/companies/login" replace />;
+    return <Navigate to="/companies/register?tab=login" replace />;
   }
+
+  // Interview panel members only get their own interviews page; everyone else cannot open it.
+  const isPanel = company.teamUser?.role === "panel_member";
+  if (isPanel && !panelPage) return <Navigate to="/companies/panel" replace />;
+  if (panelPage && !isPanel) return <Navigate to="/companies/dashboard" replace />;
 
   // Team (sub-admin) logins can't open head-admin pages (profile/KYC, billing, team management).
   if (headOnly && company.teamUser) {

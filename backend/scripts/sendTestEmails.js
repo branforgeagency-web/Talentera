@@ -9,7 +9,7 @@ const path = require("path");
 const { sendTransactionalEmail, wrapEmailTemplate } = require("../utils/email");
 
 const to = String(process.argv[2] || "dharsin0201@gmail.com").trim();
-const app = (process.env.FRONTEND_URL || "http://localhost:5173").replace(/\/$/, "");
+const app = require("../utils/appUrl").appUrl();
 const name = "Dharshini";
 const co = "MedAxis Healthcare Solutions";
 const p = (t) => `<p style="margin:0 0 12px;">${t}</p>`;

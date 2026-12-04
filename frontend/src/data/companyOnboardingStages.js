@@ -12,6 +12,7 @@
  */
 
 import { COMPANY_SPECIALTIES } from "./companySpecialties.js";
+import { COUNTRIES } from "./countries.js";
 
 export const CITY_OPTIONS = [
   "Chennai", "Hyderabad", "Bangalore", "Coimbatore", "Pune", "Mumbai", "Noida",
@@ -79,15 +80,25 @@ export const ONBOARDING_STAGES = [
     id: "2",
     key: "3",
     name: "Company Profile",
-    sub: "Visible to candidates on your hiring page",
+    sub: "Shown to candidates in Company Full Details",
     items: [
-      { id: "yearest", name: "Year established", desc: "Year your company was founded", tag: "must", input: "year", placeholder: "e.g. 2012" },
-      { id: "hq", name: "Company Headquarters", desc: "City / State of primary office", tag: "must", input: "text", placeholder: "e.g. Chennai, Tamil Nadu" },
-      { id: "about", name: "Company Description", desc: "Overview of your organization and culture", tag: "must", input: "textarea", maxlength: 2000, placeholder: "Describe your company, culture, and what you do..." },
-      { id: "mission", name: "Mission & Vision", desc: "3–4 lines shown to candidates on the Company Full Details page", tag: "opt", input: "textarea", maxlength: 600, placeholder: "Our mission is… Our vision is…" },
-      { id: "departments", name: "Department", desc: "Select the departments you hire for", tag: "opt", input: "dept-groups" },
-      { id: "branches", name: "Branches", desc: "Additional office or facility locations - search and pick cities", tag: "opt", input: "city-multi", placeholder: "Select branch cities" },
-      { id: "policies", name: "Company policies & benefits", desc: "Facilities and benefits candidates should know about", tag: "opt", input: "multi", options: ["Night shift meal", "Cab / transport facility", "Health insurance", "Provident Fund (PF)", "Performance incentives", "Hybrid / work from home", "Paid leave policy", "Training & certification support", "Other"] },
+      { id: "brandname", name: "Brand / Display Name", section: "Basic Company Information", sectionIcon: "🏢", sectionDesc: "Core details that candidates see first. Establishment year, size, work model and shifts build credibility.", tag: "opt", input: "text", placeholder: "e.g. Optum" },
+      { id: "yearest", name: "Establishment Year", desc: "Year the company started operations in India", tag: "must", input: "select", options: Array.from({ length: 80 }, (_, i) => String(new Date().getFullYear() - i)) },
+      { id: "cosizeglobal", name: "Company Size (Global)", tag: "must", input: "select", options: ["1 – 50 employees", "51 – 200 employees", "201 – 500 employees", "501 – 1,000 employees", "1,001 – 5,000 employees", "5,000+ employees"] },
+      { id: "indiastrength", name: "Employee Strength in India", desc: "Helps candidates understand scale of India operations", tag: "must", input: "select", options: ["1 – 50", "51 – 200", "201 – 500", "501 – 1,000", "1,001 – 3,000", "3,000+"] },
+      { id: "website", name: "Company Website", tag: "opt", input: "url", placeholder: "https://www.yourcompany.com" },
+      { id: "focusarea", name: "Primary Focus Area", tag: "opt", input: "select", options: ["Revenue Cycle Management (RCM)", "Medical Coding", "AR Calling / Follow-up", "Medical Billing", "Denial Management", "Mixed / Multiple"] },
+      { id: "workmodel", name: "Work Model", tag: "must", input: "multi", options: ["Work from Office", "Hybrid", "Remote / Work from Home"] },
+      { id: "shifts", name: "Shift Support (select all that apply)", desc: "Critical for RCM roles – candidates filter by shift preference", tag: "must", input: "multi", options: ["Day Shift", "Evening Shift", "Night Shift", "Rotational"] },
+      { id: "specializations", name: "RCM Specializations (select all that apply)", tag: "opt", input: "multi", options: ["Medical Coding (CPC)", "AR Follow-up", "Denial Management", "Payment Posting", "Billing & Claims", "HCC / Risk Adjustment", "ED / Facility Coding"] },
+      { id: "vision", name: "Vision", desc: "Recommended: 1–2 sentences · Max 200 characters", section: "Vision & Mission", sectionIcon: "🎯", sectionDesc: "These statements appear on your public company profile. Keep them clear and candidate-friendly.", tag: "opt", input: "textarea", maxlength: 200 },
+      { id: "mission", name: "Mission", desc: "Recommended: 2–3 sentences · Max 300 characters", tag: "opt", input: "textarea", maxlength: 300 },
+      { id: "branchlocs", name: "Branch / Office Locations", desc: "Add each office as a label (e.g. “Chennai – Head Office”) and its full address.", section: "Branch / Office Locations", sectionIcon: "📍", sectionDesc: "List all offices where candidates may work or report. You can add more later.", tag: "opt", input: "address-list" },
+      { id: "about", name: "About the Company", desc: "Max 150–180 words recommended", section: "About the Company", sectionIcon: "✍️", sectionDesc: "Short introduction that appears on your company page. Helps candidates understand culture and work style.", tag: "must", input: "textarea", maxlength: 1500 },
+      { id: "learning", name: "Learning & Growth", desc: "2–4 short points or a short paragraph", section: "Learning & Growth", sectionIcon: "📚", sectionDesc: "What learning support do you provide? This is highly valued by fresher and experienced RCM talent.", tag: "opt", input: "textarea", maxlength: 600 },
+      { id: "policies", name: "Benefits Highlight", section: "Benefits Highlight", sectionIcon: "🎁", sectionDesc: "Select or list the top benefits candidates care about most. Keep it honest and specific.", tag: "opt", input: "multi", options: ["Health Insurance", "Night Shift Allowance", "Certification Reimbursement", "PF / ESI", "Performance Bonus", "Cab / Transport", "Meal Allowance", "Work from Home (selected days)", "Learning Stipend", "Referral Bonus"] },
+      { id: "benefitsnote", name: "Additional benefits note (optional)", tag: "opt", input: "text" },
+      { id: "departments", name: "Departments you hire for", section: "More details (optional)", sectionIcon: "🗂️", sectionDesc: "Used for matching candidates to your openings.", tag: "opt", input: "dept-groups" },
       { id: "projects", name: "Projects", desc: "Pick a domain, tick one or more projects (or Select all), or add your own under Other", tag: "opt", input: "projects-list" },
     ],
   },
@@ -236,6 +247,11 @@ export const JOB_POSTING_STAGE = {
     { id: "languages", name: "Languages required", tag: "must", input: "multi", options: ["English", "Hindi", "Tamil", "Telugu", "Kannada", "Malayalam", "Marathi", "Bengali", "Other"] },
     { id: "location", name: "Location", tag: "must", input: "text" },
     { id: "workmode", name: "Work mode", tag: "must", input: "select", options: ["Onsite", "Hybrid", "Remote"] },
+    { id: "jobtype", name: "Job type", desc: "Choose Internship to alert candidates who opted in for internships", tag: "opt", input: "select", options: ["Full-time", "Internship", "Contract"] },
+    { id: "internshipduration", name: "Internship duration (months)", desc: "Only for internships", tag: "opt", input: "number", placeholder: "3" },
+    { id: "intl", name: "Domestic or international role", desc: "Choose International to alert candidates who opted in for overseas opportunities", section: "International hiring", tag: "opt", input: "select", options: ["Domestic (India)", "International"] },
+    { id: "country", name: "Country (international roles)", desc: "Country where the candidate will work", tag: "opt", input: "select", options: COUNTRIES.filter((c) => c !== "India") },
+    { id: "visa", name: "Visa / relocation support", tag: "opt", input: "select", options: ["Visa sponsored by employer", "Relocation assistance provided", "Visa + relocation provided", "Candidate arranges own visa", "Remote from India"] },
     { id: "compensation", name: "Compensation offered", desc: "Type it in your own words — for freshers and experienced hires", tag: "must", input: "text", placeholder: "e.g. Freshers 3.2 LPA · Experienced 5–7 LPA" },
     { id: "joiningbonus", name: "Joining bonus (₹)", tag: "opt", input: "text", placeholder: "e.g. ₹10,000 or one month's salary" },
     { id: "probation", name: "Probation (months)", tag: "opt", input: "number", placeholder: "3" },

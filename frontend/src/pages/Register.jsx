@@ -3,6 +3,7 @@ import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { useAuth } from "../context/AuthContext.jsx";
 import { startOtpWidget } from "../utils/msg91Widget.js";
 import api from "../api/client";
+import ForgotPasswordModal from "../components/ForgotPasswordModal.jsx";
 import { dashboardPathFor } from "../utils/candidateType.js";
 
 export default function Register() {
@@ -20,6 +21,7 @@ export default function Register() {
   const [successMsg, setSuccessMsg] = useState("");
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  const [showFp, setShowFp] = useState(false);
 
   // Invite prefill: a student who clicked the "Activate my profile" link
   // from their academy's invite email (routes/academy.js sendInviteEmail)
@@ -87,6 +89,17 @@ export default function Register() {
       setSubmitting(false);
     }
   }
+
+  const openFp = () => {
+    if (!String(email).trim()) {
+      setSuccessMsg("");
+      setError("Enter your registered email above first, then click Forgot password.");
+      return;
+    }
+    setError("");
+    setSuccessMsg("");
+    setShowFp(true);
+  };
 
   return (
     <div
@@ -532,6 +545,24 @@ export default function Register() {
               : "Log In"}
           </button>
         </form>
+
+        {authMode === "login" && (
+          <>
+            <p style={{ textAlign: "center", marginTop: 14 }}>
+              <button type="button" onClick={openFp} style={{ background: "none", border: "none", padding: 0, color: "rgba(255,255,255,0.8)", fontWeight: 700, fontSize: 13, cursor: "pointer", fontFamily: "inherit", textDecoration: "underline" }}>Forgot password?</button>
+            </p>
+            <ForgotPasswordModal
+              open={showFp}
+              onClose={() => setShowFp(false)}
+              identifier={email}
+              forgotPath="/auth/forgot-password"
+              resetPath="/auth/reset-password"
+              identKey="email"
+              dark={true}
+              onDone={() => { setPassword(""); setSuccessMsg("Password updated. Sign in with your new password."); }}
+            />
+          </>
+        )}
 
         {/* Back to landing */}
         <div style={{ textAlign: "center", marginTop: 18 }}>

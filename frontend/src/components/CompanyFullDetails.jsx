@@ -51,8 +51,8 @@ export default function CompanyFullDetails() {
     <div className="page active" id="page-companydetails">
       <div className="page-head">
         <div className="page-eyebrow">Know the company before you apply</div>
-        <h1 className="page-title">Company Full Details</h1>
-        <p className="page-sub">Mission, departments, size, branches and benefits — shared directly by each company's HR team.</p>
+        <h1 className="page-title">Company Information</h1>
+        <p className="page-sub">Vision, mission, departments, size, branches, learning and benefits. Details come from the company's own profile and are checked by the Talentera team — a “Verified by Talentera” badge means we have verified them.</p>
       </div>
 
       <input
@@ -89,9 +89,30 @@ export default function CompanyFullDetails() {
                 )}
               </div>
             </div>
-            {row('Mission & Vision', c.mission || c.about)}
+            {row('About', c.about)}
+            <div style={{ marginTop: 12, padding: '8px 10px', borderRadius: 8, background: c.verified ? '#F0FDF4' : '#FFFBEB', border: `1px solid ${c.verified ? '#BBF7D0' : '#FDE68A'}`, fontSize: 12.5, color: c.verified ? '#166534' : '#92400E', fontWeight: 700 }}>
+              {c.verified
+                ? `✓ Verified by Talentera${c.verifiedAt ? ' · ' + new Date(c.verifiedAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : ''}`
+                : 'Details pending Talentera verification'}
+              {c.verified && (c.verificationSources || []).length > 0 && (
+                <div style={{ fontWeight: 600, color: '#475569', marginTop: 3 }}>
+                  Checked against:{' '}
+                  {c.verificationSources.map((s, i) => (
+                    <span key={i}>
+                      {i > 0 ? ', ' : ''}
+                      {s.url ? <a href={/^https?:\/\//i.test(s.url) ? s.url : `https://${s.url}`} target="_blank" rel="noreferrer" style={{ color: '#1D4ED8' }}>{s.label || s.url}</a> : s.label}
+                    </span>
+                  ))}
+                </div>
+              )}
+              {c.verified && c.verificationNote ? <div style={{ fontWeight: 600, color: '#475569', marginTop: 3 }}>{c.verificationNote}</div> : null}
+            </div>
+            {row('Vision', c.vision)}
+            {row('Mission', c.mission)}
+            {row('Primary focus', c.focusArea)}
+            {chips('RCM specializations', c.specializations)}
             {chips('Departments', c.departments)}
-            {row('Company size', c.size ? `${c.size} employees` : '')}
+            {row('Company size', [c.globalSize ? `${c.globalSize} globally` : '', c.indiaStrength ? `${c.indiaStrength} in India` : (!c.globalSize && c.size ? `${c.size} employees` : '')].filter(Boolean).join(' · '))}
             {chips('Branches', c.branches)}
             {(c.operatingAddresses || []).length > 0 && (
               <div style={{ marginTop: 12 }}>
@@ -103,7 +124,12 @@ export default function CompanyFullDetails() {
                 ))}
               </div>
             )}
-            {chips('Policies & benefits', c.policies)}
+            {row('Work mode', c.workMode)}
+            {row('Shifts', c.shifts)}
+            {row('Culture', c.culture)}
+            {row('Learning & growth', c.learning)}
+            {chips('Benefits', c.policies)}
+            {row('More about benefits', c.benefitsNote)}
             {c.website && (
               <div style={{ marginTop: 12 }}>
                 <a href={/^https?:\/\//i.test(c.website) ? c.website : `https://${c.website}`} target="_blank" rel="noreferrer" style={{ fontSize: 13, fontWeight: 700, color: 'var(--gold-deep, #B45309)' }}>Visit website →</a>

@@ -10,13 +10,14 @@ const Notification = require("../models/Notification");
 const Application = require("../models/Application");
 const { requireCollegeAuth, signToken } = require("../middleware/auth");
 const { upload, handleUpload } = require("../middleware/upload");
-const { authLimiter } = require("../middleware/rateLimit");
+const { authLimiter, otpLimiter } = require("../middleware/rateLimit");
+const { mountResetRoutes } = require("../utils/accountReset");
 const logger = require("../utils/logger");
 const { TALENTERA_PASS_PERCENTAGE } = require("../utils/talenteraScore");
 const { computeCandidateReadiness } = require("../utils/studentReadiness");
 const { sendTransactionalEmail, wrapEmailTemplate } = require("../utils/email");
 
-const APP_URL = (process.env.APP_URL || "https://talentera.in").replace(/\/$/, "");
+const APP_URL = require("../utils/appUrl").appUrl();
 
 const otpRouter = require("./otp");
 
@@ -2211,5 +2212,21 @@ router.get("/notifications", requireCollegeAuth, async (req, res) => {
   }
 });
 
-module.exports = router;
+// Forgot password (email OTP) for the placement officer and placement panel members.
+mountResetRoutes(router, {
+  accountType: "college",
+  label: "college placement",
+  limiter: otpLimiter,
+  findAccount: async (email) => {
+    const college = await College.findOne({ placementOfficerEmail: email });
+    if (college) return { email, name: college.placementOfficerName || college.name, setPassword: async (h) => { college.passwordHash = h; await college.save(); } };
+    const c2 = await College.findOne({ "placementPanel.email": email });
+    if (c2) {
+      const m = (c2.placementPanel || []).find((x) => String(x.email || "").toLowerCase().trim() === email);
+      if (m) return { email, name: m.name, setPassword: async (h) => { m.passwordHash = h; c2.markModified("placementPanel"); await c2.save(); } };
+    }
+    return null;
+  },
+});
 
+module.exports = router;

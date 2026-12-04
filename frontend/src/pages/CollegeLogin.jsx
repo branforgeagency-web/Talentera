@@ -1,4 +1,5 @@
 import React, { useState } from "react";
+import ForgotPasswordModal from "../components/ForgotPasswordModal.jsx";
 import { Link, useNavigate } from "react-router-dom";
 import { useToast } from "../components/Toast.jsx";
 
@@ -8,6 +9,8 @@ export default function CollegeLogin() {
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [showFp, setShowFp] = useState(false);
+  const [resetOk, setResetOk] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
 
@@ -63,6 +66,17 @@ export default function CollegeLogin() {
     toast("Logged in as Demo Placement Officer", "✓");
     navigate("/college/dashboard");
   }
+
+  const openFp = () => {
+    if (!String(email).trim()) {
+      setResetOk(false);
+      setError("Enter your registered email above first, then click Forgot password.");
+      return;
+    }
+    setError("");
+    setResetOk(false);
+    setShowFp(true);
+  };
 
   return (
     <div
@@ -271,6 +285,9 @@ export default function CollegeLogin() {
           )}
 
           <form onSubmit={handleLogin}>
+        {resetOk && (
+          <div style={{ background: "rgba(34,197,94,0.15)", border: "1px solid rgba(34,197,94,0.35)", color: "#16A34A", padding: "10px 14px", borderRadius: 8, fontSize: 13, marginBottom: 14 }}>Password updated. Sign in with your new password.</div>
+        )}
             <div style={{ marginBottom: 16 }}>
               <label
                 style={{
@@ -339,6 +356,7 @@ export default function CollegeLogin() {
                   boxSizing: "border-box",
                 }}
               />
+            <div style={{ textAlign: "right", marginTop: 6 }}><button type="button" onClick={openFp} style={{ background: "none", border: "none", padding: 0, color: "var(--gold)", fontWeight: 700, fontSize: 12.5, cursor: "pointer", fontFamily: "inherit" }}>Forgot password?</button></div>
             </div>
 
             <button
@@ -373,6 +391,16 @@ export default function CollegeLogin() {
               )}
             </button>
           </form>
+      <ForgotPasswordModal
+        open={showFp}
+        onClose={() => setShowFp(false)}
+        identifier={email}
+        forgotPath="/college/forgot-password"
+        resetPath="/college/reset-password"
+        identKey="email"
+        dark={true}
+        onDone={() => { setPassword(""); setResetOk(true); }}
+      />
 
           {/* Quick Demo Access */}
           <div style={{ display: "flex", alignItems: "center", gap: 10, margin: "20px 0 14px" }}>

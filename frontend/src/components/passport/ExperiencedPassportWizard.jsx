@@ -72,7 +72,14 @@ function isHidden(stageNum, secId, key, entry, all) {
     if (key === "noticePeriodDays") return !EMPLOYED.includes(st) || entry.noticePeriod !== "Yes";
     if (key === "currentCompany" || key === "currentDesignation") return ["Not Currently Working", "Career Break"].includes(st);
   }
+  if (stageNum === 4 && secId === "technical-expertise" && /^secondary/.test(key)) {
+    // Secondary domain is optional: its details show only when the candidate answers Yes
+    // (or an older profile already has a secondary domain saved).
+    const a = String(entry.hasSecondaryDomain || "");
+    return !(a.startsWith("Yes") || (!a && entry.secondaryDomain));
+  }
   if (stageNum === 3 && key === "relievingLetterDoc") return entry.currentlyWorkingHere === "Yes"; // only previous companies have a relieving letter
+  if (stageNum === 3 && key === "currentEmploymentProofDoc") return entry.currentlyWorkingHere !== "Yes"; // alternative proof only for the current employer
   if (stageNum === 3 && (key === "careerGapDuration" || key === "careerGapReason")) {
     return entry.hasCareerGap !== "Yes";
   }
@@ -368,6 +375,7 @@ export default function ExperiencedPassportWizard({ candidate, initialStage, onC
   const [editingCertIdx, setEditingCertIdx] = useState(null);
   const [certErrors, setCertErrors] = useState({});
   const [comboOther, setComboOther] = useState({});
+  const [chipDraft, setChipDraft] = useState({});
   const [draftCert, setDraftCert] = useState({
     certificationCategory: "Medical Coding",
     certificationCode: "CPC",
@@ -724,6 +732,87 @@ export default function ExperiencedPassportWizard({ candidate, initialStage, onC
           )}
         </div>
       );
+    } else if (f.type === "multiselect") {
+      const chosen = String(val || "").split(/[,;]/).map((x) => x.trim()).filter(Boolean)
+        .map((x) => (x === "Office" ? "Work from Office" : x));
+      const toggle = (o) => {
+        const next = chosen.includes(o) ? chosen.filter((x) => x !== o) : [...chosen, o];
+        const ordered = (f.options || []).filter((x) => next.includes(x));
+        setVal(sec.id, f.key, ordered.join(", "), idx);
+      };
+      input = (
+        <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
+          {(f.options || []).map((o) => {
+            const on = chosen.includes(o);
+            return (
+              <button
+                key={o}
+                type="button"
+                disabled={idLocked}
+                onClick={() => toggle(o)}
+                aria-pressed={on}
+                style={{ padding: "7px 14px", borderRadius: 999, fontSize: 13, fontWeight: 700, fontFamily: "inherit", cursor: idLocked ? "default" : "pointer", border: `1.5px solid ${on ? "#4F46E5" : "#CBD5E1"}`, background: on ? "#EEF2FF" : "#fff", color: on ? "#3730A3" : "#475569" }}
+              >
+                {on ? "✓ " : ""}{o}
+              </button>
+            );
+          })}
+        </div>
+      );
+    } else if (f.type === "multisuggest") {
+      const lid = `dl-${fid}`;
+      const items = String(val || "").split(/[,;\n]/).map((x) => x.trim()).filter(Boolean);
+      const draft = chipDraft[fid] || "";
+      const commit = (raw) => {
+        const adds = String(raw || "").split(/[,;]/).map((x) => x.trim()).filter(Boolean);
+        if (!adds.length) return;
+        const next = [...items];
+        adds.forEach((a) => { if (!next.some((n) => n.toLowerCase() === a.toLowerCase())) next.push(a); });
+        setVal(sec.id, f.key, next.join(", "), idx);
+        setChipDraft((p) => ({ ...p, [fid]: "" }));
+      };
+      const removeAt = (i) => setVal(sec.id, f.key, items.filter((_, k) => k !== i).join(", "), idx);
+      const prior = f.key === "softwareToolsUsed"
+        ? (form[3]?.["current-previous-employment-entry"] || []).flatMap((e) => String(e.softwareToolsHere || "").split(/[,;\n]/).map((x) => x.trim()).filter(Boolean))
+            .filter((x, i, a) => a.findIndex((y) => y.toLowerCase() === x.toLowerCase()) === i)
+            .filter((x) => !items.some((n) => n.toLowerCase() === x.toLowerCase()))
+        : [];
+      input = (
+        <>
+          {items.length > 0 && (
+            <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginBottom: 6 }}>
+              {items.map((it, i) => (
+                <span key={it + i} style={{ display: "inline-flex", alignItems: "center", gap: 6, background: "#EEF2FF", color: "#3730A3", border: "1px solid #C7D2FE", borderRadius: 999, padding: "3px 10px", fontSize: 12.5, fontWeight: 600 }}>
+                  {it}
+                  {!idLocked && <button type="button" onClick={() => removeAt(i)} aria-label={`Remove ${it}`} style={{ border: "none", background: "none", cursor: "pointer", color: "#6366F1", fontSize: 14, lineHeight: 1, padding: 0 }}>×</button>}
+                </span>
+              ))}
+            </div>
+          )}
+          <input
+            type="text"
+            list={lid}
+            value={draft}
+            disabled={idLocked}
+            placeholder={f.placeholder || "Type or pick, then press Enter"}
+            autoComplete="off"
+            onChange={(e) => {
+              const v = e.target.value;
+              if (/[,;]$/.test(v)) commit(v); else setChipDraft((p) => ({ ...p, [fid]: v }));
+            }}
+            onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); commit(draft); } }}
+            onBlur={() => commit(draft)}
+          />
+          <datalist id={lid}>{(f.options || []).map((o) => <option key={o} value={o} />)}</datalist>
+          {prior.length > 0 && !idLocked && (
+            <div style={{ marginTop: 6, fontSize: 12 }}>
+              <button type="button" onClick={() => commit(prior.join(", "))} style={{ border: "none", background: "none", color: "#4F46E5", fontWeight: 700, cursor: "pointer", padding: 0, fontFamily: "inherit", fontSize: 12 }}>
+                + Add software from my Stage 3 companies ({prior.join(", ")})
+              </button>
+            </div>
+          )}
+        </>
+      );
     } else if (f.type === "suggest") {
       const lid = `dl-${fid}`;
       input = (
@@ -778,16 +867,43 @@ export default function ExperiencedPassportWizard({ candidate, initialStage, onC
       input = <input type={f.type} {...common} placeholder={ph} {...extra} />;
     }
     return (
+      <React.Fragment key={f.key}>
+      {f.key === "payslip1Doc" && (
+        <div style={{ gridColumn: "1 / -1", display: "flex", gap: 10, alignItems: "flex-start", background: "#F0FDF4", border: "1px solid #BBF7D0", borderRadius: 10, padding: "10px 14px", margin: "4px 0" }}>
+          <span aria-hidden="true" style={{ fontSize: 18, lineHeight: 1.2 }}>🔒</span>
+          <div style={{ fontSize: 12.5, lineHeight: 1.55, color: "#166534" }}>
+            <b>Your salary and PF documents stay private.</b> Payslips, bank statements and PF details are personal. They are stored securely, used only to verify your employment, and are never shown on your public profile or resume or to companies browsing candidates. Salary proof is optional and is not a condition for completing your passport.
+            <div style={{ marginTop: 6, color: "#14532D" }}><b>Choose any one:</b> (1) last 3 months&apos; payslips, (2) last 3 months&apos; salary account bank statement, or (3) another salary proof if neither is available.</div>
+          </div>
+        </div>
+      )}
+
       <div className={"xp-field" + (wide ? " full" : "") + (bad ? " err" : "")} key={f.key}>
-        <label>{(f.key === "lastWorkingDate" && entry.currentlyWorkingHere === "Yes") ? "Expected Last Working Date (optional)" : (f.key === "yearOfPassing" && entry.courseCompleted === "No") ? "Expected Year of Completion" : f.label}{(f.required || conditionallyRequired(active, sec.id, f.key, entry)) && <em> *</em>}</label>
+        <label>{(f.key === "lastWorkingDate" && entry.currentlyWorkingHere === "Yes") ? "Expected Last Working Date (optional)" : (f.key === "experienceLetterDoc" && entry.currentlyWorkingHere === "Yes") ? "Experience Letter (optional while employed)" : (f.key === "yearOfPassing" && entry.courseCompleted === "No") ? "Expected Year of Completion" : f.label}{(f.required || conditionallyRequired(active, sec.id, f.key, entry)) && <em> *</em>}</label>
         {input}
-        {bad && <div className="xp-err-msg">{f.type === "file" ? "Please upload this file" : f.type === "select" ? "Please select an option" : "This field is required"}</div>}
+        {f.key === "experienceLetterDoc" && entry.currentlyWorkingHere === "Yes" && (
+          <span style={{ display: "block", fontSize: 11, color: "#64748B", marginTop: 4 }}>Not needed yet. You usually receive it on your last working day. Use the supporting proof field instead.</span>
+        )}
+        {f.key === "salaryBankStatementDoc" && (
+          <span style={{ display: "block", fontSize: 11, color: "#64748B", marginTop: 4 }}>Option 2: no formal payslips (startup / small company)? Upload your last 3 months&apos; salary account statement (one PDF is fine). You may hide unrelated transactions.</span>
+        )}
+        {f.key === "pfUanNumber" && (
+          <span style={{ display: "block", fontSize: 11, color: "#64748B", marginTop: 4 }}>Optional. Companies often check PF details during employment verification. Skip this if your employer did not offer PF (common in startups).</span>
+        )}
+        {f.key === "otherSalaryProofDoc" && (
+          <span style={{ display: "block", fontSize: 11, color: "#64748B", marginTop: 4 }}>Option 3: any other document showing your salary, such as a salary certificate or Form 16.</span>
+        )}
+        {f.key === "currentEmploymentProofDoc" && (
+          <span style={{ display: "block", fontSize: 11, color: "#64748B", marginTop: 4 }}>Upload your resignation confirmation email, notice period confirmation email, or manager approval email.</span>
+        )}
+        {bad && <div className="xp-err-msg">{f.type === "file" ? "Please upload this file" : (f.type === "select" || f.type === "multiselect") ? "Please select an option" : "This field is required"}</div>}
         {f.source && (
           <span style={{ fontSize: "11px", fontWeight: 600, marginTop: "4px", color: f.source === "auto" ? "#0D9488" : "#D97706" }}>
             {f.source === "auto" ? "Auto-extract / confirm" : "Candidate input"}
           </span>
         )}
       </div>
+      </React.Fragment>
     );
   };
 
@@ -1355,16 +1471,33 @@ export default function ExperiencedPassportWizard({ candidate, initialStage, onC
     const certs = form[6]?.["add-certification"] || [];
     const cur = f3.find((e) => e.currentlyWorkingHere === "Yes") || f3[0] || {};
     const prev = f3.filter((e) => e !== cur);
+    const fut = form[7]?.["future-career-preferences"] || {};
+    const prefCities = [f1c.preferredWorkLocation, f1c.preferredWorkLocation2, f1c.preferredWorkLocation3, fut.preferredLocation]
+      .map((x) => String(x || "").trim()).filter((x, i, a) => x && a.indexOf(x) === i);
     const mappedCandidate = {
       ...(candidate || {}),
       stage1: {
         fullName: f1.fullName, mobile: f1.mobileNumber, email: f1.email, experience: "Experienced",
         currentRole: f1c.currentDesignation || cur.designation || "",
         city: f1c.preferredWorkLocation || cur.companyLocation || "", state: "",
+        preferredCities: prefCities,
+        workMode: f1c.preferredWorkMode || fut.preferredWorkMode || "",
+        availabilityToJoin: fut.availabilityToJoin || "",
         degree: f2.degreeCourse || f2.highestQualification, collegeName: f2.collegeName, graduationYear: f2.yearOfPassing,
       },
       stage2: {
         domain: tech.primaryDomain || cur.domainProcessHandled || "Medical Coding",
+        skills: tech.technicalSkills || tech.softwareToolsUsed || "",
+        keyStrengths: tech.keyStrengths || "",
+        workHistoryDetailed: [...f3].sort((a, b) => (b.currentlyWorkingHere === "Yes") - (a.currentlyWorkingHere === "Yes")).filter((e) => e.companyName || e.designation).map((e) => ({
+          company: e.companyName || "", location: e.companyLocation || "", designation: e.designation || "",
+          domain: e.domainProcessHandled || "", tools: e.softwareToolsHere || "",
+          from: e.dateOfJoining || "", to: e.currentlyWorkingHere === "Yes" ? "" : (e.lastWorkingDate || ""),
+          current: e.currentlyWorkingHere === "Yes", duration: e.employmentDuration || "",
+          roles: e.rolesResponsibilities || "", projectName: e.projectName || "", projectDuration: e.projectDuration || "",
+          achievements: e.keyAchievements || "",
+        })),
+        softSkills: tech.softSkills || "",
         jobTitle: cur.designation || f1c.currentDesignation || "",
         currentCompany: cur.companyName || f1c.currentCompany || "",
         workStartDate: cur.dateOfJoining || "", workEndDate: cur.lastWorkingDate || "",
@@ -1422,7 +1555,7 @@ export default function ExperiencedPassportWizard({ candidate, initialStage, onC
             stage={{ num: 7 }}
             candidate={mappedCandidate}
             existingData={existingResume}
-            onNavigateStage={(n) => goto(n <= 1 ? 1 : n === 2 ? 2 : n === 3 ? 6 : n === 4 ? 4 : n === 5 ? 5 : 6)}
+            onNavigateStage={(n) => goto(n >= 100 ? n - 100 : n <= 1 ? 1 : n === 2 ? 2 : n === 3 ? 6 : n === 4 ? 4 : n === 5 ? 5 : 6)}
             saveHandler={async (payload) => {
               const t = payload.themeSettings || {};
               setVal("resume-builder", "resumeTemplate", String(payload.template || ""));
@@ -1461,10 +1594,11 @@ export default function ExperiencedPassportWizard({ candidate, initialStage, onC
             {sec.numbers.map((n) => (
               <div className={"xp-field" + (invalid.has(`${sec.id}:num:${n.key}`) ? " err" : "")} key={n.key}>
                 <label>{n.label}{n.required && <em> *</em>}</label>
-                <input value={d[n.key] || ""} placeholder={n.placeholder} maxLength={n.key === "aadhaarNumber" ? 12 : 20} autoComplete="off"
+                <input value={d[n.key] || ""} placeholder={n.placeholder} maxLength={n.key === "aadhaarNumber" ? 12 : n.key === "panNumber" ? 10 : 20} autoComplete="off"
                   inputMode={n.key === "aadhaarNumber" ? "numeric" : undefined}
                   onChange={(e) => setNum(sec.id, n.key, n.key === "panNumber" ? e.target.value.toUpperCase() : n.key === "aadhaarNumber" ? e.target.value.replace(/\D/g, "").slice(0, 12) : e.target.value)} />
                 {invalid.has(`${sec.id}:num:${n.key}`) && <div className="xp-err-msg">This field is required</div>}
+                {n.key === "panNumber" && <span style={{ display: "block", fontSize: 11, color: "#64748B", marginTop: 4 }}>Optional. Identity verification is done with Aadhaar through DigiLocker; PAN cannot replace it.</span>}
               </div>
             ))}
           </div>
@@ -2042,7 +2176,7 @@ export default function ExperiencedPassportWizard({ candidate, initialStage, onC
           <div><h2>Stage {stage.num} — {stage.name}</h2><p>{stage.purpose}</p>
             {stage.num === 1 && (
               <div style={{ marginTop: 14, fontSize: 14, lineHeight: 1.65, background: "#FFFFFF", color: "#0F172A", borderRadius: 12, borderLeft: "5px solid #F5B301", padding: "14px 16px", boxShadow: "0 4px 14px rgba(0,0,0,.25)" }}>
-                <div><b style={{ color: "#B45309" }}>Why we need your documents:</b> Aadhaar and PAN confirm your identity, and your certificates and employment proofs back up your Career Passport, so employers can trust your verified profile.</div>
+                <div><b style={{ color: "#B45309" }}>Why we need your documents:</b> Your Aadhaar, verified through DigiLocker, confirms your identity (PAN is optional supporting information), and your certificates and employment proofs back up your Career Passport, so employers can trust your verified profile.</div>
                 <div style={{ marginTop: 8 }}><b style={{ color: "#B45309" }}>How your information is handled:</b> ID numbers are stored masked (last 4 characters only), used only for verification, shown to companies only after you publish your passport, and you can ask us to correct or delete your data anytime.</div>
                 {docGate ? (
                   <div style={{ marginTop: 12, background: "#FEF3C7", border: "1.5px solid #F5B301", borderRadius: 10, padding: "12px 14px" }}>

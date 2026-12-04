@@ -44,6 +44,7 @@ export function collectDocuments(stages = {}) {
     if (e.offerLetterDoc) out.push({ label: `Offer Letter - ${co}`, stage: 3, file: e.offerLetterDoc });
     if (e.relievingLetterDoc) out.push({ label: `Relieving Letter - ${co}`, stage: 3, file: e.relievingLetterDoc });
     if (e.experienceLetterDoc) out.push({ label: `Experience Letter - ${co}`, stage: 3, file: e.experienceLetterDoc });
+    if (e.currentEmploymentProofDoc) out.push({ label: `Employment Proof (resignation / notice / manager approval) - ${co}`, stage: 3, file: e.currentEmploymentProofDoc });
     [["payslip1Doc", "Payslip (latest month)"], ["payslip2Doc", "Payslip (2nd last month)"], ["payslip3Doc", "Payslip (3rd last month)"]].forEach(([k, l]) => e[k] && out.push({ label: `${l} - ${co}`, stage: 3, file: e[k] }));
   });
   ((stages[6] || {})["add-certification"] || []).forEach((c) => c.certificateUpload && out.push({ label: `Certificate - ${c.certificationName || "Certification"}`, stage: 6, file: c.certificateUpload }));

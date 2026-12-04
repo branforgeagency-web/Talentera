@@ -256,7 +256,7 @@ export default function CandidateWizard({ portal } = {}) {
   // (or the other way round) is sent to the right one, keeping ?stage= / ?tab= intact.
   const candidateType = getCandidateType(candidateObj);
   if (portal && portal !== candidateType) {
-    return <Navigate to={`/dashboard/${candidateType}${location.search}`} replace />;
+    return <Navigate to={`/dashboard${location.search}`} replace />;
   }
   const PortalDashboard = candidateType === "experienced" ? ExperiencedDashboard : FresherDashboard;
 

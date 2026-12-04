@@ -10,5 +10,5 @@ export function getCandidateType(candidate) {
 }
 
 export function dashboardPathFor(candidate) {
-  return `/dashboard/${getCandidateType(candidate)}`;
+  return "/dashboard"; // one unified dashboard; the active profile decides which sections show
 }

@@ -1,4 +1,5 @@
 import React, { useState } from "react";
+import ForgotPasswordModal from "../components/ForgotPasswordModal.jsx";
 import { useNavigate, Link } from "react-router-dom";
 import { safeJson } from "../utils/safeJson.js";
 
@@ -6,6 +7,8 @@ export default function StaffLogin() {
   const navigate = useNavigate();
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
+  const [showFp, setShowFp] = useState(false);
+  const [resetOk, setResetOk] = useState(false);
   const [keepSignedIn, setKeepSignedIn] = useState(true);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
@@ -58,6 +61,17 @@ export default function StaffLogin() {
     } finally {
       setLoading(false);
     }
+  };
+
+  const openFp = () => {
+    if (!String(username).trim()) {
+      setResetOk(false);
+      setError("Enter your registered username or email above first, then click Forgot password.");
+      return;
+    }
+    setError("");
+    setResetOk(false);
+    setShowFp(true);
   };
 
   return (
@@ -193,6 +207,9 @@ export default function StaffLogin() {
           )}
 
           <form onSubmit={handleLogin} style={{ display: "flex", flexDirection: "column", gap: 20 }}>
+        {resetOk && (
+          <div style={{ background: "rgba(34,197,94,0.15)", border: "1px solid rgba(34,197,94,0.35)", color: "#16A34A", padding: "10px 14px", borderRadius: 8, fontSize: 13, marginBottom: 14 }}>Password updated. Sign in with your new password.</div>
+        )}
             <div>
               <label style={{ display: "block", fontSize: 11, fontWeight: 800, letterSpacing: "0.08em", color: "#64748B", marginBottom: 8, textTransform: "uppercase" }}>
                 EMPLOYEE ID OR EMAIL
@@ -238,9 +255,7 @@ export default function StaffLogin() {
                 Keep me signed in
               </label>
 
-              <a href="#forgot" style={{ color: "var(--gold)", fontWeight: 700, textDecoration: "none" }} onClick={(e) => { e.preventDefault(); alert("Contact IT Helpdesk for password reset."); }}>
-                Forgot password?
-              </a>
+              <button type="button" onClick={openFp} style={{ background: "none", border: "none", padding: 0, color: "var(--gold)", fontWeight: 700, fontSize: 12.5, cursor: "pointer", fontFamily: "inherit" }}>Forgot password?</button>
             </div>
 
             <button
@@ -299,6 +314,16 @@ export default function StaffLogin() {
               ⚡ Quick Developer Employee Login →
             </button>
           </form>
+      <ForgotPasswordModal
+        open={showFp}
+        onClose={() => setShowFp(false)}
+        identifier={username}
+        forgotPath="/staff/forgot-password"
+        resetPath="/staff/reset-password"
+        identKey="username"
+        dark={false}
+        onDone={() => { setPassword(""); setResetOk(true); }}
+      />
 
           <div style={{ fontSize: 12, color: "#94A3B8", textAlign: "center", marginTop: 28, lineHeight: 1.6 }}>
             Need access? Contact your <strong style={{ color: "var(--navy)" }}>Department Head</strong> <br />

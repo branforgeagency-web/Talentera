@@ -19,6 +19,8 @@ const vapiInterviewRoutes = require("./routes/vapiInterview");
 const collegeRoutes = require("./routes/college");
 const { initMembershipRenewalScheduler } = require("./utils/membershipRenewalReminder");
 const { initCandidateEngagementScheduler } = require("./utils/candidateEngagement");
+const { initExperienceScheduler } = require("./utils/experienceTracker");
+const { initChapterNotifier } = require("./utils/chapterNotify");
 
 const app = express();
 
@@ -35,12 +37,12 @@ const defaultOrigins = [
   "http://127.0.0.1:3000",
   "http://localhost:4173",
   "http://127.0.0.1:4173",
-  "https://talentera-nine.vercel.app",
   "https://talentera.in",
   "https://www.talentera.in",
 ];
 const envOrigins = (process.env.CLIENT_ORIGINS || "").split(",").map((o) => o.trim()).filter(Boolean);
-const allowedOrigins = Array.from(new Set([...defaultOrigins, ...envOrigins]));
+const appOrigin = require("./utils/appUrl").appUrl();
+const allowedOrigins = Array.from(new Set([...defaultOrigins, ...envOrigins, appOrigin]));
 
 app.use(
   helmet({
@@ -98,6 +100,7 @@ app.use("/api/auth", authRoutes);
 // /api/candidate and /api/company routers so these paths are matched first.
 const hiringFlow = require("./routes/hiring");
 app.use("/api/candidate/hiring", hiringFlow.candidateRouter);
+app.use("/api/company/hiring", require("./routes/panelAccess"));
 app.use("/api/company/hiring", hiringFlow.companyRouter);
 app.use("/api/hiring-public", hiringFlow.publicRouter);
 app.use("/api/candidate", candidateRoutes);
@@ -155,4 +158,7 @@ app.listen(PORT, () => {
   initMembershipRenewalScheduler();
   // Twice-weekly job / company / training / reminder updates by Email + WhatsApp
   initCandidateEngagementScheduler();
+  // Daily 6-month / 1-year / ... experience milestone notifications
+  initExperienceScheduler();
+  initChapterNotifier();
 });

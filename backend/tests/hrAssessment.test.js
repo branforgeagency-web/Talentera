@@ -1,0 +1,53 @@
+const { scoreHrAssessment, hrFlags, HR_CATEGORIES } = require("../utils/hrQuestions");
+const { validateJoiningDate, buildOfferLetterHtml, makeLetterNo } = require("../utils/offerLetter");
+
+const good = () => ({
+  categories: {
+    salary: { score: 8, currentCtc: 4, expectedCtc: 6, offeredCtc: 5.5 },
+    relocation: { score: 7, relocation: "yes" },
+    shift: { score: 6, shift: "rotational" },
+    notice: { score: 9, noticeDays: 30 },
+    fit: { score: 8 },
+  },
+});
+
+describe("HR assessment", () => {
+  test("has five mandatory categories", () => expect(HR_CATEGORIES).toHaveLength(5));
+  test("scores five categories out of 50", () => {
+    const r = scoreHrAssessment(good(), "");
+    expect(r.ok).toBe(true);
+    expect(r.data.total).toBe(38); expect(r.data.outOf).toBe(50); expect(r.data.pct).toBe(76);
+  });
+  test("manual question adds marks and requires a score", () => {
+    expect(scoreHrAssessment(good(), "Open to contract?").ok).toBe(false);
+    const b = good(); b.manual = { score: 10 };
+    const r = scoreHrAssessment(b, "Open to contract?");
+    expect(r.data.outOf).toBe(60); expect(r.data.total).toBe(48);
+  });
+  test("rejects missing or out-of-range marks and missing answers", () => {
+    const b = good(); delete b.categories.fit.score; expect(scoreHrAssessment(b, "").ok).toBe(false);
+    const c = good(); c.categories.shift.score = 11; expect(scoreHrAssessment(c, "").ok).toBe(false);
+    const d = good(); d.categories.relocation.relocation = ""; expect(scoreHrAssessment(d, "").ok).toBe(false);
+    const e = good(); delete e.categories.notice.noticeDays; expect(scoreHrAssessment(e, "").ok).toBe(false);
+  });
+  test("flags", () => {
+    const b = good(); b.categories.relocation.relocation = "no"; b.categories.notice.noticeDays = 90; b.categories.salary.expectedCtc = 9;
+    const f = hrFlags(scoreHrAssessment(b, "").data.categories);
+    expect(f.length).toBe(4);
+  });
+});
+
+describe("Offer letter", () => {
+  test("DOJ is mandatory and cannot be in the past", () => {
+    expect(validateJoiningDate("").ok).toBe(false);
+    expect(validateJoiningDate("garbage").ok).toBe(false);
+    expect(validateJoiningDate("2020-01-01").ok).toBe(false);
+    expect(validateJoiningDate(new Date(Date.now() + 864e5 * 10).toISOString()).ok).toBe(true);
+    expect(validateJoiningDate(new Date().toISOString()).ok).toBe(true);
+  });
+  test("letter contains DOJ, CTC and escapes input", () => {
+    const html = buildOfferLetterHtml({ companyName: "Acme <b>", candidateName: "Ravi", offer: { role: "Coder", ctc: 5, joinDate: "2027-01-10", probationMonths: 3, letterNo: makeLetterNo("Acme", "abcdef123456", Date.now()) } });
+    expect(html).toContain("Date of Joining"); expect(html).toContain("5 LPA"); expect(html).toContain("January 2027"); expect(html).toContain("Acme &lt;b&gt;");
+    expect(html).toContain("ACM/OL/");
+  });
+});

@@ -45,10 +45,10 @@ async function sendEmail({ to, subject, htmlContent, textContent }) {
 /**
  * Sends an assessment retake approval email to the candidate with direct login & retake link.
  */
-async function sendRetakeApprovedEmail({ toEmail, candidateName, retakeUrl = "https://talentera-nine.vercel.app/dashboard", employeeNotes, assessmentType }) {
+async function sendRetakeApprovedEmail({ toEmail, candidateName, retakeUrl = `${require("./appUrl").appUrl()}/dashboard`, employeeNotes, assessmentType }) {
   const cleanName = candidateName || "Candidate";
   const assessmentTitle = assessmentType || "Talentera AAPC / RCM Proctored Assessment";
-  const finalRetakeUrl = retakeUrl || "https://talentera-nine.vercel.app/dashboard";
+  const finalRetakeUrl = retakeUrl || `${require("./appUrl").appUrl()}/dashboard`;
   const subject = `Your ${assessmentTitle} Retake Request has been Approved! 🎯`;
 
   const htmlContent = `

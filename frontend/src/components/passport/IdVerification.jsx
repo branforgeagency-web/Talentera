@@ -91,7 +91,7 @@ export default function IdVerification({ idType, verified, maskedId, onVerified,
     setStarting(true); setError(""); setMessage(""); doneRef.current = false;
     try {
       const res = await api.post("/aadhaar/messagecentral/start", {
-        redirectionUrl: `${window.location.origin}/dashboard/experienced?stage=1&mc_done=1`,
+        redirectionUrl: `${window.location.origin}/dashboard?stage=1&mc_done=1`,
         userFlow: "signup",
       });
       if (!res.data?.url) throw new Error("No verification link returned.");

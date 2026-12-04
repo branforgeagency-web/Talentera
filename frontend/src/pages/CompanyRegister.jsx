@@ -2,6 +2,7 @@ import React, { useState, useEffect } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { useCompanyAuth } from "../context/CompanyAuthContext.jsx";
 import { startOtpWidget } from "../utils/msg91Widget.js";
+import companyApi from "../api/companyClient";
 
 export default function CompanyRegister() {
   const navigate = useNavigate();
@@ -27,6 +28,93 @@ export default function CompanyRegister() {
   // Login form state
   const [loginEmail, setLoginEmail] = useState("");
   const [loginPassword, setLoginPassword] = useState("");
+
+  // Forgot password (OTP to the registered work email)
+  const [showForgot, setShowForgot] = useState(false);
+  const [fpStep, setFpStep] = useState(1); // 1 = enter email, 2 = enter code + new password
+  const [fpEmail, setFpEmail] = useState("");
+  const [fpCode, setFpCode] = useState("");
+  const [fpPass, setFpPass] = useState("");
+  const [fpPass2, setFpPass2] = useState("");
+  const [fpBusy, setFpBusy] = useState(false);
+  const [fpMsg, setFpMsg] = useState("");
+  const [fpErr, setFpErr] = useState("");
+  const [fpCooldown, setFpCooldown] = useState(0);
+  useEffect(() => {
+    if (fpCooldown <= 0) return undefined;
+    const t = setTimeout(() => setFpCooldown((n) => n - 1), 1000);
+    return () => clearTimeout(t);
+  }, [fpCooldown]);
+
+  const maskEmail = (m) => {
+    const [u, d] = String(m || "").split("@");
+    if (!d) return m;
+    return `${u.slice(0, 2)}${"*".repeat(Math.max(1, Math.min(6, u.length - 2)))}@${d}`;
+  };
+
+  // The registered email is taken from the sign-in form; no second entry. The code is sent straight away.
+  const openForgot = () => {
+    const em = loginEmail.trim().toLowerCase();
+    if (!em || !em.includes("@")) {
+      setError("Enter your registered work email above first, then click Forgot password.");
+      return;
+    }
+    setError("");
+    setResetDone(false);
+    setShowForgot(true);
+    setFpStep(1);
+    setFpEmail(em);
+    setFpCode("");
+    setFpPass("");
+    setFpPass2("");
+    setFpMsg("");
+    setFpErr("");
+    sendResetCode(null, em);
+  };
+
+  const sendResetCode = async (e, emailOverride) => {
+    if (e && e.preventDefault) e.preventDefault();
+    const target = (emailOverride || fpEmail).trim().toLowerCase();
+    setFpErr("");
+    setFpMsg("");
+    setFpBusy(true);
+    try {
+      // Keep the "sending" screen with its loader up for at least 3 seconds so it can be read.
+      await Promise.all([
+        companyApi.post("/company/auth/forgot-password", { email: target }),
+        new Promise((r) => setTimeout(r, 3000)),
+      ]);
+      setFpMsg(`If an employer account exists for ${maskEmail(target)}, a 6-digit code has been sent to it. The code is valid for 10 minutes.`);
+      setFpStep(2);
+      setFpCooldown(30);
+    } catch (err) {
+      setFpErr(err.response?.data?.message || "Could not send the code. Please try again.");
+    } finally {
+      setFpBusy(false);
+    }
+  };
+
+  const resetPassword = async (e) => {
+    e.preventDefault();
+    setFpErr("");
+    setFpMsg("");
+    if (fpPass.length < 6) return setFpErr("Password must be at least 6 characters.");
+    if (fpPass !== fpPass2) return setFpErr("The two passwords do not match.");
+    setFpBusy(true);
+    try {
+      await companyApi.post("/company/auth/reset-password", { email: fpEmail.trim().toLowerCase(), otp: fpCode.trim(), newPassword: fpPass });
+      setShowForgot(false);
+      setLoginEmail(fpEmail.trim().toLowerCase());
+      setLoginPassword("");
+      setError("");
+      setResetDone(true);
+    } catch (err) {
+      setFpErr(err.response?.data?.message || "Password reset failed. Please try again.");
+    } finally {
+      setFpBusy(false);
+    }
+  };
+  const [resetDone, setResetDone] = useState(false);
 
   // If already logged in, offer quick jump to dashboard
   useEffect(() => {
@@ -520,6 +608,12 @@ export default function CompanyRegister() {
                   Sign in to access your candidate pipeline and active requirements.
                 </p>
 
+                {resetDone && (
+                  <div style={{ background: "#F0FDF4", border: "1px solid #BBF7D0", color: "#166534", padding: "10px 14px", borderRadius: 8, fontSize: 13, marginBottom: 18, lineHeight: 1.4 }}>
+                    Password updated. Sign in with your new password.
+                  </div>
+                )}
+
                 {error && (
                   <div
                     style={{
@@ -553,7 +647,12 @@ export default function CompanyRegister() {
 
                 {/* Password */}
                 <div className="cauth-field">
-                  <label className="cauth-label">PASSWORD</label>
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                    <label className="cauth-label">PASSWORD</label>
+                    <button type="button" onClick={openForgot} style={{ background: "none", border: "none", padding: 0, color: "var(--gold)", fontWeight: 700, fontSize: 12.5, cursor: "pointer", fontFamily: "inherit" }}>
+                      Forgot password?
+                    </button>
+                  </div>
                   <input
                     type="password"
                     className="cauth-input"
@@ -583,15 +682,64 @@ export default function CompanyRegister() {
               </form>
             )}
 
-            {/* Trust Badges */}
-            <div className="cauth-trust">
-              <span>🔒 256-BIT ENCRYPTED</span>
-              <span>✓ DPDP ACT</span>
-              <span>🇮🇳 INDIA-FIRST</span>
-            </div>
           </div>
         </div>
       </div>
+
+      {showForgot && (
+        <div onClick={() => setShowForgot(false)} style={{ position: "fixed", inset: 0, background: "rgba(10,31,61,0.6)", zIndex: 2000, display: "flex", alignItems: "center", justifyContent: "center", padding: 20 }}>
+          <div onClick={(e) => e.stopPropagation()} style={{ background: "#fff", borderRadius: 16, width: "100%", maxWidth: 420, padding: 28, boxShadow: "0 24px 60px rgba(0,0,0,0.3)" }}>
+            <div className="cauth-step-eyebrow">EMPLOYER PORTAL</div>
+            <h2 className="cauth-form-title" style={{ marginTop: 4 }}>Reset your password</h2>
+            <p className="cauth-form-sub">
+              {fpStep === 1
+                ? "We are sending a 6-digit code to your registered work email."
+                : `Enter the code sent to ${maskEmail(fpEmail)} and choose a new password.`}
+            </p>
+            {fpMsg && <div style={{ background: "#F0FDF4", border: "1px solid #BBF7D0", color: "#166534", padding: "10px 14px", borderRadius: 8, fontSize: 13, marginBottom: 14, lineHeight: 1.4 }}>{fpMsg}</div>}
+            {fpErr && <div style={{ background: "#FEF2F2", border: "1px solid #FECACA", color: "#B91C1C", padding: "10px 14px", borderRadius: 8, fontSize: 13, marginBottom: 14, lineHeight: 1.4 }}>{fpErr}</div>}
+            {fpStep === 1 ? (
+              <div style={{ textAlign: "center", padding: "8px 0 4px" }}>
+                {fpBusy && (
+                  <div style={{ display: "flex", justifyContent: "center", marginBottom: 14 }}>
+                    <div style={{ width: 38, height: 38, borderRadius: "50%", border: "4px solid #E2E8F0", borderTopColor: "#E5A82E", animation: "fpSpin 0.9s linear infinite" }} />
+                  </div>
+                )}
+                <style>{"@keyframes fpSpin { to { transform: rotate(360deg); } }"}</style>
+                <div style={{ fontSize: 13.5, color: "#475569", marginBottom: 12 }}>
+                  {fpBusy ? `Sending a code to ${maskEmail(fpEmail)}…` : `We could not send the code to ${maskEmail(fpEmail)}.`}
+                </div>
+                {!fpBusy && <button type="button" className="cauth-btn" onClick={() => sendResetCode()}>Try again →</button>}
+              </div>
+            ) : (
+              <form onSubmit={resetPassword}>
+                <div className="cauth-field">
+                  <label className="cauth-label">6-DIGIT CODE</label>
+                  <input type="text" inputMode="numeric" maxLength={6} className="cauth-input" placeholder="123456" value={fpCode} onChange={(e) => setFpCode(e.target.value.replace(/\D/g, ""))} required autoFocus />
+                </div>
+                <div className="cauth-field">
+                  <label className="cauth-label">NEW PASSWORD</label>
+                  <input type="password" className="cauth-input" placeholder="At least 6 characters" value={fpPass} onChange={(e) => setFpPass(e.target.value)} required />
+                </div>
+                <div className="cauth-field">
+                  <label className="cauth-label">CONFIRM NEW PASSWORD</label>
+                  <input type="password" className="cauth-input" placeholder="Re-enter the password" value={fpPass2} onChange={(e) => setFpPass2(e.target.value)} required />
+                </div>
+                <button type="submit" className="cauth-btn" disabled={fpBusy}>{fpBusy ? "Updating…" : "Update password →"}</button>
+                <div style={{ display: "flex", justifyContent: "space-between", marginTop: 14, fontSize: 12.5 }}>
+                  <span />
+                  <button type="button" disabled={fpCooldown > 0 || fpBusy} onClick={() => sendResetCode()} style={{ background: "none", border: "none", padding: 0, color: fpCooldown > 0 ? "#94A3B8" : "var(--gold)", fontWeight: 700, cursor: fpCooldown > 0 ? "default" : "pointer", fontFamily: "inherit" }}>
+                    {fpCooldown > 0 ? `Resend code in ${fpCooldown}s` : "Resend code"}
+                  </button>
+                </div>
+              </form>
+            )}
+            <div style={{ textAlign: "center", marginTop: 16 }}>
+              <button type="button" onClick={() => setShowForgot(false)} style={{ background: "none", border: "none", color: "#64748B", fontSize: 12.5, cursor: "pointer", fontFamily: "inherit" }}>Back to sign in</button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

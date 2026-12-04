@@ -122,7 +122,7 @@ export default function Stage7Resume({ stage, existingData, candidate, onSaved, 
   const fullName = stage1.fullName || candidateObj.name || (candidateObj.email ? candidateObj.email.split("@")[0] : "Talentera Candidate");
   // Default to Fresher unless explicitly "Experienced" - matches getExperienceLevel() in utils/careerObjective.js
   // and Stage2Training.jsx's isFresherCandidate (a legacy "1-3" years-range placeholder must not read as Experienced).
-  const isExperienced = /exp/i.test(String(stage1.experience || candidateObj.experience || ""));
+  const isExperienced = /exp/i.test(String(stage1.experience || candidateObj.experience || candidateObj.candidateType || "")) || Boolean(candidateObj.experienced && Object.keys(candidateObj.experienced).length);
   const workDuration = isExperienced ? durationBetween(stage2.workStartDate, stage2.employmentStatus === "relieved" ? stage2.workEndDate : null) : "";
   const workDateRange = isExperienced ? formatDateRange(stage2.workStartDate, stage2.workEndDate, stage2.employmentStatus !== "relieved") : "";
   const expLabel = isExperienced ? (workDuration || stage2.totalExperience || "Experienced") : "Fresher";
@@ -183,6 +183,18 @@ export default function Stage7Resume({ stage, existingData, candidate, onSaved, 
     .filter(Boolean);
   const workTotalExperience = stage2.totalExperience || "";
   const workNoticePeriod = stage2.noticePeriod || "";
+  const toLines = (t) => String(t || "").split(/\r?\n/).map((l) => l.replace(/^[\s•*\-–—·]+/, "").trim()).filter(Boolean);
+  const workHistoryList = isExperienced && Array.isArray(stage2.workHistoryDetailed)
+    ? stage2.workHistoryDetailed.filter((w) => w && (w.company || w.designation)).map((w) => ({
+        ...w,
+        range: formatDateRange(String(w.from || "").slice(0, 7), String(w.to || "").slice(0, 7), !!w.current),
+        dur: durationBetween(String(w.from || "").slice(0, 7), w.current ? null : String(w.to || "").slice(0, 7)) || w.duration || "",
+        roleLines: toLines(w.roles),
+        achLines: toLines(w.achievements),
+      }))
+    : [];
+  const keyStrengthLines = toLines(stage2.keyStrengths);
+  const workExpTotalLine = workTotalExperience ? `Total work experience: ${workTotalExperience}` : "";
 
   // Stage 3 Certifications from Database
   const isNonCertified = stage3.nonCertified || stage3.isCertified === false || stage3.certType === "non-certified";
@@ -672,8 +684,10 @@ export default function Stage7Resume({ stage, existingData, candidate, onSaved, 
     ? stage2.shifts.map((x) => SHIFT_LABELS[x] || x).join(", ")
     : shiftPreference;
   const resumeRelocationText = relocationPref;
+  const resumeWorkModeText = stage1.workMode || "";
+  const resumeAvailabilityText = stage1.availabilityToJoin || "";
   const resumeSkillList = resumeSkills;
-  const hasWorkExperience = isExperienced && Boolean(workCompany || stage2.jobTitle);
+  const hasWorkExperience = isExperienced && Boolean(workCompany || stage2.jobTitle || workHistoryList.length);
   const isNonTrainedProfile = /non[\s-]?trained|direct entry/i.test(`${stage2.academyName || ""} ${stage2.trainingLevel || ""}`) || stage2.trainingPath === "non_trained" || stage2.isNonTrained === true;
   const showTrainingBlock = !isNonTrainedProfile && (!isExperienced || Boolean(stage2.academyName || stage2.instituteName));
   const softSkillList = buildSoftSkills(stage2.softSkills);
@@ -791,9 +805,33 @@ export default function Stage7Resume({ stage, existingData, candidate, onSaved, 
         </div>
       ), interactive)}
 
-      {hasWorkExperience && editableSection("work", [{ stage: 2, label: "Edit work experience (Stage 2)" }], (
+      {hasWorkExperience && editableSection("work", [isExperienced ? { stage: 103, label: "Edit work experience (Stage 3)" } : { stage: 2, label: "Edit work experience (Stage 2)" }], (
         <>
           <div className="s7-resume-sec-title">Work Experience</div>
+          {workHistoryList.length > 0 ? workHistoryList.map((w, wi) => (
+            <div className="s7-r-block" key={wi} style={wi > 0 ? { marginTop: 10 } : undefined}>
+              <div className="k">{w.designation || "Role"}{w.current ? " (Current)" : ""}</div>
+              <div className="v">
+                {[w.company, w.location, w.range ? `${w.range}${w.dur ? ` (${w.dur})` : ""}` : (w.dur || ""), w.current && workNoticePeriod ? `Notice Period: ${workNoticePeriod}` : ""].filter(Boolean).join(", ")}
+              </div>
+              {(w.domain || w.tools) && <div className="details">{[w.domain ? `Domain: ${w.domain}` : "", w.tools ? `Tools: ${w.tools}` : ""].filter(Boolean).join("  |  ")}</div>}
+              {(w.projectName || w.projectDuration) && (
+                <div style={{ ...resumeSectionBody, marginTop: 6 }}><b>Project:</b> {[w.projectName, w.projectDuration ? `(${w.projectDuration})` : ""].filter(Boolean).join(" ")}</div>
+              )}
+              {w.roleLines.length > 0 && (
+                <div style={{ ...resumeSectionBody, marginTop: 6 }}>
+                  <b>Roles &amp; Responsibilities:</b>
+                  <ul style={{ margin: "4px 0 0 18px", padding: 0 }}>{w.roleLines.map((r, i) => <li key={i}>{r}</li>)}</ul>
+                </div>
+              )}
+              {w.achLines.length > 0 && (
+                <div style={{ ...resumeSectionBody, marginTop: 6 }}>
+                  <b>Key Achievements:</b>
+                  <ul style={{ margin: "4px 0 0 18px", padding: 0 }}>{w.achLines.map((r, i) => <li key={i}>{r}</li>)}</ul>
+                </div>
+              )}
+            </div>
+          )) : (
           <div className="s7-r-block">
             <div className="k">{stage2.jobTitle || currentRoleTitle}</div>
             <div className="v">
@@ -821,14 +859,23 @@ export default function Stage7Resume({ stage, existingData, candidate, onSaved, 
               </div>
             )}
           </div>
+          )}
+          {isExperienced && workExpTotalLine && <div style={{ ...resumeSectionBody, marginTop: 8, fontWeight: 700 }}>{workExpTotalLine}</div>}
         </>
       ), interactive)}
 
-      {(resumeSkillList.length > 0 || softSkillList.length > 0 || interactive) && editableSection("skills", [{ stage: 2, label: "Add / edit skills (Stage 2)" }], (
+      {isExperienced && keyStrengthLines.length > 0 && editableSection("strengths", [{ stage: 104, label: "Edit strengths (Stage 4)" }], (
+        <>
+          <div className="s7-resume-sec-title">Key Strengths &amp; Achievements</div>
+          <ul style={{ ...resumeSectionBody, margin: "4px 0 0 18px", padding: 0 }}>{keyStrengthLines.map((k, i) => <li key={i}>{k}</li>)}</ul>
+        </>
+      ), interactive)}
+
+      {(resumeSkillList.length > 0 || softSkillList.length > 0 || interactive) && editableSection("skills", [isExperienced ? { stage: 104, label: "Add / edit skills (Stage 4)" } : { stage: 2, label: "Add / edit skills (Stage 2)" }], (
         <>
           <div className="s7-resume-sec-title">Skills</div>
           {resumeSkillList.length === 0 && softSkillList.length === 0 && (
-            <div style={{ ...resumeSectionBody, color: "#94A3B8", fontStyle: "italic" }}>No skills added yet — add your skills in Stage 2 and they will appear here.</div>
+            <div style={{ ...resumeSectionBody, color: "#94A3B8", fontStyle: "italic" }}>{isExperienced ? "No skills added yet — add them in Stage 4 (Technical Expertise) and they will appear here." : "No skills added yet — add your skills in Stage 2 and they will appear here."}</div>
           )}
           {resumeSkillList.length > 0 && (
             <>
@@ -944,15 +991,17 @@ export default function Stage7Resume({ stage, existingData, candidate, onSaved, 
         </>
       ), interactive)}
 
-      {(preferredCities || resumeRelocationText || resumeShiftText || interactive) && editableSection("prefs", [{ stage: 1, label: "Edit locations (Stage 1)" }, { stage: 2, label: "Edit shifts (Stage 2)" }], (
+      {(preferredCities || resumeRelocationText || resumeShiftText || resumeWorkModeText || resumeAvailabilityText || interactive) && editableSection("prefs", (isExperienced ? [{ stage: 103, label: "Edit locations (Stage 3)" }, { stage: 107, label: "Edit preferences (Stage 7)" }] : [{ stage: 1, label: "Edit locations (Stage 1)" }, { stage: 2, label: "Edit shifts (Stage 2)" }]), (
         <>
       <div className="s7-resume-sec-title">Work Preferences</div>
       <div style={resumeSectionBody}>
         {preferredCities && <div><b>Preferred locations:</b> {preferredCities}</div>}
         {resumeRelocationText && <div><b>Relocation:</b> {resumeRelocationText}</div>}
         {resumeShiftText && <div><b>Shifts:</b> {resumeShiftText}</div>}
-        {interactive && !preferredCities && !resumeRelocationText && !resumeShiftText && (
-          <div style={{ color: "#94A3B8", fontStyle: "italic" }}>No work preferences added yet — fill them in Stage 1.</div>
+        {resumeWorkModeText && <div><b>Work mode:</b> {resumeWorkModeText}</div>}
+        {resumeAvailabilityText && <div><b>Availability to join:</b> {resumeAvailabilityText}</div>}
+        {interactive && !preferredCities && !resumeRelocationText && !resumeShiftText && !resumeWorkModeText && !resumeAvailabilityText && (
+          <div style={{ color: "#94A3B8", fontStyle: "italic" }}>{isExperienced ? "No work preferences added yet — add them in Stage 3 (Current Career Status) and Stage 7 (Future Preferences)." : "No work preferences added yet — fill them in Stage 1."}</div>
         )}
       </div>
         </>
@@ -1245,9 +1294,18 @@ export default function Stage7Resume({ stage, existingData, candidate, onSaved, 
         "------------------------------------------------------------------",
         "WORK EXPERIENCE",
         "------------------------------------------------------------------",
+        ...(workHistoryList.length > 0 ? workHistoryList.map((w) => [
+          `* ${w.designation || "Role"}${w.current ? " (Current)" : ""} - ${[w.company, w.location, w.range ? `${w.range}${w.dur ? ` (${w.dur})` : ""}` : w.dur].filter(Boolean).join(", ")}`,
+          w.projectName || w.projectDuration ? `  Project: ${[w.projectName, w.projectDuration ? `(${w.projectDuration})` : ""].filter(Boolean).join(" ")}` : "",
+          w.roleLines.length > 0 ? ["  Roles & Responsibilities:", ...w.roleLines.map((r) => `   - ${r}`)].join("\n") : "",
+          w.achLines.length > 0 ? ["  Key Achievements:", ...w.achLines.map((r) => `   - ${r}`)].join("\n") : "",
+        ].filter(Boolean).join("\n")) : [
         `* ${stage2.jobTitle || currentRoleTitle}${workCompany ? ` - ${workCompany}` : ""}${workTotalExperience ? ` (${workTotalExperience})` : ""}`,
         workProjectDetails ? `  ${workProjectDetails}` : "",
         workRolesList.length > 0 ? ["  Roles & Responsibilities:", ...workRolesList.map((r) => `   - ${r}`)].join("\n") : "",
+        ]),
+        workExpTotalLine ? `  ${workExpTotalLine}` : "",
+        keyStrengthLines.length > 0 ? ["", "KEY STRENGTHS & ACHIEVEMENTS", ...keyStrengthLines.map((k) => `   - ${k}`)].join("\n") : "",
         ""
       ].filter((l) => l !== "").join("\n") : "",
       showTrainingBlock ? [

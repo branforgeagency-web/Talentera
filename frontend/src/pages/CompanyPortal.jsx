@@ -181,7 +181,7 @@ export default function CompanyPortal() {
     if (!company) {
       alert("Please log in to your company account before adding a candidate profile.");
       setShowAddModal(false);
-      navigate("/companies/login");
+      navigate("/companies/register?tab=login");
       return;
     }
     setAddingCandidate(true);
@@ -361,7 +361,6 @@ export default function CompanyPortal() {
           >
             Hiring Flow
           </Link>
-          <HeadOnly><Link to="/companies/team" style={{ color: "rgba(255,255,255,0.85)", fontSize: 13, fontWeight: 700, textDecoration: "none" }}>Team Logins</Link></HeadOnly>
           <HeadOnly><Link
             to="/companies/dashboard"
             style={{ color: "rgba(255,255,255,0.85)", fontSize: 13, fontWeight: 700, textDecoration: "none" }}
@@ -1135,20 +1134,20 @@ export default function CompanyPortal() {
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 12 }}>
                   <h4 style={{ fontSize: 12, fontWeight: 800, color: "var(--navy)", margin: 0, display: "flex", alignItems: "center", gap: 8, letterSpacing: "0.08em" }}>
                     <i className="fa-solid fa-video" style={{ color: "var(--gold)" }}></i>
-                    STAGE 5 · AI SELF-INTRODUCTION &amp; VIDEO INTERVIEW
+                    STAGE 5 · SELF-INTRODUCTION VIDEO
                   </h4>
-                  {selectedCandidate.videoUrl && (
+                  {(selectedCandidate.selfIntroVideoUrl || selectedCandidate.videoUrl) && (
                     <span style={{ fontSize: 11, fontWeight: 800, background: "#DCFCE7", color: "#15803D", padding: "2px 8px", borderRadius: 999 }}>
                       <><i className="fa-solid fa-check" style={{ color: "#16A34A", marginRight: 4 }}></i> Video Recorded</>
                     </span>
                   )}
                 </div>
 
-                {selectedCandidate.videoUrl ? (
+                {(selectedCandidate.selfIntroVideoUrl || selectedCandidate.videoUrl) ? (
                   <div>
                     <video
                       controls
-                      src={getAssetUrl(selectedCandidate.videoUrl)}
+                      src={getAssetUrl(selectedCandidate.selfIntroVideoUrl || selectedCandidate.videoUrl)}
                       style={{ width: "100%", maxHeight: 320, borderRadius: 10, background: "#000", display: "block", marginBottom: 10 }}
                     />
                     <div style={{ fontSize: 12, color: "#64748B", display: "flex", justifyContent: "space-between", flexWrap: "wrap", gap: 8 }}>
@@ -1163,12 +1162,28 @@ export default function CompanyPortal() {
                 ) : (
                   <div style={{ padding: 18, textAlign: "center", color: "#64748B", fontSize: 12.5, background: "#fff", borderRadius: 8, border: "1px dashed #CBD5E1" }}>
                     <i className="fa-solid fa-video-slash" style={{ fontSize: 20, color: "#94A3B8", marginBottom: 6, display: "block" }}></i>
-                    Candidate has not completed their AI video introduction yet.
+                    No self-introduction video recorded yet.
                   </div>
                 )}
               </div>
 
-              <div style={{ marginBottom: 20 }}>
+              {selectedCandidate.assessmentVideoUrl && (
+                <div style={{ background: "#F8FAFC", border: "1px solid #E2E8F0", borderRadius: 12, padding: 18, marginBottom: 20 }}>
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 12 }}>
+                    <h4 style={{ fontSize: 12, fontWeight: 800, color: "var(--navy)", margin: 0, display: "flex", alignItems: "center", gap: 8, letterSpacing: "0.08em" }}>
+                      <i className="fa-solid fa-user-shield" style={{ color: "var(--gold)" }}></i>
+                      ASSESSMENT VIDEO · PROCTORED INTERVIEW
+                    </h4>
+                    <span style={{ fontSize: 11, fontWeight: 800, background: "#DCFCE7", color: "#15803D", padding: "2px 8px", borderRadius: 999 }}>
+                      <i className="fa-solid fa-check" style={{ color: "#16A34A", marginRight: 4 }}></i> Video Recorded
+                    </span>
+                  </div>
+                  <video controls src={getAssetUrl(selectedCandidate.assessmentVideoUrl)} style={{ width: "100%", maxHeight: 320, borderRadius: 10, background: "#000", display: "block" }} />
+                  <div style={{ fontSize: 12, color: "#64748B", marginTop: 8 }}>Recorded during the candidate's proctored assessment on Talentera.</div>
+                </div>
+              )}
+
+<div style={{ marginBottom: 20 }}>
                 <h4 style={{ fontSize: 12, fontWeight: 800, color: "#64748B", letterSpacing: "0.08em", marginBottom: 6 }}>CANDIDATE SUMMARY</h4>
                 <p style={{ fontSize: 14, color: "var(--navy)", lineHeight: 1.6 }}>{selectedCandidate.summary || "No summary provided yet."}</p>
               </div>

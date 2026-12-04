@@ -23,9 +23,9 @@ const getCityIcon = (city = '') => {
   return <i className="fa-solid fa-city" />;
 };
 
-export default function BrowseJobsSection({ candidate, applications = [], onApplied }) {
+export default function BrowseJobsSection({ candidate, applications = [], onApplied, showAll = false }) {
   const [allJobs, setJobs] = useState([]);
-  const [showAllRoles, setShowAllRoles] = useState(false);
+  const [showAllRoles, setShowAllRoles] = useState(Boolean(showAll));
   const [stats, setStats] = useState({
     totalOpenings: 0,
     companiesCount: 0,
@@ -78,7 +78,7 @@ export default function BrowseJobsSection({ candidate, applications = [], onAppl
   const [filterWalkIn, setFilterWalkIn] = useState(false);
   // Certification filter: 'mine' = openings that fit this candidate's own certification status (default),
   // 'certified' / 'noncertified' = pick a side, 'all' = everything.
-  const [certFilter, setCertFilter] = useState('mine');
+  const [certFilter, setCertFilter] = useState(showAll ? 'all' : 'mine');
   const myCertName = (() => {
     const s3 = candidate?.stage3 || {};
     return s3.skipped ? '' : String(s3.certName || s3.name || '').trim();
@@ -239,7 +239,7 @@ export default function BrowseJobsSection({ candidate, applications = [], onAppl
       // Certified openings = jobs that actually list a certification (a job with none listed is open to everyone, not a certified-only opening)
       if (want === 'certified' && certReqs.length === 0) return false;
     }
-    if (filterOpenToGlobal && !job.isOpenToGlobal) return false;
+    if (filterOpenToGlobal && !job.isInternational && !job.isOpenToGlobal) return false;
     return true;
   };
   const jobsFor = (skipKey) => jobs.filter((j) => jobMatches(j, skipKey ? [skipKey] : []));

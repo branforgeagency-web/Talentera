@@ -7,6 +7,7 @@ export default function CandidateEmployerReferralsSection({
   jobs = [],
   onRefresh,
   triggerToast,
+  hideHeader = false,
 }) {
   const [showSubmitModal, setShowSubmitModal] = useState(false);
   const [activeJobModal, setActiveJobModal] = useState(null);
@@ -155,15 +156,17 @@ export default function CandidateEmployerReferralsSection({
   };
 
   return (
-    <div className="page active" id="page-employer-referrals">
+    <div className="page active" id="page-employer-referrals" style={hideHeader ? { padding: 0 } : {}}>
       {/* PAGE HEADER */}
-      <div className="page-head">
-        <div className="page-eyebrow">Post-Placement Feature · Track referrals · Employer pays you DIRECT</div>
-        <h1 className="page-title">Employer Referrals</h1>
-        <p className="page-sub">
-          Share openings at <b>{candidateCompany}</b> or partner employers via Talentera. <b>The employer pays the referral bonus directly to YOUR salary account</b> — Talentera never touches the money. We just track the referral and reward you with 3,000 loyalty points per successful hire.
-        </p>
-      </div>
+      {!hideHeader && (
+        <div className="page-head">
+          <div className="page-eyebrow">Post-Placement Feature · Track referrals · Employer pays you DIRECT</div>
+          <h1 className="page-title">Employer Referrals</h1>
+          <p className="page-sub">
+            Share openings at <b>{candidateCompany}</b> or partner employers via Talentera. <b>The employer pays the referral bonus directly to YOUR salary account</b> — Talentera never touches the money. We just track the referral and reward you with 3,000 loyalty points per successful hire.
+          </p>
+        </div>
+      )}
 
       {/* MODEL EXPLANATION BOX */}
       <div style={{ background: 'linear-gradient(135deg, var(--blue-soft), #F5F8FF)', border: '2px solid var(--blue)', borderRadius: '16px', padding: '20px 24px', marginBottom: '20px' }}>

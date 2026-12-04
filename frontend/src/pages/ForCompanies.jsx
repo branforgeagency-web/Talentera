@@ -161,7 +161,7 @@ export default function ForCompanies() {
             <Link to="/companies/jobs" className="fco-btn-outline" style={{ padding: "14px 28px", fontSize: 16 }}>
               Post a Job / Requirement
             </Link>
-            <Link to="/companies/login" className="fco-btn-outline" style={{ padding: "14px 28px", fontSize: 16 }}>
+            <Link to="/companies/register?tab=login" className="fco-btn-outline" style={{ padding: "14px 28px", fontSize: 16 }}>
               Access Hiring Portal
             </Link>
           </div>
@@ -539,7 +539,7 @@ export default function ForCompanies() {
             {/* Member Sign-in Row */}
             <div className="fco-cta-login-row">
               <span>Already registered as an employer?</span>
-              <Link to="/companies/login" className="fco-cta-login-link">
+              <Link to="/companies/register?tab=login" className="fco-cta-login-link">
                 Log in to Portal →
               </Link>
             </div>

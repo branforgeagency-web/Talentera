@@ -19,7 +19,15 @@ const CompanyUserSchema = new mongoose.Schema(
     // branch_admin: manages jobs + applicants for the company
     // recruiter:    posts jobs, handles applicants
     // viewer:       read-only
-    role: { type: String, enum: ["branch_admin", "recruiter", "viewer"], default: "recruiter" },
+    role: { type: String, enum: ["branch_admin", "recruiter", "viewer", "panel_member"], default: "recruiter" },
+    // panel_member: sees only interviews the admin allocated to them (routes/panelAccess.js)
+    responsibility: { type: String, default: "", trim: true }, // e.g. "Technical - coding", "HR round"
+    rounds: { type: [String], default: [] }, // subset of ["technical", "hr"]; empty = any round
+    interviewLimit: { type: Number, default: 0 }, // max open interviews; 0 = no limit
+    // Backup admin: the next responsible person who can run the hiring flow (allocation, approvals, offers) when the head admin is unavailable.
+    isBackupAdmin: { type: Boolean, default: false },
+    // Panel member notifications (allocations, schedule changes, admin instructions), newest first, capped.
+    inbox: { type: [{ _id: false, id: String, title: String, message: String, at: String, read: { type: Boolean, default: false } }], default: [] },
     passwordHash: { type: String, required: true },
     active: { type: Boolean, default: true },
     lastLoginAt: { type: Date, default: null },
@@ -31,6 +39,7 @@ const CompanyUserSchema = new mongoose.Schema(
 CompanyUserSchema.set("toJSON", {
   transform: (_doc, ret) => {
     delete ret.passwordHash;
+    delete ret.inbox;
     return ret;
   },
 });

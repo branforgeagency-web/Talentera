@@ -321,20 +321,7 @@ export default function CompanyDashboardSetup() {
           >
             Hiring Flow
           </Link>
-          <Link
-            to="/companies/team"
-            style={{
-              color: "rgba(255,255,255,0.85)",
-              fontSize: 13,
-              fontWeight: 700,
-              textDecoration: "none",
-              padding: "8px 14px",
-              borderRadius: 8,
-              border: "1px solid rgba(255,255,255,0.15)",
-            }}
-          >
-            Team Logins
-          </Link>
+          
           {/* IN-APP NOTIFICATION BELL & DROPDOWN */}
           <div style={{ position: "relative" }}>
             <button
@@ -427,7 +414,7 @@ export default function CompanyDashboardSetup() {
                           key={n._id}
                           onClick={() => {
                             if (actionUrl) {
-                              setShowNotifMenu(false);
+                              setShowNotifDropdown(false);
                               navigate(actionUrl);
                             }
                           }}
@@ -773,6 +760,29 @@ export default function CompanyDashboardSetup() {
                     ? "Upload your own interview questions below (Excel/CSV). Candidates will be interviewed with your questions instead of Talentera's default bank."
                     : "Upload your own interview questions below (Excel/CSV). They'll be used alongside Talentera's default bank."}
                 </p>
+                <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center", marginTop: 10 }}>
+                  <span style={{ fontSize: 12, fontWeight: 700, color: "#065F46" }}>Need the format?</span>
+                  {["xlsx", "csv"].map((fmt) => (
+                    <button
+                      key={fmt}
+                      type="button"
+                      onClick={async () => {
+                        try {
+                          const r = await companyApi.get("/company/hiring/exams/template", { params: { format: fmt }, responseType: "blob" });
+                          const url = window.URL.createObjectURL(r.data);
+                          const a = document.createElement("a");
+                          a.href = url; a.download = `Talentera-question-bank-template.${fmt}`;
+                          document.body.appendChild(a); a.click(); a.remove();
+                          window.URL.revokeObjectURL(url);
+                        } catch (e) { toast(e?.response?.data?.message || "Could not download the template.", "error"); }
+                      }}
+                      style={{ background: "#fff", border: "1px solid #6EE7B7", color: "#047857", borderRadius: 8, padding: "6px 12px", fontSize: 12, fontWeight: 800, cursor: "pointer" }}
+                    >
+                      Download template (.{fmt})
+                    </button>
+                  ))}
+                  <span style={{ fontSize: 11.5, color: "#065F46" }}>Includes 10 demo questions and a "How to fill" sheet.</span>
+                </div>
               </div>
             )}
 
@@ -817,17 +827,31 @@ export default function CompanyDashboardSetup() {
                 })
                 .filter((item) => !(activeStageId === "5" && item.id === "qcustom" && !["No", "Mix"].includes(activeData?.qdefault)))
                 .map((item) => (
-                <OnboardingField
-                  key={`${activeStageId}-${item.id}`}
-                  item={item}
-                  value={activeData[item.id]}
-                  stageValues={activeData}
-                  stageId={activeStageId}
-                  companyPlan={effectivePlan(company?.plan)}
-                  onSave={saveField}
-                  showStageErrors={Boolean(stageErrors[activeStageId])}
-                  isRejectedField={Boolean(company.rejectedKycFields?.includes(item.id))}
-                />
+                <React.Fragment key={`${activeStageId}-${item.id}`}>
+                  {item.section && activeStageId === "2" && (
+                    <div className="conb-section-head">
+                      <h3 className="conb-section-title">{item.sectionIcon ? `${item.sectionIcon} ` : ""}{item.section}</h3>
+                      {item.sectionDesc && <p className="conb-section-desc">{item.sectionDesc}</p>}
+                    </div>
+                  )}
+                  {item.id === "brandname" && activeStageId === "2" && (
+                    <div className="conb-field" style={{ marginBottom: 14 }}>
+                      <label style={{ display: "block", fontWeight: 600, fontSize: 13.5, marginBottom: 6 }}>Company Legal Name</label>
+                      <input type="text" value={company?.companyName || authCompany?.companyName || ""} readOnly disabled style={{ width: "100%", padding: "10px 12px", borderRadius: 8, border: "1px solid #E5E7EB", background: "#F3F4F6", color: "#374151" }} />
+                      <div style={{ fontSize: 12, color: "#6B7280", marginTop: 4 }}>🔒 Locked from KYC verification</div>
+                    </div>
+                  )}
+                  <OnboardingField
+                    item={item}
+                    value={activeData[item.id]}
+                    stageValues={activeData}
+                    stageId={activeStageId}
+                    companyPlan={effectivePlan(company?.plan)}
+                    onSave={saveField}
+                    showStageErrors={Boolean(stageErrors[activeStageId])}
+                    isRejectedField={Boolean(company.rejectedKycFields?.includes(item.id))}
+                  />
+                </React.Fragment>
               ))}
             </div>
 
@@ -836,14 +860,24 @@ export default function CompanyDashboardSetup() {
                 const idx = ONBOARDING_STAGES.findIndex((s) => s.id === activeStageId);
                 const next = ONBOARDING_STAGES[idx + 1];
                 if (next) {
+                  const prev = idx > 0 ? ONBOARDING_STAGES[idx - 1] : null;
+                  const isProfile = activeStageId === "2";
                   return (
-                    <button
-                      type="button"
-                      className="conb-cta-btn"
-                      onClick={() => goToStage(next.id)}
-                    >
-                      Continue: Stage {next.key}: {next.name} →
-                    </button>
+                    <>
+                      {isProfile && prev && (
+                        <button type="button" className="conb-cta-btn" style={{ background: "transparent", color: "#374151", border: "1px solid #D1D5DB" }} onClick={() => goToStage(prev.id)}>
+                          ← Back to {prev.name}
+                        </button>
+                      )}
+                      {isProfile && <span style={{ fontSize: 12.5, color: "#6B7280" }}>You can update this anytime later</span>}
+                      <button
+                        type="button"
+                        className="conb-cta-btn"
+                        onClick={() => goToStage(next.id)}
+                      >
+                        {isProfile ? `Save & Continue to ${next.name} →` : `Continue: Stage ${next.key}: ${next.name} →`}
+                      </button>
+                    </>
                   );
                 }
                 // Final stage in onboarding flow (Stage 8: Settings & Integrations)

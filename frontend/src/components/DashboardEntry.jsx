@@ -1,12 +1,9 @@
 import React from "react";
 import { Navigate, useLocation } from "react-router-dom";
-import { useAuth } from "../context/AuthContext.jsx";
-import { dashboardPathFor } from "../utils/candidateType.js";
 
-// Old /dashboard links (and any /dashboard/* path) forward to the candidate's own
-// dashboard, keeping the query string (?stage=3, ?tab=learn ...) intact.
+// Old /dashboard/fresher, /dashboard/experienced and any other /dashboard/* link forward to the single
+// candidate dashboard, keeping ?stage= / ?tab= and any router state (e.g. openTab) intact.
 export default function DashboardEntry() {
-  const { candidate } = useAuth();
   const location = useLocation();
-  return <Navigate to={`${dashboardPathFor(candidate)}${location.search}`} replace />;
+  return <Navigate to={`/dashboard${location.search}`} state={location.state} replace />;
 }

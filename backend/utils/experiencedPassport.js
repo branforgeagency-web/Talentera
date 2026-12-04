@@ -187,6 +187,7 @@ function validateStage(n, data, uploads = []) {
       const v = validateAadhaarNumber(du.aadhaarNumber);
       if (!v.valid) errors.push(v.error);
     }
+    if (du.panNumber && !MASKED_PAN.test(du.panNumber) && !PAN_RE.test(String(du.panNumber).toUpperCase().replace(/\s/g, ""))) errors.push("PAN number must be in the format ABCDE1234F (or leave it blank).");
     for (const slot of dsec.slots) {
       if (slot.required && !du.documents?.[slot.key] && !(slot.naKey && du[slot.naKey] === "Yes")) errors.push(`Upload your ${slot.label}.`);
     }
@@ -273,7 +274,7 @@ function validateStage(n, data, uploads = []) {
     const t = data["technical-expertise"] || {};
     req(t, fieldSections(4)[0].fields, "");
     num(t.yearsInCurrentDomain, "Years in Current Domain", 0, 60);
-    num(t.secondaryYearsInDomain, "Years in Secondary Domain", 0, 60);
+    if (!String(t.hasSecondaryDomain || "").startsWith("No")) num(t.secondaryYearsInDomain, "Years in Secondary Domain", 0, 60);
   }
 
   if (n === 5) {
@@ -363,7 +364,7 @@ function maskSensitive(n, data) {
     const a = String(d.aadhaarNumber || "");
     const digits = a.replace(/\D/g, "");
     d.aadhaarNumber = MASKED_AADHAAR.test(a) ? a : digits.length === 12 ? `XXXX XXXX ${digits.slice(-4)}` : "";
-    const p = String(d.panNumber || "");
+    const p = String(d.panNumber || "").toUpperCase().replace(/\s/g, "");
     d.panNumber = MASKED_PAN.test(p) ? p : PAN_RE.test(p) ? `XXXXX${p.slice(5, 9)}${p[9]}` : "";
   }
   const pc = data["personal-contact"];
@@ -404,7 +405,7 @@ function calculatePassportScore(candidate) {
     const exp = calcExperience(st[3]?.["current-previous-employment-entry"] || []);
     const tier = exp.totalYears >= 5 ? 5 : exp.totalYears >= 3 ? 4 : exp.totalYears >= 2 ? 3 : exp.totalYears >= 1 ? 2 : 1;
     const s1d = st[1]?.["upload-your-documents"]?.documents || {};
-    const proof = (st[3]?.["current-previous-employment-entry"] || []).some((e) => e.offerLetterDoc || e.relievingLetterDoc || e.experienceLetterDoc) || (st[3]?.docs || []).length > 0 || Boolean(s1d.currentOfferLetter || s1d.previousRelievingLetter || s1d.updatedResume || s1d.experienceLetters) || (st[7]?.["career-documents"] && ["offerLetter", "experienceLetter", "relievingLetter", "latestPayslip"].some((k) => st[7]["career-documents"][k]));
+    const proof = (st[3]?.["current-previous-employment-entry"] || []).some((e) => e.offerLetterDoc || e.relievingLetterDoc || e.experienceLetterDoc || e.currentEmploymentProofDoc) || (st[3]?.docs || []).length > 0 || Boolean(s1d.currentOfferLetter || s1d.previousRelievingLetter || s1d.updatedResume || s1d.experienceLetters) || (st[7]?.["career-documents"] && ["offerLetter", "experienceLetter", "relievingLetter", "latestPayslip"].some((k) => st[7]["career-documents"][k]));
     pts[3] = 15 + tier + (proof ? 5 : 0);
   }
   if (done.has(4)) pts[4] = 10;
@@ -486,8 +487,19 @@ function syncLegacy(candidate) {
     candidate.stage2 = {
       ...(candidate.stage2 || {}),
       domain: tech.primaryDomain || c.primaryCareerCategory || "",
-      secondaryDomain: tech.secondaryDomain || "",
+      secondaryDomain: String(tech.hasSecondaryDomain || "").startsWith("No") ? "" : (tech.secondaryDomain || ""),
       specialty: tech.specialtyHandled || "",
+      skills: tech.technicalSkills || tech.softwareToolsUsed || "",
+      keyStrengths: tech.keyStrengths || "",
+      workHistoryDetailed: [...emp].sort((a, b) => (b.currentlyWorkingHere === "Yes") - (a.currentlyWorkingHere === "Yes")).map((e) => ({
+        company: e.companyName || "", location: e.companyLocation || "", designation: e.designation || "",
+        domain: e.domainProcessHandled || "", tools: e.softwareToolsHere || "",
+        from: e.dateOfJoining || "", to: e.currentlyWorkingHere === "Yes" ? "" : (e.lastWorkingDate || ""),
+        current: e.currentlyWorkingHere === "Yes", duration: e.employmentDuration || "",
+        roles: e.rolesResponsibilities || "", projectName: e.projectName || "", projectDuration: e.projectDuration || "",
+        achievements: e.keyAchievements || "",
+      })),
+      softSkills: tech.softSkills || "",
       totalExperience: exp.totalYears ? `${exp.totalYears} years` : "",
       relevantExperience: exp.rcmYears ? `${exp.rcmYears} years` : "",
       employmentStatus: c.currentEmploymentStatus === "Currently Employed" ? "working" : (candidate.stage2?.employmentStatus || ""),
@@ -495,7 +507,7 @@ function syncLegacy(candidate) {
         company: e.companyName, designation: e.designation, from: e.dateOfJoining,
         to: e.currentlyWorkingHere === "Yes" ? "Present" : e.lastWorkingDate,
       })),
-      proofDocUrl: ((st[3]?.["current-previous-employment-entry"] || []).map((e) => e.offerLetterDoc || e.experienceLetterDoc || e.relievingLetterDoc).find(Boolean) || {}).url || (st[3]?.docs || [])[0]?.url || st[1]?.["upload-your-documents"]?.documents?.currentOfferLetter?.url || candidate.stage2?.proofDocUrl || "",
+      proofDocUrl: ((st[3]?.["current-previous-employment-entry"] || []).map((e) => e.offerLetterDoc || e.experienceLetterDoc || e.currentEmploymentProofDoc || e.relievingLetterDoc).find(Boolean) || {}).url || (st[3]?.docs || [])[0]?.url || st[1]?.["upload-your-documents"]?.documents?.currentOfferLetter?.url || candidate.stage2?.proofDocUrl || "",
       provisionalCertificateUrl: st[2]?.education?.provisionalCertificate?.url || st[1]?.["upload-your-documents"]?.documents?.provisionalCertificate?.url || "",
       trainingCertificateUrl: ((st[2]?.["training-academy-history"] || []).find((t) => t.trainingCertificate) || {}).trainingCertificate?.url || st[1]?.["upload-your-documents"]?.documents?.trainingCertificate?.url || "",
     };
