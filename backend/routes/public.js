@@ -45,7 +45,7 @@ async function attachVerifiedCompanyStatus(req, _res, next) {
   if (!token) return next();
 
   try {
-    const decoded = jwt.verify(token, JWT_SECRET);
+    const decoded = jwt.verify(token, JWT_SECRET, { algorithms: ["HS256"] });
     if (decoded.role !== "company") return next();
     const company = await Company.findById(decoded.id).lean();
     req.isVerifiedCompany = !!company && (company.kycStatus === "verified" || Boolean(company.kycVerifiedAt));

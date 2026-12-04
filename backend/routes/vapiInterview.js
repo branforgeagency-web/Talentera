@@ -149,7 +149,7 @@ router.post(["/llm", "/llm/chat/completions"], async (req, res) => {
 
     let candidateId;
     try {
-      const decoded = jwt.verify(token, JWT_SECRET);
+      const decoded = jwt.verify(token, JWT_SECRET, { algorithms: ["HS256"] });
       if (decoded.role && decoded.role !== "candidate") throw new Error("wrong role");
       candidateId = decoded.id;
     } catch (err) {

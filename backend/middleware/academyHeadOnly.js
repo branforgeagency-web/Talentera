@@ -30,7 +30,7 @@ function academyHeadOnlyGuard(req, res, next) {
   if (!token || !isHeadOnly(req.method, req.path)) return next();
   let decoded;
   try {
-    decoded = jwt.verify(token, JWT_SECRET);
+    decoded = jwt.verify(token, JWT_SECRET, { algorithms: ["HS256"] });
   } catch (_e) {
     return next(); // bad/expired tokens are rejected by the normal auth middleware
   }
