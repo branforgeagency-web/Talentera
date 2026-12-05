@@ -2,10 +2,35 @@ import React, { useCallback, useEffect, useState } from "react";
 import companyApi from "../api/companyClient";
 import { useCompanyAuth } from "../context/CompanyAuthContext.jsx";
 import EducationDocsBox from "../components/company/EducationDocsBox.jsx";
+import "../styles/panelDashboard.css";
 
 const REC = { advance: "Recommend for next round", hold: "Hold", reject: "Reject" };
-const box = { background: "#fff", border: "1px solid #E2E8F0", borderRadius: 12, padding: 16, marginBottom: 14 };
-const inp = { width: "100%", padding: "8px 10px", borderRadius: 8, border: "1px solid #CBD5E1", fontSize: 13, fontFamily: "inherit", boxSizing: "border-box" };
+const STATUS = { selected: "Selected", rejected: "Rejected", hold: "On hold", pending: "Pending" };
+const STATUS_COLOR = { selected: "#16a34a", hold: "#d97706", rejected: "#dc2626", pending: "#0284c7" };
+const MODE = { virtual: "Virtual", offline: "Walk-in", telephonic: "Telephonic" };
+const TABS = [
+  ["dashboard", "My Dashboard"], ["candidates", "My Candidates"], ["schedule", "Interview Schedule"], ["assessment", "Assessment"],
+  ["technical", "Technical Round"], ["hr", "HR Round"], ["evaluation", "Candidate Evaluation"], ["status", "Candidate Status"],
+  ["shortlist", "Final Shortlist"], ["notifications", "Notifications"],
+];
+
+const when = (v) => (v ? new Date(v).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" }) : "Not scheduled yet");
+const timeOf = (v) => (v ? new Date(v).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" }) : "—");
+const dayOf = (v) => (v ? new Date(v).toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "short" }) : "Not scheduled yet");
+const profileLine = (c) => [c.city, c.experience, c.specialty].filter(Boolean).join(" · ");
+const eduLine = (c) => [c.degree, c.college].filter(Boolean).join(" · ");
+const roundName = (r) => (r === "hr" ? "HR round" : "Technical round");
+
+const initials = (n) => String(n || "?").split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join("").toUpperCase() || "?";
+function Avatar({ name, small }) {
+  const h = [...String(name || "?")].reduce((a, ch) => (a * 31 + ch.charCodeAt(0)) % 360, 7);
+  return <span className={`pd-avatar${small ? " sm" : ""}`} style={{ background: `linear-gradient(135deg, hsl(${h} 70% 48%), hsl(${(h + 45) % 360} 72% 34%))` }}>{initials(name)}</span>;
+}
+const StatusPill = ({ s }) => <span className={`pd-pill ${STATUS[s] ? s : "pending"}`}>{STATUS[s] || STATUS.pending}</span>;
+const RoundPill = ({ r }) => <span className={`pd-pill ${r === "hr" ? "hr" : "technical"}`}>{r === "hr" ? "HR" : "Technical"}</span>;
+const Empty = ({ title, children }) => (
+  <div className="pd-empty"><svg className="pd-empty-ico" width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M4 13l2.5-7h11L20 13v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-5z"/><path d="M4 13h4l1.5 2.5h5L16 13h4"/></svg><b>{title}</b><div className="pd-empty-text">{children}</div></div>
+);
 
 // Student documents (10th / Intermediate / Graduation memos): visible to the HR interviewer during the HR round.
 function HrDocs({ id }) {
@@ -19,10 +44,29 @@ function HrDocs({ id }) {
   return <EducationDocsBox info={info} loading={loading} />;
 }
 
-function InterviewCard({ it, criteria, reload }) {
+const SCORE_MODES = [["sliders", "Drag to score"], ["checklist", "Yes / No checklist (10)"], ["qa", "Questions & answers"]];
+const keyFor = (i, text) => `${i + 1}) ${String(text || "").trim() || `Question ${i + 1}`}`.slice(0, 100);
+
+function InterviewCard({ it, criteria, checklistQs = [], qaBank = [], hrCats = [], hrPass = 60, reload }) {
   const fb = it.myFeedback;
   const [open, setOpen] = useState(false);
   const [scores, setScores] = useState(() => Object.fromEntries(criteria.map((c) => [c, fb?.scores?.[c] ?? 5])));
+  const fbEntries = Object.entries(fb?.scores || {});
+  const [mode, setMode] = useState(fb?.mode || "sliders");
+  const [chkQs, setChkQs] = useState(() => Array.from({ length: 10 }, (_, i) => (fb?.mode === "checklist" ? String(fbEntries[i]?.[0] || "").replace(/^\d+\)\s*/, "") : checklistQs[i] || "")));
+  const [chkAns, setChkAns] = useState(() => Array.from({ length: 10 }, (_, i) => (fb?.mode === "checklist" && fbEntries[i] ? (Number(fbEntries[i][1]) >= 5 ? 1 : 0) : null)));
+  const [qaItems, setQaItems] = useState(() => (fb?.mode === "qa" && fb.qa?.length ? fb.qa.map((x) => ({ q: x.q, a: x.a || "", note: x.note || "", score: x.score ?? 5 })) : qaBank.map((x) => ({ q: x.q, a: x.a || "", note: "", score: 5 }))));
+  const [newQ, setNewQ] = useState("");
+  const [newA, setNewA] = useState("");
+  const [showAns, setShowAns] = useState({});
+  // HR round: the same standardized HR scorecard as the admin's HR form (5 mandatory categories + one optional manual question)
+  const ha = fb?.hrAssessment;
+  const [hrAns, setHrAns] = useState(() => Object.fromEntries(hrCats.map((c) => {
+    const x = ha?.categories?.[c.id] || {};
+    return [c.id, { score: x.score ?? "", remarks: x.remarks || "", currentCtc: x.currentCtc ?? "", expectedCtc: x.expectedCtc ?? "", offeredCtc: x.offeredCtc ?? "", relocation: x.relocation || "", shift: x.shift || "", noticeDays: x.noticeDays ?? "" }];
+  })));
+  const [hrManual, setHrManual] = useState({ score: ha?.manual?.score ?? "", remarks: ha?.manual?.remarks || "" });
+  const setHr = (id, k, v) => setHrAns((x) => ({ ...x, [id]: { ...x[id], [k]: v } }));
   const [notes, setNotes] = useState(fb?.notes || "");
   const [rec, setRec] = useState(fb?.recommendation || "");
   const [reason, setReason] = useState(fb?.reason || "");
@@ -31,86 +75,189 @@ function InterviewCard({ it, criteria, reload }) {
   const [busy, setBusy] = useState(false);
   const c = it.candidate, s = it.schedule;
 
+  const chkAnswered = chkAns.filter((v) => v !== null).length;
+  const chkTotal = chkAns.reduce((n, v) => n + (v === 1 ? 1 : 0), 0);
+  const tech = it.round === "technical";
+  const okMark = (v) => v !== "" && v !== undefined && Number.isFinite(Number(v)) && Number(v) >= 0 && Number(v) <= 10;
+  const hrMarks = [...hrCats.map((c) => hrAns[c.id]?.score), ...(it.hrManualQ ? [hrManual.score] : [])];
+  const hrFilled = hrMarks.length > 0 && hrMarks.every(okMark)
+    && hrCats.every((c) => (c.id !== "relocation" && c.id !== "shift") || hrAns[c.id]?.[c.fields[0]])
+    && hrAns.notice?.noticeDays !== "" && hrAns.notice?.noticeDays !== undefined;
+  const hrTotal = hrMarks.reduce((n, v) => n + (Number(v) || 0), 0);
+  const hrPct = hrMarks.length ? Math.round((hrTotal / (hrMarks.length * 10)) * 1000) / 10 : 0;
+  const scoreReady = tech ? (mode === "sliders" ? criteria.length > 0 : mode === "checklist" ? chkAnswered === 10 : qaItems.length > 0) : (hrCats.length === 0 || hrFilled);
+  const buildScores = () => {
+    if (mode === "checklist") return Object.fromEntries(chkQs.map((q, i) => [keyFor(i, q), chkAns[i] === 1 ? 10 : 0]));
+    if (mode === "qa") return Object.fromEntries(qaItems.map((x, i) => [keyFor(i, x.q), x.score ?? 5]));
+    return scores;
+  };
+  const addQa = () => {
+    const q = newQ.trim();
+    if (!q || qaItems.length >= 30) return;
+    setQaItems((l) => [...l, { q, a: newA.trim(), note: "", score: 5 }]);
+    setNewQ(""); setNewA("");
+  };
+
   const save = async () => {
     setBusy(true); setMsg("");
     try {
-      await companyApi.post(`/company/hiring/panel/${it.id}/feedback`, { round: it.round, scores: it.round === "technical" ? scores : {}, notes, recommendation: rec, reason, recommendFinal: final });
+      await companyApi.post(`/company/hiring/panel/${it.id}/feedback`, { round: it.round, mode: tech ? mode : undefined, scores: tech ? buildScores() : {}, qa: tech && mode === "qa" ? qaItems : undefined, categories: tech ? undefined : hrAns, manual: tech ? undefined : hrManual, notes, recommendation: rec, reason, recommendFinal: final });
       setMsg("Feedback saved. The admin can now see your recommendation.");
       reload();
-    } catch (e) { setMsg(e.response?.data?.message || "Could not save."); }
+    } catch (e) { setMsg(e.response?.status === 403 && /panel member logins/i.test(e.response?.data?.message || "") ? "Your login is not set as an Interview panel member (its Access level may have changed). Sign out, ask your admin to check Team logins, then sign in again." : (e.response?.data?.message || "Could not save.")); }
     setBusy(false);
   };
 
   return (
-    <div style={box}>
-      <div style={{ display: "flex", justifyContent: "space-between", gap: 10, flexWrap: "wrap" }}>
-        <div>
-          <div style={{ fontWeight: 800, fontSize: 15, color: "#0F1B3D" }}>{c.name}</div>
-          <div style={{ fontSize: 12.5, color: "#64748B" }}>{[c.city, c.experience, c.specialty].filter(Boolean).join(" · ")}</div>
-          <div style={{ fontSize: 12.5, color: "#64748B" }}>{[c.degree, c.college].filter(Boolean).join(" · ")}</div>
-        </div>
-        <div style={{ textAlign: "right", fontSize: 12.5 }}>
-          <div style={{ fontWeight: 700, color: it.round === "hr" ? "#7C3AED" : "#1D4ED8" }}>{it.round === "hr" ? "HR round" : "Technical round"}</div>
-          {s.scheduledAt && <div>{new Date(s.scheduledAt).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" })} · {s.mode || ""}</div>}
-          {s.meetingLink && <a href={s.meetingLink} target="_blank" rel="noreferrer" style={{ color: "#2563EB", fontWeight: 700 }}>Join meeting →</a>}
-          {s.office && <div>{s.office}</div>}
-          {it.examPct != null && <div>Exam score: {it.examPct}</div>}
-        </div>
-      </div>
-      <div style={{ marginTop: 10, display: "flex", gap: 8, alignItems: "center" }}>
-        {fb ? <span style={{ background: "#DCFCE7", color: "#166534", borderRadius: 999, padding: "2px 10px", fontSize: 12, fontWeight: 700 }}>You: {REC[fb.recommendation]}{fb.recommendFinal ? " + final selection" : ""}</span> : <span style={{ background: "#FEF3C7", color: "#92400E", borderRadius: 999, padding: "2px 10px", fontSize: 12, fontWeight: 700 }}>Feedback pending</span>}
-        {it.active && <button type="button" onClick={() => setOpen((v) => !v)} style={{ border: "1px solid #CBD5E1", background: "#fff", borderRadius: 8, padding: "5px 12px", fontWeight: 700, fontSize: 12.5, cursor: "pointer" }}>{open ? "Close" : fb ? "Edit feedback" : "Give feedback"}</button>}
-        {!it.active && <span style={{ fontSize: 12, color: "#64748B" }}>Round closed by admin</span>}
-      </div>
-      {it.round === "hr" && it.active && <div style={{ marginTop: 10 }}><HrDocs id={it.id} /></div>}
-      {open && it.active && (
-        <div style={{ marginTop: 12, borderTop: "1px solid #E2E8F0", paddingTop: 12 }}>
-          {it.round === "technical" && criteria.map((k) => (
-            <div key={k} style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 6 }}>
-              <div style={{ flex: "0 0 190px", fontSize: 13 }}>{k}</div>
-              <input type="range" min="0" max="10" value={scores[k]} onChange={(e) => setScores({ ...scores, [k]: Number(e.target.value) })} style={{ flex: 1 }} />
-              <b style={{ width: 24 }}>{scores[k]}</b>
-            </div>
-          ))}
-          <div style={{ fontSize: 12, fontWeight: 700, margin: "8px 0 4px" }}>{it.round === "hr" ? "HR feedback" : "Technical feedback"}</div>
-          <textarea style={{ ...inp, minHeight: 60 }} value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="What did you observe in the interview?" />
-          <div style={{ fontSize: 12, fontWeight: 700, margin: "8px 0 4px" }}>Your recommendation</div>
-          <div style={{ display: "flex", gap: 14, flexWrap: "wrap", fontSize: 13 }}>
-            {Object.entries(REC).map(([k, l]) => <label key={k}><input type="radio" name={`rec-${it.id}`} checked={rec === k} onChange={() => setRec(k)} /> {l}</label>)}
+    <div className="pd-card pd-iv pd-fade">
+      <div className="pd-iv-head">
+        <div className="pd-iv-left">
+          <Avatar name={c.name} />
+          <div>
+            <div style={{ fontWeight: 800, fontSize: 15 }}>{c.name}</div>
+            <div className="pd-muted">{profileLine(c)}</div>
+            <div className="pd-muted">{eduLine(c)}</div>
           </div>
-          <div style={{ fontSize: 12, fontWeight: 700, margin: "8px 0 4px" }}>Reason for {rec === "reject" ? "rejection" : rec === "advance" ? "selection" : "your recommendation"} *</div>
-          <textarea style={{ ...inp, minHeight: 50 }} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Required - shown to the admin" />
-          {rec === "advance" && <label style={{ display: "block", marginTop: 8, fontSize: 13 }}><input type="checkbox" checked={final} onChange={(e) => setFinal(e.target.checked)} /> Also recommend this candidate for final selection</label>}
-          <button type="button" disabled={busy || !rec} onClick={save} style={{ marginTop: 10, background: "#0A1F3D", color: "#fff", border: 0, borderRadius: 8, padding: "9px 18px", fontWeight: 800, cursor: "pointer", opacity: busy || !rec ? 0.6 : 1 }}>{busy ? "Saving…" : "Save feedback"}</button>
-          {msg && <div style={{ marginTop: 8, fontSize: 12.5, color: msg.startsWith("Feedback") ? "#166534" : "#B91C1C" }}>{msg}</div>}
+        </div>
+        <div className="pd-iv-right">
+          <RoundPill r={it.round} />
+          {s.scheduledAt && <div>{when(s.scheduledAt)}{s.mode ? ` · ${MODE[s.mode] || s.mode}` : ""}</div>}
+          {s.meetingLink && (s.joinOpen ? <a className="pd-link" href={s.meetingLink} target="_blank" rel="noreferrer">Join meeting →</a> : <span className="pd-muted" title="This round is over for this candidate">Meeting closed</span>)}
+          {s.office && <div>{s.office}</div>}
+          {it.examPct != null && <div>Exam score: <b>{it.examPct}</b></div>}
+        </div>
+      </div>
+      <div className="pd-iv-actions">
+        {fb
+          ? <span className="pd-pill selected">You: {REC[fb.recommendation]}{fb.recommendFinal ? " + final selection" : ""}</span>
+          : <span className="pd-pill hold">Feedback pending</span>}
+        {it.active && <button type="button" className="pd-btn ghost sm" onClick={() => setOpen((v) => !v)}>{open ? "Close" : fb ? "Edit feedback" : "Give feedback"}</button>}
+        {!it.active && <span className="pd-muted">Round closed by admin</span>}
+      </div>
+      {it.round === "hr" && it.active && <div style={{ marginTop: 12 }}><HrDocs id={it.id} /></div>}
+      {open && it.active && (
+        <div className="pd-form">
+          {tech && (
+            <>
+              <div className="pd-label" style={{ marginTop: 0 }}>HOW WOULD YOU LIKE TO SCORE THIS INTERVIEW?</div>
+              <div className="pd-modes">
+                {SCORE_MODES.map(([k, l], n) => <button key={k} type="button" className={`pd-mode${mode === k ? " on" : ""}`} onClick={() => setMode(k)}>{n + 1} · {l}</button>)}
+              </div>
+              {mode === "sliders" && criteria.map((k) => (
+                <div key={k} className="pd-crit">
+                  <div>{k}</div>
+                  <input type="range" min="0" max="10" value={scores[k] ?? 5} onChange={(e) => setScores({ ...scores, [k]: Number(e.target.value) })} />
+                  <b>{scores[k] ?? 5}</b>
+                </div>
+              ))}
+              {mode === "checklist" && (
+                <div>
+                  <div className="pd-note" style={{ margin: "0 0 8px" }}>Type the 10 questions you asked and mark each answer: 1 = correct, 0 = wrong.</div>
+                  {chkQs.map((q, i) => (
+                    <div key={i} className="pd-chk">
+                      <span className="pd-chk-n">{i + 1}.</span>
+                      <input className="pd-input" value={q} maxLength={200} placeholder={`Question ${i + 1} (type the question you asked)`} onChange={(e) => setChkQs((l) => l.map((x, j) => (j === i ? e.target.value : x)))} />
+                      <label className="pd-chk-opt"><input type="radio" name={`chk-${it.id}-${i}`} checked={chkAns[i] === 1} onChange={() => setChkAns((l) => l.map((x, j) => (j === i ? 1 : x)))} /> 1</label>
+                      <label className="pd-chk-opt"><input type="radio" name={`chk-${it.id}-${i}`} checked={chkAns[i] === 0} onChange={() => setChkAns((l) => l.map((x, j) => (j === i ? 0 : x)))} /> 0</label>
+                    </div>
+                  ))}
+                  <div className="pd-chk-total"><b>{chkTotal} / 10</b>{chkAnswered < 10 ? <span> ({10 - chkAnswered} left to answer)</span> : <span> · all answered</span>}</div>
+                </div>
+              )}
+              {mode === "qa" && (
+                <div>
+                  <div className="pd-note" style={{ margin: "0 0 8px" }}>Score each answer from 0 to 10. Add more questions at any time during the interview.</div>
+                  {qaItems.length === 0 && <div className="pd-muted" style={{ marginBottom: 8 }}>No questions yet. Add your first question below.</div>}
+                  {qaItems.map((x, i) => (
+                    <div key={i} className="pd-qa">
+                      <div className="pd-qa-head">
+                        <b>{i + 1}. {x.q}</b>
+                        <span>
+                          {x.a && <button type="button" className="pd-btn ghost sm" onClick={() => setShowAns((m) => ({ ...m, [i]: !m[i] }))}>{showAns[i] ? "Hide answer" : "Show answer"}</button>}
+                          <button type="button" className="pd-btn ghost sm" onClick={() => setQaItems((l) => l.filter((_, j) => j !== i))}>Remove</button>
+                        </span>
+                      </div>
+                      {x.a && showAns[i] && <div className="pd-qa-ans"><b>Expected answer:</b> {x.a}</div>}
+                      <div className="pd-qa-row">
+                        <input className="pd-input" value={x.note} maxLength={600} placeholder="What the candidate answered (optional)" onChange={(e) => setQaItems((l) => l.map((y, j) => (j === i ? { ...y, note: e.target.value } : y)))} />
+                        <input type="range" min="0" max="10" value={x.score ?? 5} onChange={(e) => setQaItems((l) => l.map((y, j) => (j === i ? { ...y, score: Number(e.target.value) } : y)))} />
+                        <b className="pd-qa-score">{x.score ?? 5}</b>
+                      </div>
+                    </div>
+                  ))}
+                  <div className="pd-qa add">
+                    <input className="pd-input" value={newQ} maxLength={300} onChange={(e) => setNewQ(e.target.value)} placeholder="Add a question" />
+                    <textarea className="pd-input" rows={2} value={newA} maxLength={1000} onChange={(e) => setNewA(e.target.value)} placeholder="Expected answer (only you see this)" style={{ marginTop: 6 }} />
+                    <button type="button" className="pd-btn gold sm" style={{ marginTop: 8 }} disabled={!newQ.trim() || qaItems.length >= 30} onClick={addQa}>+ Add question</button>
+                  </div>
+                </div>
+              )}
+            </>
+          )}
+          {!tech && hrCats.length > 0 && (
+            <div>
+              <div className="pd-note" style={{ margin: "0 0 10px" }}>Score each of the 5 standard HR categories from 0 to 10 using the marking guide. These are the same marks the HR form on the admin side uses.</div>
+              {hrCats.map((c, i) => {
+                const a = hrAns[c.id] || {};
+                return (
+                  <div key={c.id} className="pd-qa">
+                    <b style={{ fontSize: 13.5 }}>{i + 1}. {c.title}</b>
+                    <div className="pd-muted" style={{ margin: "2px 0 8px" }}>{c.prompt}</div>
+                    <div className="pd-hr-grid">
+                      {c.id === "salary" && [["currentCtc", "CURRENT CTC (LPA)"], ["expectedCtc", "EXPECTED CTC (LPA)"], ["offeredCtc", "CTC YOU WILL OFFER (LPA)"]].map(([k, l]) => (
+                        <label key={k} className="pd-fld"><span>{l}</span><input className="pd-input" type="number" min="0" step="0.1" value={a[k]} onChange={(e) => setHr(c.id, k, e.target.value)} /></label>
+                      ))}
+                      {c.options && (
+                        <label className="pd-fld"><span>{c.id === "relocation" ? "WILLING TO RELOCATE? *" : "SHIFT PREFERENCE *"}</span>
+                          <select className="pd-input" value={a[c.fields[0]]} onChange={(e) => setHr(c.id, c.fields[0], e.target.value)}>
+                            <option value="">Select…</option>{c.options.map((o) => <option key={o} value={o}>{o}</option>)}
+                          </select>
+                        </label>
+                      )}
+                      {c.id === "notice" && <label className="pd-fld"><span>NOTICE PERIOD (DAYS) *</span><input className="pd-input" type="number" min="0" max="365" placeholder="0 = immediate" value={a.noticeDays} onChange={(e) => setHr(c.id, "noticeDays", e.target.value)} /></label>}
+                      <label className="pd-fld"><span>MARKS (0-10) *</span><input className="pd-input" type="number" min="0" max="10" step="0.5" value={a.score} onChange={(e) => setHr(c.id, "score", e.target.value)} /></label>
+                    </div>
+                    <div className="pd-guide">Marking guide: {c.guide}</div>
+                    <input className="pd-input" value={a.remarks} maxLength={500} placeholder="Remarks or the candidate's answer (optional)" onChange={(e) => setHr(c.id, "remarks", e.target.value)} />
+                  </div>
+                );
+              })}
+              {it.hrManualQ && (
+                <div className="pd-qa">
+                  <b style={{ fontSize: 13.5 }}>{hrCats.length + 1}. {it.hrManualQ} <span className="pd-pill hold" style={{ marginLeft: 6 }}>MANUAL</span></b>
+                  <div className="pd-hr-grid" style={{ marginTop: 8 }}>
+                    <label className="pd-fld"><span>MARKS (0-10) *</span><input className="pd-input" type="number" min="0" max="10" step="0.5" value={hrManual.score} onChange={(e) => setHrManual((x) => ({ ...x, score: e.target.value }))} /></label>
+                    <label className="pd-fld" style={{ gridColumn: "span 2" }}><span>REMARKS</span><input className="pd-input" value={hrManual.remarks} maxLength={500} onChange={(e) => setHrManual((x) => ({ ...x, remarks: e.target.value }))} /></label>
+                  </div>
+                </div>
+              )}
+              <div className={`pd-hr-total ${hrFilled ? (hrPct >= hrPass ? "ok" : "low") : ""}`}>
+                <b>Overall HR score: {hrFilled ? `${hrTotal}/${hrMarks.length * 10} (${hrPct}%)` : "enter marks for every category"}</b>
+                <span> · pass mark {hrPass}%</span>
+                {hrFilled && <strong>{hrPct >= hrPass ? " Passed" : " Below pass mark"}</strong>}
+              </div>
+            </div>
+          )}
+          <div className="pd-label">{it.round === "hr" ? "HR FEEDBACK" : "TECHNICAL FEEDBACK"}</div>
+          <textarea className="pd-input" style={{ minHeight: 70 }} value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="What did you observe in the interview?" />
+          <div className="pd-label">YOUR RECOMMENDATION</div>
+          <div className="pd-recs">
+            {Object.entries(REC).map(([k, l]) => (
+              <label key={k} className={`pd-rec${rec === k ? ` on ${k}` : ""}`}>
+                <input type="radio" name={`rec-${it.id}`} checked={rec === k} onChange={() => setRec(k)} /> {l}
+              </label>
+            ))}
+          </div>
+          <div className="pd-label">REASON FOR {rec === "reject" ? "REJECTION" : rec === "advance" ? "SELECTION" : "YOUR RECOMMENDATION"} *</div>
+          <textarea className="pd-input" style={{ minHeight: 56 }} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Required - shown to the admin" />
+          {rec === "advance" && <label style={{ display: "block", marginTop: 10, fontSize: 13 }}><input type="checkbox" checked={final} onChange={(e) => setFinal(e.target.checked)} /> Also recommend this candidate for final selection</label>}
+          <button type="button" className="pd-btn gold" style={{ marginTop: 14 }} disabled={busy || !rec || !scoreReady} onClick={save}>{busy ? "Saving…" : "Save feedback"}</button>
+          {msg && <div className={`pd-msg ${msg.startsWith("Feedback") ? "ok" : "bad"}`}>{msg}</div>}
         </div>
       )}
     </div>
   );
 }
-
-const TABS = [
-  ["dashboard", "My Dashboard"], ["candidates", "My Candidates"], ["schedule", "Interview Schedule"], ["assessment", "Assessment"],
-  ["technical", "Technical Round"], ["hr", "HR Round"], ["evaluation", "Candidate Evaluation"], ["status", "Candidate Status"],
-  ["shortlist", "Final Shortlist"], ["notifications", "Notifications"],
-];
-const MODE = { virtual: "Virtual", offline: "Walk-in", telephonic: "Telephonic" };
-const th = { textAlign: "left", fontSize: 11, color: "#64748B", fontWeight: 800, padding: "8px 8px", borderBottom: "1px solid #E2E8F0" };
-const td = { padding: "9px 8px", fontSize: 13, borderBottom: "1px solid #F1F5F9", verticalAlign: "top" };
-const Tbl = ({ head, children, empty }) => {
-  const rows = React.Children.toArray(children);
-  return (
-    <div style={{ ...box, overflowX: "auto" }}>
-      {rows.length === 0 ? <div style={{ fontSize: 13, color: "#64748B" }}>{empty}</div> : (
-        <table style={{ width: "100%", borderCollapse: "collapse" }}><thead><tr>{head.map((h) => <th key={h} style={th}>{h}</th>)}</tr></thead><tbody>{rows}</tbody></table>
-      )}
-    </div>
-  );
-};
-const pillStyle = (bg, color) => ({ background: bg, color, borderRadius: 999, padding: "2px 10px", fontSize: 12, fontWeight: 800, whiteSpace: "nowrap" });
-const STATUS = { selected: ["Selected", "#DCFCE7", "#166534"], rejected: ["Rejected", "#FEE2E2", "#B91C1C"], hold: ["On hold", "#FEF3C7", "#92400E"], pending: ["Pending", "#E0F2FE", "#075985"] };
-const StatusPill = ({ s }) => { const [l, bg, c] = STATUS[s] || STATUS.pending; return <span style={pillStyle(bg, c)}>{l}</span>; };
-const when = (v) => (v ? new Date(v).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" }) : "Not scheduled yet");
 
 export default function PanelInterviews() {
   const { company, logout } = useCompanyAuth();
@@ -125,9 +272,15 @@ export default function PanelInterviews() {
   }, [loadNotes]);
   useEffect(() => { load(); }, [load]);
 
+  const goTab = (k) => {
+    setTab(k);
+    if (k === "notifications" && notes.unread) companyApi.post("/company/hiring/panel/notifications/read").then(loadNotes).catch(() => {});
+  };
+
   const items = data?.items || [];
   const crit = data?.criteria || [];
   const cut = data?.cutoffs || {};
+  const examCut = cut.exam ?? 65;
   const needsMine = (i) => i.active && !i.myFeedback;
   const counts = {
     assigned: items.length,
@@ -138,152 +291,271 @@ export default function PanelInterviews() {
     hold: items.filter((i) => i.status === "hold").length,
   };
   const byRound = (r) => items.filter((i) => i.round === r);
-  const stat = (label, v, color = "#0F1B3D") => <div style={{ ...box, marginBottom: 0, textAlign: "center" }}><div style={{ fontSize: 26, fontWeight: 900, color }}>{v}</div><div style={{ fontSize: 12, color: "#64748B", fontWeight: 700 }}>{label}</div></div>;
-  const none = <div style={box}>No candidates have been allocated to you yet. Your admin will allocate interviews and you will get an email and a notification.</div>;
-  const cards = (list) => (list.length ? list.map((it) => <InterviewCard key={it.id + it.round} it={it} criteria={crit} reload={load} />) : none);
+  const progress = counts.assigned ? Math.round((counts.done / counts.assigned) * 100) : 0;
+    const key = (i) => i.id + i.round;
+  const noneYet = <Empty title="No candidates allocated yet">Your admin will allocate interviews to you. You will get an email and a notification as soon as that happens.</Empty>;
+  const cards = (list) => (list.length ? list.map((it) => <InterviewCard key={key(it)} it={it} criteria={crit} checklistQs={data?.checklistQuestions || []} qaBank={data?.qaQuestions || []} hrCats={data?.hrCategories || []} hrPass={data?.hrPassMark || 60} reload={load} />) : noneYet);
   const feedbacks = items.flatMap((i) => (i.allFeedback || []).map((f) => ({ ...f, name: i.candidate.name, id: i.id })));
   const shortlist = items.filter((i) => (i.allFeedback || []).some((f) => f.final) || ["approval", "offered"].includes(i.stage));
+  const upcoming = items.filter((i) => i.active && i.schedule.scheduledAt).sort((a, b) => String(a.schedule.scheduledAt).localeCompare(String(b.schedule.scheduledAt))).slice(0, 5);
+  const waiting = items.filter(needsMine);
+
+  const statCards = [
+    ["", "Assigned candidates", counts.assigned, "#0a1f3d"], ["", "Pending interviews", counts.pending, "#b45309"], ["", "Completed evaluations", counts.done, "#15803d"],
+    ["", "Selected", counts.selected, "#16a34a"], ["", "On hold", counts.hold, "#d97706"], ["", "Rejected", counts.rejected, "#dc2626"],
+  ];
+  const seg = (n) => (counts.assigned ? (n / counts.assigned) * 100 : 0);
+  const counted = counts.selected + counts.hold + counts.rejected;
+  const byStatus = { selected: counts.selected, hold: counts.hold, rejected: counts.rejected, pending: counts.assigned - counted };
 
   return (
-    <div style={{ maxWidth: 1000, margin: "0 auto", padding: "24px 16px", fontFamily: "var(--font-body)" }}>
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 14, flexWrap: "wrap", gap: 8 }}>
+    <div className="pd-page">
+      <header className="pd-hero">
         <div>
-          <h1 style={{ margin: 0, fontSize: 22, color: "#0F1B3D" }}>Panel Dashboard</h1>
-          <div style={{ fontSize: 13, color: "#64748B" }}>{company?.companyName} · {data?.member?.name}{data?.member?.responsibility ? ` · ${data.member.responsibility}` : ""}{data?.member?.limit ? ` · limit ${data.member.limit}` : ""}</div>
+          <span className="pd-eyebrow">INTERVIEWER PANEL</span>
+          <div className="pd-title" role="heading" aria-level={1}>Panel Dashboard</div>
+          <div className="pd-hero-sub">{company?.companyName}{data?.member?.name ? ` · ${data.member.name}` : ""}</div>
+          <div className="pd-chips">
+            {data?.member?.responsibility && <span className="pd-chip">{data.member.responsibility}</span>}
+            {data?.member?.limit ? <span className="pd-chip">{counts.assigned} of {data.member.limit} interviews allocated</span> : <span className="pd-chip">{counts.assigned} allocated</span>}
+            {counts.pending > 0 && <span className="pd-chip">{counts.pending} awaiting your feedback</span>}
+          </div>
         </div>
-        <button type="button" onClick={logout} style={{ border: "1px solid #CBD5E1", background: "#fff", borderRadius: 8, padding: "7px 14px", fontWeight: 700, cursor: "pointer" }}>Sign out</button>
-      </div>
-      <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginBottom: 14 }}>
+        <div className="pd-hero-right">
+          <div className="pd-ring" style={{ "--p": progress }} title="Evaluations completed">
+            <div className="pd-ring-in"><div><b>{progress}%</b><small>EVALUATED</small></div></div>
+          </div>
+          <button type="button" className="pd-signout" onClick={logout}>Sign out</button>
+        </div>
+      </header>
+
+      <nav className="pd-tabs" aria-label="Panel sections">
         {TABS.map(([k, l], i) => (
-          <button key={k} type="button" onClick={() => { setTab(k); if (k === "notifications" && notes.unread) companyApi.post("/company/hiring/panel/notifications/read").then(loadNotes).catch(() => {}); }}
-            style={{ padding: "7px 12px", borderRadius: 999, border: "1px solid " + (tab === k ? "#E3A82B" : "#E2E8F0"), background: tab === k ? "#E3A82B" : "#fff", fontWeight: 800, fontSize: 12.5, cursor: "pointer", color: "#0F1B3D" }}>
-            {i + 1} · {l}{k === "notifications" && notes.unread ? ` (${notes.unread})` : ""}
+          <button key={k} type="button" className={`pd-tab${tab === k ? " on" : ""}`} aria-pressed={tab === k} onClick={() => goTab(k)}>
+            <span className="pd-tab-n">{i + 1}</span>{l}
+            {k === "notifications" && notes.unread ? <span className="pd-badge">{notes.unread}</span> : null}
           </button>
         ))}
-      </div>
-      {err && <div style={{ ...box, color: "#B91C1C" }}>{err}</div>}
+      </nav>
+      {err && <div className="pd-card" style={{ color: "#b91c1c", marginBottom: 12 }}>{err}</div>}
 
-      {tab === "dashboard" && (
-        <>
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(140px, 1fr))", gap: 10, marginBottom: 14 }}>
-            {stat("Assigned candidates", counts.assigned)}{stat("Pending interviews", counts.pending, "#B45309")}{stat("Completed evaluations", counts.done, "#166534")}
-            {stat("Selected", counts.selected, "#166534")}{stat("On hold", counts.hold, "#92400E")}{stat("Rejected", counts.rejected, "#B91C1C")}
-          </div>
-          <div style={box}>
-            <div style={{ fontWeight: 800, marginBottom: 6 }}>Needs your feedback</div>
-            {items.filter(needsMine).length ? items.filter(needsMine).map((i) => <div key={i.id + i.round} style={{ fontSize: 13, padding: "4px 0" }}>{i.candidate.name} · {i.round === "hr" ? "HR round" : "Technical round"} · {when(i.schedule.scheduledAt)}</div>) : <div style={{ fontSize: 13, color: "#64748B" }}>You are all caught up.</div>}
-          </div>
-        </>
-      )}
-
-      {tab === "candidates" && (
-        <Tbl head={["CANDIDATE", "PROFILE", "ROUND", "ASSESSMENT", "STATUS"]} empty="No candidates allocated to you yet.">
-          {items.map((i) => (
-            <tr key={i.id + i.round}>
-              <td style={td}><strong>{i.candidate.name}</strong></td>
-              <td style={td}>{[i.candidate.city, i.candidate.experience, i.candidate.specialty].filter(Boolean).join(" · ") || "—"}<div style={{ fontSize: 11.5, color: "#64748B" }}>{[i.candidate.degree, i.candidate.college].filter(Boolean).join(" · ")}</div></td>
-              <td style={td}>{i.round === "hr" ? "HR" : "Technical"}{!i.active && i.stage !== "rejected" ? <div style={{ fontSize: 11, color: "#64748B" }}>moved on</div> : null}</td>
-              <td style={td}>{i.examPct != null ? `${i.examPct}%` : "—"}</td>
-              <td style={td}><StatusPill s={i.status} /></td>
-            </tr>
-          ))}
-        </Tbl>
-      )}
-
-      {tab === "schedule" && (
-        <Tbl head={["DATE & TIME", "CANDIDATE", "ROUND", "MODE", "LINK / PLACE"]} empty="No interviews scheduled yet.">
-          {[...items].sort((a, b) => String(a.schedule.scheduledAt || "9").localeCompare(String(b.schedule.scheduledAt || "9"))).map((i) => (
-            <tr key={i.id + i.round}>
-              <td style={td}>{when(i.schedule.scheduledAt)}</td>
-              <td style={td}><strong>{i.candidate.name}</strong></td>
-              <td style={td}>{i.round === "hr" ? "HR round" : "Technical round"}</td>
-              <td style={td}>{MODE[i.schedule.mode] || i.schedule.mode || "—"}</td>
-              <td style={td}>{i.schedule.meetingLink ? <a href={i.schedule.meetingLink} target="_blank" rel="noreferrer" style={{ color: "#2563EB", fontWeight: 700 }}>Join meeting →</a> : i.schedule.office || "—"}</td>
-            </tr>
-          ))}
-        </Tbl>
-      )}
-
-      {tab === "assessment" && (
-        <>
-          <div style={{ fontSize: 12.5, color: "#64748B", marginBottom: 8 }}>Assessments are taken by the candidate on Talentera and graded automatically. Results of your candidates are shown here (pass mark {cut.exam ?? 65}%).</div>
-          <Tbl head={["CANDIDATE", "ASSESSMENT SCORE", "RESULT"]} empty="No assessment results for your candidates yet.">
-            {items.map((i) => (
-              <tr key={i.id + i.round}>
-                <td style={td}><strong>{i.candidate.name}</strong></td>
-                <td style={td}>{i.examPct != null ? `${i.examPct}%` : "Not taken"}</td>
-                <td style={td}>{i.examPct == null ? "—" : <span style={pillStyle(i.examPct >= (cut.exam ?? 65) ? "#DCFCE7" : "#FEE2E2", i.examPct >= (cut.exam ?? 65) ? "#166534" : "#B91C1C")}>{i.examPct >= (cut.exam ?? 65) ? "Cleared" : "Below cutoff"}</span>}</td>
-              </tr>
-            ))}
-          </Tbl>
-        </>
-      )}
-
-      {tab === "technical" && cards(byRound("technical"))}
-      {tab === "hr" && <><div style={{ fontSize: 12.5, color: "#64748B", marginBottom: 8 }}>Student documents (10th, Intermediate, Graduation memos) are visible here for candidates in the HR round.</div>{cards(byRound("hr"))}</>}
-
-      {tab === "evaluation" && (
-        <Tbl head={["CANDIDATE", "ROUND", "SCORE", "RECOMMENDATION", "REASON", "SUBMITTED"]} empty="You have not submitted any evaluation yet. Open the Technical or HR round to evaluate.">
-          {feedbacks.map((f, k) => (
-            <tr key={f.id + f.round + k}>
-              <td style={td}><strong>{f.name}</strong></td>
-              <td style={td}>{f.round === "hr" ? "HR" : "Technical"}</td>
-              <td style={td}>{f.pct != null ? `${f.pct}%` : "—"}</td>
-              <td style={td}>{REC[f.recommendation]}{f.final ? " + final" : ""}</td>
-              <td style={{ ...td, maxWidth: 260 }}>{f.reason}</td>
-              <td style={td}>{when(f.at)}</td>
-            </tr>
-          ))}
-        </Tbl>
-      )}
-
-      {tab === "status" && (
-        ["selected", "hold", "rejected", "pending"].map((st) => {
-          const list = items.filter((i) => i.status === st);
-          return (
-            <div key={st} style={{ marginBottom: 12 }}>
-              <div style={{ margin: "6px 0" }}><StatusPill s={st} /> <span style={{ fontSize: 12.5, color: "#64748B" }}>{list.length} candidate{list.length === 1 ? "" : "s"}</span></div>
-              {list.length > 0 && (
-                <Tbl head={["CANDIDATE", "REASON", "FINAL APPROVAL / OFFER"]} empty="">
-                  {list.map((i) => (
-                    <tr key={i.id + i.round}>
-                      <td style={td}><strong>{i.candidate.name}</strong></td>
-                      <td style={{ ...td, maxWidth: 300 }}>{i.reason || "—"}</td>
-                      <td style={td}>{i.finalApproval || "—"}{i.offer ? <div style={{ fontSize: 11.5, color: "#64748B" }}>Offer {i.offer.status}</div> : null}</td>
-                    </tr>
-                  ))}
-                </Tbl>
-              )}
+      <div className="pd-fade" key={tab}>
+        {tab === "dashboard" && (
+          <>
+            <div className="pd-stats">
+              {statCards.map(([, label, v, c]) => (
+                <div key={label} className="pd-stat" style={{ "--c": c }}>
+                  <b>{v}</b><span>{label}</span>
+                </div>
+              ))}
             </div>
-          );
-        })
-      )}
+            <div className="pd-card" style={{ marginTop: 14 }}>
+              <h3 className="pd-h">Candidate pipeline <small>{counts.assigned} total</small></h3>
+              {counts.assigned ? (
+                <>
+                  <div className="pd-bar">
+                    {["selected", "hold", "rejected", "pending"].map((st) => <i key={st} style={{ width: `${seg(byStatus[st])}%`, background: STATUS_COLOR[st] }} />)}
+                  </div>
+                  <div className="pd-legend">
+                    {["selected", "hold", "rejected", "pending"].map((st) => (
+                      <span key={st}><em style={{ background: STATUS_COLOR[st] }} />{STATUS[st]} · {byStatus[st]}</span>
+                    ))}
+                  </div>
+                </>
+              ) : <div className="pd-muted">Your pipeline will fill up as candidates are allocated to you.</div>}
+            </div>
+            <div className="pd-two">
+              <div className="pd-card">
+                <h3 className="pd-h">Pending your feedback <small>{waiting.length}</small></h3>
+                {waiting.length ? waiting.map((i) => (
+                  <div key={key(i)} className="pd-row">
+                    <Avatar name={i.candidate.name} small />
+                    <div className="pd-row-main"><b>{i.candidate.name}</b><span className="pd-muted">{roundName(i.round)} · {when(i.schedule.scheduledAt)}</span></div>
+                    <button type="button" className="pd-btn gold sm" onClick={() => goTab(i.round)}>Evaluate</button>
+                  </div>
+                )) : <div className="pd-muted">You are all caught up. No feedback is pending.</div>}
+              </div>
+              <div className="pd-card">
+                <h3 className="pd-h">Upcoming interviews <small>{upcoming.length ? "soonest first" : ""}</small></h3>
+                {upcoming.length ? upcoming.map((i) => {
+                  const d = new Date(i.schedule.scheduledAt);
+                  return (
+                    <div key={key(i)} className="pd-row">
+                      <div className="pd-datechip"><b>{d.getDate()}</b><small>{d.toLocaleString("en-IN", { month: "short" })}</small></div>
+                      <div className="pd-row-main"><b>{i.candidate.name}</b><span className="pd-muted">{timeOf(i.schedule.scheduledAt)} · {roundName(i.round)}</span></div>
+                      {i.schedule.meetingLink && <a className="pd-link" href={i.schedule.meetingLink} target="_blank" rel="noreferrer">Join →</a>}
+                    </div>
+                  );
+                }) : <div className="pd-muted">No interviews scheduled yet.</div>}
+              </div>
+            </div>
+          </>
+        )}
 
-      {tab === "shortlist" && (
-        <>
-          <div style={{ fontSize: 12.5, color: "#64748B", marginBottom: 8 }}>Candidates you recommended for final selection, and where they stand. Final approval and offer letters are released by the admin.</div>
-          <Tbl head={["CANDIDATE", "YOUR RECOMMENDATION", "ADMIN APPROVAL", "OFFER LETTER"]} empty="You have not recommended anyone for final selection yet. Tick “Also recommend for final selection” when you recommend a candidate.">
-            {shortlist.map((i) => (
-              <tr key={i.id + i.round}>
-                <td style={td}><strong>{i.candidate.name}</strong></td>
-                <td style={td}>{(i.allFeedback || []).some((f) => f.final) ? "Recommended for final selection" : "—"}</td>
-                <td style={td}>{i.finalApproval || "In progress"}</td>
-                <td style={td}>{i.offer ? `${i.offer.status}${i.offer.joinDate ? ` · joining ${new Date(i.offer.joinDate).toLocaleDateString("en-IN")}` : ""}` : "Not released"}</td>
-              </tr>
+        {tab === "candidates" && (items.length ? (
+          <div className="pd-grid">
+            {items.map((i) => (
+              <div key={key(i)} className="pd-card pd-lift">
+                <div className="pd-cand-top">
+                  <Avatar name={i.candidate.name} />
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <div className="pd-name">{i.candidate.name}</div>
+                    <div className="pd-muted">{profileLine(i.candidate) || "—"}</div>
+                    <div className="pd-muted">{eduLine(i.candidate)}</div>
+                  </div>
+                  <RoundPill r={i.round} />
+                </div>
+                <div className="pd-score">
+                  <div className="pd-score-head"><span>ASSESSMENT</span><span>{i.examPct != null ? `${i.examPct}%` : "Not taken"}</span></div>
+                  <div className="pd-track">
+                    <i style={{ width: `${Math.min(100, i.examPct || 0)}%`, background: (i.examPct || 0) >= examCut ? "#16a34a" : "#f59e0b" }} />
+                    <u style={{ left: `${examCut}%` }} title={`Pass mark ${examCut}%`} />
+                  </div>
+                </div>
+                <div className="pd-foot">
+                  <StatusPill s={i.status} />
+                  {!i.active && i.stage !== "rejected" ? <span className="pd-muted">moved on</span> : <button type="button" className="pd-btn ghost sm" onClick={() => goTab(i.round)}>Open round →</button>}
+                </div>
+              </div>
             ))}
-          </Tbl>
-        </>
-      )}
-
-      {tab === "notifications" && (
-        notes.notifications.length ? notes.notifications.map((n) => (
-          <div key={n.id} style={{ ...box, borderLeft: "4px solid " + (n.read ? "#E2E8F0" : "#E3A82B") }}>
-            <div style={{ fontWeight: 800, fontSize: 13.5 }}>{n.title}</div>
-            <div style={{ fontSize: 13, color: "#334155" }}>{n.message}</div>
-            <div style={{ fontSize: 11, color: "#94A3B8", marginTop: 4 }}>{when(n.at)}</div>
           </div>
-        )) : <div style={box}>No notifications yet. You will see new allocations, schedule changes and admin instructions here.</div>
-      )}
+        ) : noneYet)}
+
+        {tab === "schedule" && (items.length ? (
+          Object.entries([...items].sort((a, b) => String(a.schedule.scheduledAt || "9").localeCompare(String(b.schedule.scheduledAt || "9"))).reduce((g, i) => {
+            const d = dayOf(i.schedule.scheduledAt); (g[d] = g[d] || []).push(i); return g;
+          }, {})).map(([day, list]) => (
+            <div key={day} className="pd-day">
+              <div className="pd-day-h">{day.toUpperCase()}</div>
+              <div className="pd-tl">
+                {list.map((i) => (
+                  <div key={key(i)} className="pd-tl-item">
+                    <div className="pd-time">{timeOf(i.schedule.scheduledAt)}</div>
+                    <div className="pd-card pd-lift" style={{ flex: 1, display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap" }}>
+                      <Avatar name={i.candidate.name} small />
+                      <div style={{ flex: 1, minWidth: 140 }}><b>{i.candidate.name}</b><div className="pd-muted">{roundName(i.round)} · {MODE[i.schedule.mode] || i.schedule.mode || "Mode not set"}</div></div>
+                      {i.schedule.meetingLink ? (i.schedule.joinOpen ? <a className="pd-link" href={i.schedule.meetingLink} target="_blank" rel="noreferrer">Join meeting →</a> : <span className="pd-muted" title="This round is over for this candidate">Meeting closed</span>) : <span className="pd-muted">{i.schedule.office ? ` ${i.schedule.office}` : "—"}</span>}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          ))
+        ) : <Empty title="No interviews scheduled yet">Scheduled interviews will appear here as a day-by-day timeline.</Empty>)}
+
+        {tab === "assessment" && (
+          <>
+            <div className="pd-note">Assessments are taken by the candidate on Talentera and graded automatically. Results of your candidates are shown here (pass mark {examCut}%).</div>
+            {items.length ? (
+              <div className="pd-grid">
+                {items.map((i) => {
+                  const ok = i.examPct != null && i.examPct >= examCut;
+                  return (
+                    <div key={key(i)} className="pd-card pd-lift">
+                      <div className="pd-cand-top">
+                        <Avatar name={i.candidate.name} small />
+                        <div style={{ flex: 1 }}><div className="pd-name" style={{ fontSize: 14 }}>{i.candidate.name}</div></div>
+                        {i.examPct == null ? <span className="pd-pill pending">Not taken</span> : <span className={`pd-pill ${ok ? "selected" : "rejected"}`}>{ok ? "Cleared" : "Below cutoff"}</span>}
+                      </div>
+                      <div className="pd-score">
+                        <div className="pd-score-head"><span>SCORE</span><span>{i.examPct != null ? `${i.examPct}%` : "—"} · pass {examCut}%</span></div>
+                        <div className="pd-track">
+                          <i style={{ width: `${Math.min(100, i.examPct || 0)}%`, background: ok ? "#16a34a" : "#f59e0b" }} />
+                          <u style={{ left: `${examCut}%` }} />
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            ) : <Empty title="No assessment results yet">Results appear here once your candidates complete their assessment.</Empty>}
+          </>
+        )}
+
+        {tab === "technical" && cards(byRound("technical"))}
+        {tab === "hr" && <><div className="pd-note">Student documents (10th, Intermediate, Graduation memos) are visible here for candidates in the HR round.</div>{cards(byRound("hr"))}</>}
+
+        {tab === "evaluation" && (feedbacks.length ? (
+          <div className="pd-card pd-tablewrap">
+            <table className="pd-table">
+              <thead><tr>{["CANDIDATE", "ROUND", "SCORE", "RECOMMENDATION", "REASON", "SUBMITTED"].map((h) => <th key={h}>{h}</th>)}</tr></thead>
+              <tbody>
+                {feedbacks.map((f, k) => (
+                  <tr key={f.id + f.round + k}>
+                    <td><div style={{ display: "flex", alignItems: "center", gap: 8 }}><Avatar name={f.name} small /><strong>{f.name}</strong></div></td>
+                    <td><RoundPill r={f.round} /></td>
+                    <td>{f.pct != null ? <b>{f.pct}%</b> : "—"}</td>
+                    <td>{REC[f.recommendation]}{f.final ? " + final" : ""}</td>
+                    <td style={{ maxWidth: 260 }}>{f.reason}</td>
+                    <td>{when(f.at)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ) : <Empty title="No evaluations submitted yet">Open the Technical or HR round to evaluate a candidate. Your submitted evaluations are listed here.</Empty>)}
+
+        {tab === "status" && (
+          <div className="pd-board">
+            {["pending", "selected", "hold", "rejected"].map((st) => {
+              const list = items.filter((i) => i.status === st);
+              return (
+                <div key={st} className="pd-col" style={{ "--c": STATUS_COLOR[st] }}>
+                  <div className="pd-col-h">{STATUS[st]}<span>{list.length}</span></div>
+                  {list.length ? list.map((i) => (
+                    <div key={key(i)} className="pd-card">
+                      <div style={{ display: "flex", gap: 10, alignItems: "center" }}><Avatar name={i.candidate.name} small /><b style={{ fontSize: 13.5 }}>{i.candidate.name}</b></div>
+                      {i.reason && <div className="pd-muted" style={{ marginTop: 8 }}>{i.reason}</div>}
+                      {(i.finalApproval || i.offer) && (
+                        <div className="pd-muted" style={{ marginTop: 6 }}>
+                          {i.finalApproval ? <>Final approval: <b>{i.finalApproval}</b></> : null}
+                          {i.offer ? <div>Offer {i.offer.status}</div> : null}
+                        </div>
+                      )}
+                    </div>
+                  )) : <div className="pd-empty-mini">No candidates</div>}
+                </div>
+              );
+            })}
+          </div>
+        )}
+
+        {tab === "shortlist" && (
+          <>
+            <div className="pd-note">Candidates you recommended for final selection, and where they stand. Final approval and offer letters are released by the admin.</div>
+            {shortlist.length ? (
+              <div className="pd-grid">
+                {shortlist.map((i) => {
+                  const rec = (i.allFeedback || []).some((f) => f.final);
+                  return (
+                    <div key={key(i)} className="pd-card pd-lift">
+                      <div className="pd-cand-top"><Avatar name={i.candidate.name} /><div style={{ flex: 1 }}><div className="pd-name">{i.candidate.name}</div><div className="pd-muted">{profileLine(i.candidate)}</div></div><span style={{ fontSize: 22 }}></span></div>
+                      <div className="pd-steps">
+                        <div className={`pd-step${rec ? " done" : ""}`}><div className="pd-dot">{rec ? "" : "1"}</div>{rec ? "You recommended" : "Not recommended"}</div>
+                        <div className={`pd-step${i.finalApproval ? " done" : ""}`}><div className="pd-dot">{i.finalApproval ? "" : "2"}</div>{i.finalApproval || "Admin approval"}</div>
+                        <div className={`pd-step${i.offer ? " done" : ""}`}><div className="pd-dot">{i.offer ? "" : "3"}</div>{i.offer ? `Offer ${i.offer.status}${i.offer.joinDate ? ` · joins ${new Date(i.offer.joinDate).toLocaleDateString("en-IN")}` : ""}` : "Offer letter"}</div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            ) : <Empty title="No final recommendations yet">Tick “Also recommend this candidate for final selection” when you recommend a candidate, and they will appear here.</Empty>}
+          </>
+        )}
+
+        {tab === "notifications" && (
+          notes.notifications.length ? notes.notifications.map((n) => (
+            <div key={n.id} className={`pd-card pd-note-item${n.read ? "" : " unread"}`}>
+              <div className="pd-note-ico">{n.read ? "\u2713" : "!"}</div>
+              <div>
+                <div style={{ fontWeight: 800, fontSize: 13.5 }}>{n.title}{!n.read && <span className="pd-new">NEW</span>}</div>
+                <div style={{ fontSize: 13, color: "#334155", marginTop: 2 }}>{n.message}</div>
+                <div style={{ fontSize: 11, color: "#94a3b8", marginTop: 4 }}>{when(n.at)}</div>
+              </div>
+            </div>
+          )) : <Empty title="No notifications yet">You will see new allocations, schedule changes and admin instructions here.</Empty>
+        )}
+      </div>
     </div>
   );
 }

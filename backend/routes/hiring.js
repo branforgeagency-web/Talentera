@@ -10,6 +10,7 @@ const mongoose = require("mongoose");
 const Application = require("../models/Application");
 const Candidate = require("../models/Candidate");
 const Company = require("../models/Company");
+const CompanyUser = require("../models/CompanyUser");
 const College = require("../models/College");
 const Job = require("../models/Job");
 const HiringExam = require("../models/HiringExam");
@@ -27,7 +28,7 @@ const { routeCandidates } = require("../utils/panelRouting");
 const CompanyReview = require("../models/CompanyReview");
 const { canAdmin, pushInbox } = require("../utils/companyAccess");
 const { validateRelieving, applyRelievingToHistory, summarizeReviews } = require("../utils/employmentLinks");
-const { buildOfferLetterHtml, makeLetterNo, validateJoiningDate } = require("../utils/offerLetter");
+const { buildOfferLetterHtml, buildOfferEmailHtml, makeLetterNo, validateJoiningDate } = require("../utils/offerLetter");
 const { HR_QUESTION_BANK, MAX_QUESTIONS, MIN_RECOMMENDED, buildQuestionList, HR_CATEGORIES, MARK_MAX, DEFAULT_HR_CUTOFF, scoreHrAssessment, hrFlags } = require("../utils/hrQuestions");
 
 const h2link = (app) => (app.hiring && app.hiring.technical && app.hiring.technical.meetingLink) || "";
@@ -965,7 +966,11 @@ companyRouter.post("/technical/allocate", async (req, res) => {
       const panel = panelFor.get(String(app._id));
       if (!panel) continue;
       const h = H.ensureHiring(app);
+      // A panel member allocated before scheduling (Panel interviewer picker / Panel members tab) must survive this overwrite.
+      const keep = {};
+      ["assignedMemberId", "assignedMemberName", "assignedMemberIds", "assignedMemberNames"].forEach((k) => { if (h.technical && h.technical[k] !== undefined) keep[k] = h.technical[k]; });
       h.technical = {
+        ...keep,
         mode, panelId: String(panel._id), panelName: panel.name, panelSpecialty: panel.specialty,
         members: (panel.members || []).map((m) => m.name),
         scheduledAt: when && !Number.isNaN(when.getTime()) ? when.toISOString() : null,
@@ -1081,6 +1086,9 @@ companyRouter.post("/applications/:id/technical-score", async (req, res) => {
     const attErr = technicalAttendanceError(app.hiring.technical);
     if (attErr) return res.status(400).json({ message: attErr });
     if (!member) return res.status(400).json({ message: "Choose or enter the panel member who is scoring." });
+    // Panel members with their own login score from their Panel Dashboard; the admin cannot enter or overwrite those scores.
+    const loginNames = (await CompanyUser.find({ companyId: req.companyId, role: "panel_member" }).select("name").lean()).map((u) => String(u.name || "").trim().toLowerCase());
+    if (loginNames.includes(member.toLowerCase())) return res.status(403).json({ message: `${member} has a panel login and scores from their own Panel Dashboard. Their score cannot be entered or changed here.` });
     // Mongo field names can't contain "." or start with "$" - question text is used as the key in checklist / Q&A modes
     const entries = Object.entries(req.body.scores || {}).map(([k, v]) => [String(k).replace(/\./g, "·").replace(/^\$/, "＄").slice(0, 120), Number(v)]);
     if (!entries.length || entries.some(([, v]) => !Number.isFinite(v) || v < 0 || v > 10)) return res.status(400).json({ message: "Score every criterion from 0 to 10." });
@@ -1331,7 +1339,19 @@ companyRouter.post("/applications/:id/hr-submit", async (req, res) => {
     if (!decision) return res.status(400).json({ message: "Choose Hire, Hold or Reject." });
     const company = await Company.findById(req.companyId).select("companyName").lean();
     // Standardized assessment: marks for the 5 mandatory categories (+ the manual question, if HR added one).
-    const scored = scoreHrAssessment(req.body, app.hiring?.hr?.questions?.manual);
+    // When a panel member has submitted the HR scorecard, those marks are the record: the admin cannot change them here.
+    // The admin still sets the offered CTC (a management decision), the BGV method, the reason and the decision.
+    const panelCards = (app.hiring?.hr?.panelAssessments) || [];
+    const usedPa = panelCards.length ? (panelCards.find((x) => x.memberId === String(req.body.panelMemberId || "")) || panelCards[panelCards.length - 1]) : null;
+    let scoreBody = req.body;
+    if (usedPa) {
+      const cats = {};
+      Object.keys(usedPa.categories || {}).forEach((id) => { cats[id] = { ...usedPa.categories[id] }; });
+      const adminOffer = req.body.categories && req.body.categories.salary ? req.body.categories.salary.offeredCtc : undefined;
+      if (cats.salary && adminOffer !== undefined && adminOffer !== null && adminOffer !== "") cats.salary.offeredCtc = adminOffer;
+      scoreBody = { ...req.body, categories: cats, manual: usedPa.manual ? { score: usedPa.manual.score, remarks: usedPa.manual.remarks } : req.body.manual };
+    }
+    const scored = scoreHrAssessment(scoreBody, app.hiring?.hr?.questions?.manual);
     if (!scored.ok) return res.status(400).json({ message: scored.message });
     const A = scored.data;
     const hrSetup = await getSetup(req.companyId);
@@ -1357,7 +1377,7 @@ companyRouter.post("/applications/:id/hr-submit", async (req, res) => {
       cultureFit, noticePeriod: noticeText, currentCtc: current, expectedCtc: expected, offeredCtc: offered,
       shift: shiftLabel, notes: String(req.body.notes || "").slice(0, 800), flags,
       decisionReason, reasonType: decision === "hire" ? "selection" : decision === "reject" ? "rejection" : "hold",
-      assessment: { ...A, passMark: hrCutoff, passed: !belowPass, at: new Date().toISOString() },
+      assessment: { ...A, passMark: hrCutoff, passed: !belowPass, at: new Date().toISOString(), ...(usedPa ? { panelMember: usedPa.memberName } : {}) },
       decision, status: "completed", completedAt: new Date().toISOString(),
       bgv: bgvKey
         ? { method: bgvKey, label: BGV_METHODS[bgvKey].label, at: new Date().toISOString(), status: bgvKey === "onboarding" ? "deferred" : (bgvKey === "digital" && app.candidateId?.isVerified ? "verified" : "pending") }
@@ -1620,10 +1640,7 @@ companyRouter.post("/approval/bulk", async (req, res) => {
         H.setStage(app, "offered");
         H.audit(app, "Management", "Offer released", `${role} - ${ctc} LPA - joining ${joinDate.toDateString()}`);
         await app.save();
-        const html = `<p style="color:#475569;font-size:15px;line-height:1.5;">Hi ${name || "there"},</p>
-          <p style="color:#475569;font-size:15px;line-height:1.5;">Congratulations - <strong>${companyName}</strong> is delighted to offer you the role of <strong>${role}</strong>.</p>
-          <table style="border-collapse:collapse;margin:12px 0;font-size:14px;"><tr><td style="padding:4px 12px 4px 0;color:#64748B;">CTC</td><td style="font-weight:700;">${ctc} LPA</td></tr><tr><td style="padding:4px 12px 4px 0;color:#64748B;">Joining date</td><td style="font-weight:700;">${joinDate.toDateString()}</td></tr><tr><td style="padding:4px 12px 4px 0;color:#64748B;">Probation</td><td style="font-weight:700;">${probation} month${probation === 1 ? "" : "s"}</td></tr></table>
-          <p style="color:#475569;font-size:15px;line-height:1.5;">Your formal offer letter is available in your Talentera dashboard - open Hiring Rounds to view it and accept the offer.</p>`;
+        const html = buildOfferEmailHtml({ name, companyName, role, ctc, joinDate, probationMonths: probation, letterNo: app.hiring.offer.letterNo });
         await H.notifyCandidate(app, { title: `Job offer from ${companyName}!`, message: `Congratulations! ${companyName} has offered you ${role} at ${ctc} LPA, joining ${joinDate.toDateString()}.`, type: "offer_received", companyName, email, name, emailHtml: html });
       } else if (action === "hold") {
         app.hiring.approval = { decision: "hold", at: new Date().toISOString(), by: "Management" };
@@ -1743,7 +1760,7 @@ candidateRouter.get("/", async (req, res) => {
       out.push({
         id: app._id, company: company?.companyName || "Employer", companyLogo: (company && (company.companyLogo || company.logo || company.stage4?.blogo?.docUrl || company.stage2?.logo?.docUrl || company.stage2?.logosquare?.docUrl)) || null, role: titles[app.jobId] || "Role", stage: h.stage,
         exam,
-        technical: h.technical ? { mode: h.technical.mode, panelName: h.technical.panelName, scheduledAt: h.technical.scheduledAt, meetingLink: h.technical.meetingLink, checkinToken: h.technical.checkinToken, office: h.technical.office, checkedInAt: h.technical.checkedInAt, joinedAt: h.technical.joinedAt || null, interviewCompletedAt: h.technical.interviewCompletedAt || null, documentsToCarry: h.technical.documentsToCarry || "", instructions: h.technical.instructions || "", status: h.technical.status, avgScore: h.technical.avgScore ?? null, decision: h.technical.decision || null, completedAt: h.technical.completedAt || null, cutoffPct: await technicalCutoffFor(app.companyId), scores: (h.technical.scores || []).map((x) => ({ member: x.member, pct: x.pct })) } : null,
+        technical: h.technical ? { mode: h.technical.mode, panelName: h.technical.panelName, scheduledAt: h.technical.scheduledAt, meetingLink: h.technical.meetingLink, checkinToken: h.technical.checkinToken, office: h.technical.office, checkedInAt: h.technical.checkedInAt, joinedAt: h.technical.joinedAt || null, interviewCompletedAt: h.technical.interviewCompletedAt || null, documentsToCarry: h.technical.documentsToCarry || "", instructions: h.technical.instructions || "", status: h.technical.status, avgScore: h.technical.avgScore ?? null, decision: h.technical.decision || null, completedAt: h.technical.completedAt || null, cutoffPct: await technicalCutoffFor(app.companyId), scores: (h.technical.scores || []).map((x) => ({ member: x.member, pct: x.pct, notes: x.notes || "", mode: x.mode || "sliders", criteria: x.criteria || {}, qa: x.qa || [] })) } : null,
         hrStatus: h.hr ? { hrName: h.hr.hrName, status: h.hr.status, interview: h.hr.interview || null, bgv: h.hr.bgv || null } : null,
         offer: h.offer || null,
         rejection: h.rejection ? { round: h.rejection.round, futurePool: !!h.rejection.futurePool } : null,
