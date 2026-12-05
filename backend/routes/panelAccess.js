@@ -26,11 +26,14 @@ const { requireCompanyAuth } = require("../middleware/auth");
 const { sendTransactionalEmail, wrapEmailTemplate } = require("../utils/email");
 const { appUrl } = require("../utils/appUrl");
 const logger = require("../utils/logger");
+const { HR_CATEGORIES, MARK_MAX, DEFAULT_HR_CUTOFF, scoreHrAssessment } = require("../utils/hrQuestions");
 const { canAdmin, pushInbox } = require("../utils/companyAccess");
 const { eduDocsForCompany, eduDocsOf, eduUnlocked } = require("../utils/educationDocs");
 
 const router = express.Router();
 router.param("id", (req, res, next, v) => (/^[a-f0-9]{24}$/i.test(String(v || "")) ? next() : res.status(404).json({ message: "Not found." })));
+/** Best available display name for a candidate: full name, else the part of their email before the @ (same fallback the admin side uses). */
+const candName = (c) => { const n = c && c.stage1 && String(c.stage1.fullName || "").trim(); return n || String((c && c.email) || "").split("@")[0] || "Candidate"; };
 const ROUND_STAGES = ["technical", "hr"];
 const ownerKey = (stage) => (stage === "technical" ? "technical" : "hr");
 
@@ -66,7 +69,7 @@ router.get("/members", requireCompanyAuth, adminOnly, async (req, res) => {
     const waiting = apps.map((a) => {
       const h = a.hiring || {};
       const c = a.candidateId || {};
-      return { id: String(a._id), name: c.stage1?.fullName || "Candidate", city: c.stage1?.city || "", stage: h.stage, assignedMemberId: assignedId(a) || "", assignedMemberIds: assignedIds(a), assignedMemberName: namesOf(h.stage === "technical" ? h.technical : h.hr).join(", "), panelName: h.technical?.panelName || "" };
+      return { id: String(a._id), name: candName(c), city: c.stage1?.city || "", stage: h.stage, assignedMemberId: assignedId(a) || "", assignedMemberIds: assignedIds(a), assignedMemberName: namesOf(h.stage === "technical" ? h.technical : h.hr).join(", "), panelName: h.technical?.panelName || "" };
     });
     res.json({ members: users.map((u) => memberJson(u, load)), candidates: waiting });
   } catch (err) { logger.error(`Panel members list: ${err.message}`); res.status(500).json({ message: "Could not load panel members." }); }
@@ -195,8 +198,8 @@ router.post("/members/auto-assign", requireCompanyAuth, adminOnly, adminWrite, a
 // What the panel recommended - shown to the admin before they decide.
 router.get("/members/feedback", requireCompanyAuth, adminOnly, async (req, res) => {
   try {
-    const apps = await Application.find({ companyId: req.companyId, "hiring.panelFeedback.0": { $exists: true } }).populate("candidateId", "stage1.fullName");
-    res.json({ items: apps.map((a) => ({ id: String(a._id), name: a.candidateId?.stage1?.fullName || "Candidate", stage: a.hiring.stage, feedback: a.hiring.panelFeedback })) });
+    const apps = await Application.find({ companyId: req.companyId, "hiring.panelFeedback.0": { $exists: true } }).populate("candidateId", "stage1.fullName email");
+    res.json({ items: apps.map((a) => ({ id: String(a._id), name: candName(a.candidateId), stage: a.hiring.stage, feedback: a.hiring.panelFeedback })) });
   } catch (err) { res.status(500).json({ message: "Could not load feedback." }); }
 });
 
@@ -217,7 +220,7 @@ router.get("/panel/my-interviews", requireCompanyAuth, panelOnly, async (req, re
       const allFeedback = (h.panelFeedback || []).filter((f) => f.memberId === me).map((f) => ({ round: f.round, recommendation: f.recommendation, reason: f.reason, pct: f.pct, final: !!f.recommendFinal, at: f.at }));
       return {
         id: String(a._id), round, active: h.stage === round,
-        candidate: { name: s1.fullName || "Candidate", city: s1.city || "", experience: s1.experience || "", degree: s1.degree || "", college: s1.collegeName || "", specialty: c.stage2?.specialty || c.rcmDomainSelection?.primaryDomain || "" },
+        candidate: { name: candName(c), city: s1.city || "", experience: s1.experience || "", degree: s1.degree || "", college: s1.collegeName || "", specialty: c.stage2?.specialty || c.rcmDomainSelection?.primaryDomain || "" },
         examPct: h.exam?.pct ?? h.exam?.score ?? null,
         stage: h.stage,
         status: h.stage === "rejected" ? "rejected" : h.stage === "hold" ? "hold" : (h.stage === "approval" || h.stage === "offered") ? "selected" : "pending",
@@ -225,11 +228,12 @@ router.get("/panel/my-interviews", requireCompanyAuth, panelOnly, async (req, re
         finalApproval: h.stage === "offered" ? "offer released" : h.approval?.selected ? "selected by admin - offer pending" : h.stage === "approval" ? "waiting for admin approval" : "",
         offer: h.offer ? { status: h.offer.status, role: h.offer.role, joinDate: h.offer.joinDate } : null,
         hrAssessment: h.hr?.assessment ? { pct: h.hr.assessment.pct, total: h.hr.assessment.total, outOf: h.hr.assessment.outOf, passed: h.hr.assessment.passed } : null,
-        schedule: { mode: r.mode || r.interview?.mode || "", scheduledAt: r.scheduledAt || r.interview?.scheduledAt || null, meetingLink: r.meetingLink || r.interview?.meetingLink || "", office: r.office || "" },
+        schedule: { mode: r.mode || r.interview?.mode || "", scheduledAt: r.scheduledAt || r.interview?.scheduledAt || null, meetingLink: r.meetingLink || r.interview?.meetingLink || "", office: r.office || "", joinOpen: h.stage === round && !r.interviewCompletedAt && !r.completedAt && !r.decision && !myFeedback },
+        hrManualQ: (h.hr && h.hr.questions && h.hr.questions.manual) || "",
         myFeedback, allFeedback,
       };
     });
-    res.json({ member: { name: req.companyUser.name, responsibility: req.companyUser.responsibility || "", limit: req.companyUser.interviewLimit || 0 }, criteria: (setup && setup.scorecardCriteria) || [], cutoffs: { exam: (setup && setup.examCutoffPct) || 65, technical: (setup && setup.technicalCutoffPct) || 60, hr: (setup && setup.hrCutoffPct) || 60 }, items });
+    res.json({ member: { name: req.companyUser.name, responsibility: req.companyUser.responsibility || "", limit: req.companyUser.interviewLimit || 0 }, criteria: (setup && setup.scorecardCriteria) || [], hrCategories: HR_CATEGORIES, hrMarkMax: MARK_MAX, hrPassMark: Number(setup && setup.hrCutoffPct) > 0 ? Number(setup.hrCutoffPct) : DEFAULT_HR_CUTOFF, checklistQuestions: ((setup && setup.checklistQuestions) || []).slice(0, 10), qaQuestions: ((setup && setup.qaQuestions) || []).slice(0, 30).map((x) => ({ q: x.q, a: x.a })), cutoffs: { exam: (setup && setup.examCutoffPct) || 65, technical: (setup && setup.technicalCutoffPct) || 60, hr: (setup && setup.hrCutoffPct) || 60 }, items });
   } catch (err) { logger.error(`My interviews: ${err.message}`); res.status(500).json({ message: "Could not load your interviews." }); }
 });
 
@@ -248,18 +252,34 @@ router.post("/panel/:id/feedback", requireCompanyAuth, panelOnly, async (req, re
     const notes = String(req.body.notes || "").trim().slice(0, 1500);
     const entries = Object.entries(req.body.scores || {}).map(([k, v]) => [String(k).replace(/\./g, "·").replace(/^\$/, "＄").slice(0, 120), Number(v)]);
     if (round === "technical" && (!entries.length || entries.some(([, v]) => !Number.isFinite(v) || v < 0 || v > 10))) return res.status(400).json({ message: "Score every criterion from 0 to 10." });
-    const pct = entries.length ? Math.round((entries.reduce((s, [, v]) => s + v, 0) / (entries.length * 10)) * 100) : null;
-    const fb = { memberId: me, memberName: req.companyUser.name, round, scores: Object.fromEntries(entries), pct, notes, recommendation, reason, recommendFinal: recommendation === "advance" && !!req.body.recommendFinal, at: new Date().toISOString() };
+    // HR round: the same standardized scorecard the admin's HR form uses (5 mandatory categories + the optional manual question).
+    let hrA = null;
+    if (round === "hr") {
+      const scored = scoreHrAssessment(req.body, h.hr && h.hr.questions && h.hr.questions.manual);
+      if (!scored.ok) return res.status(400).json({ message: scored.message });
+      hrA = scored.data;
+    }
+    const pct = hrA ? hrA.pct : entries.length ? Math.round((entries.reduce((s, [, v]) => s + v, 0) / (entries.length * 10)) * 100) : null;
+    // Same three scoring styles the admin scorecard has: drag sliders, 10-question yes/no checklist, interview Q&A.
+    const mode = round === "technical" && ["sliders", "checklist", "qa"].includes(req.body.mode) ? req.body.mode : "sliders";
+    const qa = mode === "qa" && Array.isArray(req.body.qa)
+      ? req.body.qa.slice(0, 30).map((x) => ({ q: String((x && x.q) || "").slice(0, 300), a: String((x && x.a) || "").slice(0, 1000), note: String((x && x.note) || "").slice(0, 600), score: Number.isFinite(Number(x && x.score)) ? Math.min(10, Math.max(0, Number(x.score))) : null }))
+      : undefined;
+    const fb = { memberId: me, memberName: req.companyUser.name, round, mode, scores: Object.fromEntries(entries), ...(qa ? { qa } : {}), ...(hrA ? { hrAssessment: hrA } : {}), pct, notes, recommendation, reason, recommendFinal: recommendation === "advance" && !!req.body.recommendFinal, at: new Date().toISOString() };
     h.panelFeedback = (h.panelFeedback || []).filter((f) => !(f.memberId === me && f.round === round)).concat(fb);
     if (round === "technical") {
       // Same record the admin's Technical tab already reads, so scores and averages show up there too.
       const t = h.technical;
       t.scores = (t.scores || []).filter((s) => s.member !== req.companyUser.name);
-      t.scores.push({ member: req.companyUser.name, mode: "sliders", criteria: fb.scores, pct, notes: `${notes}${notes ? " | " : ""}Recommendation: ${recommendation}. ${reason}`.slice(0, 600), at: fb.at });
+      t.scores.push({ member: req.companyUser.name, mode, criteria: fb.scores, ...(qa ? { qa } : {}), pct, notes: `${notes}${notes ? " | " : ""}Recommendation: ${recommendation}. ${reason}`.slice(0, 600), at: fb.at });
       t.avgScore = Math.round(t.scores.reduce((s, x) => s + (x.pct || 0), 0) / t.scores.length);
       t.status = "in_progress";
     } else {
-      h.hr = { ...(h.hr || {}), panelRecommendation: recommendation, panelReason: reason };
+      const prev = (h.hr && h.hr.panelAssessments) || [];
+      h.hr = {
+        ...(h.hr || {}), panelRecommendation: recommendation, panelReason: reason,
+        panelAssessments: prev.filter((x) => x.memberId !== me).concat({ memberId: me, memberName: req.companyUser.name, ...hrA, recommendation, reason, notes, at: fb.at }),
+      };
     }
     H.audit(app, req.companyUser.name, `Panel feedback (${round})`, `${recommendation.toUpperCase()}${fb.recommendFinal ? " + recommended for final selection" : ""} - ${reason.slice(0, 120)}`);
     app.markModified("hiring");
@@ -339,7 +359,7 @@ router.get("/members/dashboard", requireCompanyAuth, adminOnly, async (req, res)
   try {
     const [users, apps, setup] = await Promise.all([
       CompanyUser.find({ companyId: req.companyId, role: "panel_member" }).lean(),
-      Application.find({ companyId: req.companyId, "hiring.stage": { $exists: true, $ne: null } }).populate("candidateId", "stage1.fullName stage1.city"),
+      Application.find({ companyId: req.companyId, "hiring.stage": { $exists: true, $ne: null } }).populate("candidateId", "stage1.fullName stage1.city email"),
       HiringSetup.findOne({ companyId: req.companyId }).select("workflow technicalCutoffPct").lean(),
     ]);
     const inFlow = apps.filter((a) => a.hiring && a.hiring.stage);
@@ -365,7 +385,7 @@ router.get("/members/dashboard", requireCompanyAuth, adminOnly, async (req, res)
       const outcome = h.stage === "rejected" ? "Rejected" : h.stage === "hold" ? "On hold" : h.stage === "offered" ? "Offer released" : h.approval?.selected ? "Selected - offer pending" : h.stage === "approval" ? "Awaiting final approval" : "In progress";
       const reason = (h.stage === "rejected" && (h.rejection?.reason || hr.decisionReason)) || (h.stage === "hold" && (hr.decisionReason || hr.notes)) || ((h.approval?.selected || h.stage === "offered" || h.stage === "approval") && hr.decisionReason) || "";
       return {
-        id: String(a._id), name: a.candidateId?.stage1?.fullName || "Candidate", stage: h.stage, outcome, reason,
+        id: String(a._id), name: candName(a.candidateId), stage: h.stage, outcome, reason,
         rejectedAt: h.stage === "rejected" ? h.rejection?.round || "" : "",
         examPct: h.exam?.score ?? null, technicalPct: t.avgScore ?? null,
         interviewers: [...new Set([...namesOf(t), ...namesOf(hr)])],

@@ -1,5 +1,5 @@
 const { scoreHrAssessment, hrFlags, HR_CATEGORIES } = require("../utils/hrQuestions");
-const { validateJoiningDate, buildOfferLetterHtml, makeLetterNo } = require("../utils/offerLetter");
+const { validateJoiningDate, buildOfferLetterHtml, buildOfferEmailHtml, makeLetterNo } = require("../utils/offerLetter");
 
 const good = () => ({
   categories: {
@@ -49,5 +49,14 @@ describe("Offer letter", () => {
     const html = buildOfferLetterHtml({ companyName: "Acme <b>", candidateName: "Ravi", offer: { role: "Coder", ctc: 5, joinDate: "2027-01-10", probationMonths: 3, letterNo: makeLetterNo("Acme", "abcdef123456", Date.now()) } });
     expect(html).toContain("Date of Joining"); expect(html).toContain("5 LPA"); expect(html).toContain("January 2027"); expect(html).toContain("Acme &lt;b&gt;");
     expect(html).toContain("ACM/OL/");
+  });
+  test("letter shows work location, accepted stamp and escapes terms", () => {
+    const html = buildOfferLetterHtml({ companyName: "Acme", candidateName: "Ravi <i>", offer: { role: "Coder", ctc: 4, joinDate: "2027-01-10", probationMonths: 1, workLocation: "Chennai", status: "accepted", letterNo: "ACM/OL/2027/AAAAAA" } });
+    expect(html).toContain("Chennai"); expect(html).toContain("ACCEPTED"); expect(html).toContain("1 month"); expect(html).toContain("Ravi &lt;i&gt;");
+  });
+  test("offer email has the offer details, greets by first name and escapes input", () => {
+    const html = buildOfferEmailHtml({ name: "Ravi Kumar", companyName: "Acme <b>", role: "Coder", ctc: 5, joinDate: "2027-01-10", probationMonths: 3, letterNo: "ACM/OL/2027/AAAAAA" });
+    expect(html).toContain("Congratulations, Ravi!"); expect(html).toContain("5 LPA"); expect(html).toContain("January 2027"); expect(html).toContain("3 months");
+    expect(html).toContain("Acme &lt;b&gt;"); expect(html).toContain("ACM/OL/2027/AAAAAA");
   });
 });

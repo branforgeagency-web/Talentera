@@ -237,7 +237,23 @@ export default function CompanyTeam() {
                   <div style={{ flex: "1 1 220px", minWidth: 0 }}>
                     <div style={{ fontWeight: 700, fontSize: 14 }}>{u.name}{!u.active && <span style={{ marginLeft: 8, fontSize: 10, fontWeight: 800, color: "#B91C1C", background: "#FEE2E2", padding: "2px 6px", borderRadius: 4 }}>DISABLED</span>}</div>
                     <div style={{ fontSize: 12, color: "#64748B" }}>{u.email}{u.designation ? ` · ${u.designation}` : ""}</div>
-                    {u.role === "panel_member" && <div style={{ fontSize: 11.5, color: "#1D4ED8", marginTop: 2 }}>{u.responsibility || "Panel member"} · {(u.rounds || []).length ? u.rounds.join(" + ") : "any round"} · limit {u.interviewLimit || "none"}</div>}
+                    {u.role === "panel_member" && (
+                      <div style={{ marginTop: 6, padding: "8px 10px", background: "#EFF6FF", border: "1px solid #BFDBFE", borderRadius: 8, fontSize: 12 }}>
+                        <div style={{ color: "#1D4ED8", fontWeight: 700, marginBottom: 6 }}>Panel member settings</div>
+                        <div style={{ display: "flex", gap: 14, flexWrap: "wrap", alignItems: "center" }}>
+                          {[["technical", "Technical"], ["hr", "HR"]].map(([k, l]) => (
+                            <label key={k} style={{ display: "inline-flex", gap: 5, alignItems: "center", cursor: "pointer" }}>
+                              <input type="checkbox" checked={(u.rounds || []).includes(k)} onChange={(e) => update(u, { rounds: e.target.checked ? [...(u.rounds || []), k] : (u.rounds || []).filter((x) => x !== k) }, `${u.name}: interview rounds updated.`)} /> {l} round
+                            </label>
+                          ))}
+                          <label style={{ display: "inline-flex", gap: 5, alignItems: "center" }}>Max interviews
+                            <input type="number" min="0" defaultValue={u.interviewLimit || ""} placeholder="no limit" style={{ ...inputStyle, width: 90, padding: "4px 8px", fontSize: 12 }}
+                              onBlur={(e) => { if (String(e.target.value || "") !== String(u.interviewLimit || "")) update(u, { interviewLimit: e.target.value }, `${u.name}: interview limit updated.`); }} />
+                          </label>
+                        </div>
+                        <div style={{ color: "#64748B", marginTop: 4 }}>{(u.rounds || []).length ? "Appears for: " + u.rounds.join(" + ") + " round" : "No round ticked: appears for every round"}{u.responsibility ? ` · ${u.responsibility}` : ""}</div>
+                      </div>
+                    )}
                     <div style={{ fontSize: 11, color: "#94A3B8", marginTop: 2 }}>{u.lastLoginAt ? `Last login ${new Date(u.lastLoginAt).toLocaleString()}` : "Never logged in"}</div>
                   </div>
                   <select value={u.role} onChange={(e) => update(u, { role: e.target.value }, `${u.name} is now ${ROLE_LABELS[e.target.value]}.`)} style={{ ...inputStyle, width: 150, padding: "8px 10px", fontSize: 13 }}>

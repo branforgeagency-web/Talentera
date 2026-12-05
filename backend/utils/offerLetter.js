@@ -22,27 +22,103 @@ function buildOfferLetterHtml({ companyName, companyAddress, candidateName, cand
   const o = offer || {};
   const sign = signatory || "Authorized Signatory";
   const prob = Number(o.probationMonths) || 0;
-  return `<!doctype html><html><head><meta charset="utf-8"><title>Offer Letter - ${esc(candidateName)}</title>
-<style>body{font-family:Georgia,'Times New Roman',serif;color:#1e293b;max-width:760px;margin:32px auto;padding:0 28px;line-height:1.6}
-h1{font-size:22px;text-align:center;letter-spacing:.08em;margin:18px 0}.hd{border-bottom:2px solid #0f172a;padding-bottom:10px}.co{font-size:20px;font-weight:700}
-table{border-collapse:collapse;width:100%;margin:14px 0}td{border:1px solid #cbd5e1;padding:8px 12px;font-size:14px}td:first-child{background:#f8fafc;width:38%;font-weight:700}
-.meta{display:flex;justify-content:space-between;font-size:13px;color:#475569;margin-top:10px}.ft{margin-top:46px}.sm{font-size:12px;color:#64748b;margin-top:30px}
-@media print{body{margin:0}}</style></head><body>
-<div class="hd"><div class="co">${esc(companyName)}</div>${companyAddress ? `<div style="font-size:13px;color:#475569">${esc(companyAddress)}</div>` : ""}</div>
-<div class="meta"><span>Ref: ${esc(o.letterNo || "")}</span><span>Date: ${esc(day(issuedAt || o.sentAt))}</span></div>
-<h1>OFFER LETTER</h1>
-<p>Dear <strong>${esc(candidateName || "Candidate")}</strong>,</p>
-<p>We are pleased to offer you the position of <strong>${esc(o.role)}</strong> at <strong>${esc(companyName)}</strong>, following your successful performance in our selection process. The terms of this offer are:</p>
-<table><tr><td>Designation</td><td>${esc(o.role)}</td></tr>
-<tr><td>Annual CTC</td><td>${esc(o.ctc)} LPA</td></tr>
-<tr><td>Date of Joining (DOJ)</td><td><strong>${esc(day(o.joinDate))}</strong></td></tr>
-<tr><td>Probation period</td><td>${prob ? `${prob} month${prob === 1 ? "" : "s"}` : "None"}</td></tr>
-${o.workLocation ? `<tr><td>Work location</td><td>${esc(o.workLocation)}</td></tr>` : ""}</table>
-<p>This offer is subject to satisfactory completion of background verification and submission of your original documents on the date of joining. Please accept or decline this offer through your Talentera dashboard (Hiring Rounds).</p>
-<p>We look forward to welcoming you to the team.</p>
-<div class="ft">Yours sincerely,<br><br><strong>${esc(sign)}</strong><br>${esc(companyName)}</div>
-<div class="sm">Generated and delivered through Talentera. Issued to ${esc(candidateEmail || "")}.${o.status && o.status !== "sent" ? ` Status: ${esc(o.status)}.` : ""}</div>
-</body></html>`;
+  const probText = prob ? `${prob} month${prob === 1 ? "" : "s"}` : "None";
+  const mono = esc(String(companyName || "T").trim().charAt(0).toUpperCase() || "T");
+  const stampMap = { accepted: ["ACCEPTED", "#15803d"], declined: ["DECLINED", "#b91c1c"] };
+  const stamp = stampMap[o.status] ? `<div class="stamp" style="color:${stampMap[o.status][1]};border-color:${stampMap[o.status][1]}">${stampMap[o.status][0]}</div>` : "";
+  const terms = [
+    "This offer is subject to satisfactory completion of background verification.",
+    "Please bring your original documents (identity, education and, where applicable, experience records) on the date of joining.",
+    prob ? `You will be on probation for ${probText} from the date of joining. Confirmation follows a satisfactory review of your performance.` : "",
+    "Please respond to this offer through your Talentera dashboard (Hiring Rounds). Your response is recorded against this letter.",
+  ].filter(Boolean);
+  return `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Offer Letter - ${esc(candidateName)}</title>
+<style>
+@page{size:A4;margin:12mm}
+*{box-sizing:border-box}
+html{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+body{margin:0;background:#eef2f7;font-family:Georgia,'Times New Roman',serif;color:#1e293b;line-height:1.65}
+.sheet{position:relative;max-width:820px;margin:28px auto;background:#fff;border-radius:6px;box-shadow:0 10px 40px -18px rgba(10,31,61,.45);overflow:hidden}
+.band{background:linear-gradient(135deg,#0a1f3d 0%,#12305c 100%);color:#fff;padding:26px 40px 22px;border-bottom:5px solid #e5a82e;display:flex;justify-content:space-between;align-items:center;gap:20px}
+.brand{display:flex;align-items:center;gap:16px}
+.mono{width:54px;height:54px;border-radius:14px;background:#e5a82e;color:#0a1f3d;display:grid;place-items:center;font:800 26px Helvetica,Arial,sans-serif}
+.co{font:800 22px/1.15 Helvetica,Arial,sans-serif;letter-spacing:.01em}
+.addr{font:12.5px/1.4 Helvetica,Arial,sans-serif;color:#c8d1e0;margin-top:3px;max-width:380px}
+.refbox{text-align:right;font:12px/1.7 Helvetica,Arial,sans-serif;color:#c8d1e0}
+.refbox b{color:#fff;font-weight:700}
+.body{padding:36px 44px 30px}
+.eyebrow{font:700 11.5px Helvetica,Arial,sans-serif;letter-spacing:.2em;color:#b7791f}
+h1{margin:6px 0 4px;font:800 30px/1.15 Helvetica,Arial,sans-serif;color:#0a1f3d;letter-spacing:-.01em}
+.rule{width:64px;height:4px;border-radius:4px;background:#e5a82e;margin:12px 0 22px}
+p{margin:0 0 14px;font-size:15.5px}
+.glance{margin:22px 0 26px;display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.tile{border:1px solid #e2e8f0;border-left:4px solid #e5a82e;border-radius:10px;padding:12px 16px;background:#f8fafc}
+.tile.wide{grid-column:1/-1}
+.tile small{display:block;font:700 10.5px Helvetica,Arial,sans-serif;letter-spacing:.14em;color:#64748b;text-transform:uppercase}
+.tile b{display:block;margin-top:3px;font:800 20px/1.25 Helvetica,Arial,sans-serif;color:#0a1f3d}
+h2{margin:26px 0 10px;font:800 13px Helvetica,Arial,sans-serif;letter-spacing:.16em;color:#0a1f3d;text-transform:uppercase}
+ol{margin:0;padding-left:22px}
+ol li{margin-bottom:8px;font-size:14.5px}
+.accept{margin:24px 0 6px;padding:14px 18px;border-radius:10px;background:#fff8e6;border:1px solid #f3d58a;font:14px/1.55 Helvetica,Arial,sans-serif;color:#7c4a03}
+.sign{margin-top:38px}
+.sigline{width:210px;border-top:1.5px solid #0a1f3d;margin-top:46px;padding-top:6px;font:700 14px Helvetica,Arial,sans-serif;color:#0a1f3d}
+.sign .co2{font:13.5px Helvetica,Arial,sans-serif;color:#475569}
+.foot{display:flex;justify-content:space-between;gap:14px;flex-wrap:wrap;padding:14px 44px;background:#f1f5f9;border-top:1px solid #e2e8f0;font:11.5px/1.5 Helvetica,Arial,sans-serif;color:#64748b}
+.stamp{position:absolute;top:122px;right:40px;transform:rotate(-8deg);border:3px solid;border-radius:10px;padding:4px 16px;font:800 20px Helvetica,Arial,sans-serif;letter-spacing:.18em;opacity:.85;background:#fff}
+@media (max-width:640px){.band{flex-direction:column;align-items:flex-start;padding:22px}.refbox{text-align:left}.body{padding:26px 22px}.glance{grid-template-columns:1fr}.foot{padding:14px 22px}}
+@media print{body{background:#fff}.sheet{margin:0;box-shadow:none;border-radius:0;max-width:none}}
+</style></head><body><div class="sheet">
+<div class="band">
+  <div class="brand"><div class="mono">${mono}</div><div><div class="co">${esc(companyName)}</div>${companyAddress ? `<div class="addr">${esc(companyAddress)}</div>` : ""}</div></div>
+  <div class="refbox">Ref: <b>${esc(o.letterNo || "")}</b><br>Date: <b>${esc(day(issuedAt || o.sentAt))}</b></div>
+</div>
+${stamp}
+<div class="body">
+  <div class="eyebrow">LETTER OF OFFER</div>
+  <h1>Offer of Employment</h1>
+  <div class="rule"></div>
+  <p>Dear <strong>${esc(candidateName || "Candidate")}</strong>,</p>
+  <p>Congratulations. Following your performance across our selection process, we are delighted to offer you the position of <strong>${esc(o.role)}</strong> at <strong>${esc(companyName)}</strong>. We were impressed by what you showed us, and we would be glad to have you on the team.</p>
+  <h2>Your offer at a glance</h2>
+  <div class="glance">
+    <div class="tile"><small>Designation</small><b>${esc(o.role)}</b></div>
+    <div class="tile"><small>Annual CTC</small><b>&#8377; ${esc(o.ctc)} LPA</b></div>
+    <div class="tile"><small>Date of Joining (DOJ)</small><b>${esc(day(o.joinDate))}</b></div>
+    <div class="tile"><small>Probation period</small><b>${esc(probText)}</b></div>
+    ${o.workLocation ? `<div class="tile wide"><small>Work location</small><b>${esc(o.workLocation)}</b></div>` : ""}
+  </div>
+  <h2>Terms of this offer</h2>
+  <ol>${terms.map((t) => `<li>${esc(t)}</li>`).join("")}</ol>
+  <div class="accept"><strong>To accept:</strong> sign in to Talentera, open <strong>Hiring Rounds</strong> and choose <strong>Accept offer</strong>.</div>
+  <p style="margin-top:22px">We look forward to welcoming you.</p>
+  <div class="sign">Yours sincerely,<div class="sigline">${esc(sign)}</div><div class="co2">${esc(companyName)}</div></div>
+</div>
+<div class="foot"><span>Issued through Talentera to ${esc(candidateEmail || "the candidate")}${o.status && o.status !== "sent" ? ` &middot; Status: ${esc(o.status)}` : ""}</span><span>Ref ${esc(o.letterNo || "")}</span></div>
+</div></body></html>`;
 }
 
-module.exports = { buildOfferLetterHtml, makeLetterNo, validateJoiningDate, day };
+/** The email that tells a candidate their offer is out. Email-safe (tables and inline styles); goes inside wrapEmailTemplate. */
+function buildOfferEmailHtml({ name, companyName, role, ctc, joinDate, probationMonths, letterNo }) {
+  const first = String(name || "").trim().split(/\s+/)[0] || "there";
+  const prob = Number(probationMonths) || 0;
+  const row = (label, value) => `<tr><td style="padding:9px 14px;border-bottom:1px solid #EDF2F7;font-size:11px;letter-spacing:.12em;color:#64748B;font-weight:700;text-transform:uppercase;width:38%;">${label}</td><td style="padding:9px 14px;border-bottom:1px solid #EDF2F7;font-size:15px;color:#0A1F3D;font-weight:800;">${value}</td></tr>`;
+  const step = (n, title, text) => `<tr><td style="width:34px;vertical-align:top;padding:7px 0;"><div style="width:26px;height:26px;line-height:26px;border-radius:13px;background:#0A1F3D;color:#F5C95B;text-align:center;font-size:13px;font-weight:800;">${n}</div></td><td style="padding:7px 0 7px 8px;font-size:14px;color:#334155;"><strong style="color:#0A1F3D;">${title}</strong><br>${text}</td></tr>`;
+  return `<div style="text-align:center;padding:4px 0 18px;">
+    <div style="font-size:11px;letter-spacing:.22em;color:#B7791F;font-weight:800;">OFFER OF EMPLOYMENT</div>
+    <div style="font-size:27px;line-height:1.2;font-weight:800;color:#0A1F3D;margin:8px 0 8px;">Congratulations, ${esc(first)}!</div>
+    <div style="font-size:15px;color:#475569;line-height:1.55;"><strong style="color:#0A1F3D;">${esc(companyName)}</strong> would like you to join the team as <strong style="color:#0A1F3D;">${esc(role)}</strong>.</div>
+    <div style="width:56px;height:4px;border-radius:4px;background:#F5B41A;margin:16px auto 0;"></div>
+  </div>
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border:1px solid #E2E8F0;border-left:4px solid #F5B41A;border-radius:10px;background:#F8FAFC;border-collapse:separate;margin:6px 0 20px;">
+    ${row("Role", esc(role))}${row("Annual CTC", `&#8377; ${esc(ctc)} LPA`)}${row("Joining date", esc(day(joinDate)))}${row("Probation", prob ? `${prob} month${prob === 1 ? "" : "s"}` : "None")}
+  </table>
+  <div style="font-size:12px;letter-spacing:.14em;color:#0A1F3D;font-weight:800;margin:4px 0 4px;">WHAT HAPPENS NEXT</div>
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-bottom:10px;">
+    ${step(1, "Read your offer letter", "It is waiting in your Talentera dashboard under Hiring Rounds.")}
+    ${step(2, "Accept the offer", "Respond in the same place. The company is notified straight away.")}
+    ${step(3, "Get ready to join", "Keep your original documents ready. Background verification is completed as agreed.")}
+  </table>
+  ${letterNo ? `<div style="font-size:12px;color:#94A3B8;margin-top:6px;">Letter reference: ${esc(letterNo)}</div>` : ""}`;
+}
+
+module.exports = { buildOfferLetterHtml, buildOfferEmailHtml, makeLetterNo, validateJoiningDate, day };
