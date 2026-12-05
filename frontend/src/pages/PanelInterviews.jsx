@@ -21,6 +21,50 @@ const profileLine = (c) => [c.city, c.experience, c.specialty].filter(Boolean).j
 const eduLine = (c) => [c.degree, c.college].filter(Boolean).join(" · ");
 const roundName = (r) => (r === "hr" ? "HR round" : "Technical round");
 
+const greeting = () => { const h = new Date().getHours(); return h < 12 ? "Good morning" : h < 17 ? "Good afternoon" : "Good evening"; };
+/** "Today, 3:00 PM" / "Tomorrow, 11:00 AM" / "Mon, 7 Dec, 3:00 PM" plus "in 2h 10m" when it is soon. */
+function relWhen(v) {
+  if (!v) return "";
+  const d = new Date(v), now = new Date();
+  const start = (x) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
+  const diffDays = Math.round((start(d) - start(now)) / 86400000);
+  const day = diffDays === 0 ? "Today" : diffDays === 1 ? "Tomorrow" : diffDays === -1 ? "Yesterday" : d.toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short" });
+  const mins = Math.round((d.getTime() - now.getTime()) / 60000);
+  const soon = mins > 0 && mins < 24 * 60 ? ` · in ${mins >= 60 ? `${Math.floor(mins / 60)}h ${mins % 60}m` : `${mins}m`}` : "";
+  return `${day}, ${timeOf(v)}${soon}`;
+}
+/** Counts up from 0 to `to` (instant when the person prefers reduced motion). */
+function useCountUp(to, ms = 700) {
+  const [v, setV] = useState(0);
+  useEffect(() => {
+    const target = Number(to) || 0;
+    if (typeof window === "undefined" || (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches)) { setV(target); return undefined; }
+    let raf; const t0 = performance.now();
+    const tick = (t) => { const k = Math.min(1, (t - t0) / ms); setV(Math.round(target * (1 - Math.pow(1 - k, 3)))); if (k < 1) raf = requestAnimationFrame(tick); };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [to, ms]);
+  return v;
+}
+const ICONS = {
+  users: "M17 21v-2a4 4 0 0 0-4-4H7a4 4 0 0 0-4 4v2M10 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8M21 21v-2a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8",
+  clock: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18M12 7v5l3 2",
+  done: "M22 11.1V12a10 10 0 1 1-5.9-9.1M22 4 12 14l-3-3",
+  star: "m12 3 2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z",
+  pause: "M10 4H6v16h4zM18 4h-4v16h4z",
+  x: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18M15 9l-6 6M9 9l6 6",
+};
+const Icon = ({ n }) => <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={ICONS[n]} /></svg>;
+function StatCard({ icon, label, value, color }) {
+  const n = useCountUp(value);
+  return (
+    <div className="pd-stat" style={{ "--c": color }}>
+      <span className="pd-stat-ico"><Icon n={icon} /></span>
+      <b>{n}</b><span>{label}</span>
+    </div>
+  );
+}
+
 const initials = (n) => String(n || "?").split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join("").toUpperCase() || "?";
 function Avatar({ name, small }) {
   const h = [...String(name || "?")].reduce((a, ch) => (a * 31 + ch.charCodeAt(0)) % 360, 7);
@@ -109,7 +153,7 @@ function InterviewCard({ it, criteria, checklistQs = [], qaBank = [], hrCats = [
   };
 
   return (
-    <div className="pd-card pd-iv pd-fade">
+    <div className={`pd-card pd-iv pd-fade${it.round === "hr" ? " hr" : ""}`}>
       <div className="pd-iv-head">
         <div className="pd-iv-left">
           <Avatar name={c.name} />
@@ -121,6 +165,7 @@ function InterviewCard({ it, criteria, checklistQs = [], qaBank = [], hrCats = [
         </div>
         <div className="pd-iv-right">
           <RoundPill r={it.round} />
+          {s.joinOpen && s.scheduledAt && new Date(s.scheduledAt).toDateString() === new Date().toDateString() && <span className="pd-today">TODAY</span>}
           {s.scheduledAt && <div>{when(s.scheduledAt)}{s.mode ? ` · ${MODE[s.mode] || s.mode}` : ""}</div>}
           {s.meetingLink && (s.joinOpen ? <a className="pd-link" href={s.meetingLink} target="_blank" rel="noreferrer">Join meeting →</a> : <span className="pd-muted" title="This round is over for this candidate">Meeting closed</span>)}
           {s.office && <div>{s.office}</div>}
@@ -299,10 +344,12 @@ export default function PanelInterviews() {
   const shortlist = items.filter((i) => (i.allFeedback || []).some((f) => f.final) || ["approval", "offered"].includes(i.stage));
   const upcoming = items.filter((i) => i.active && i.schedule.scheduledAt).sort((a, b) => String(a.schedule.scheduledAt).localeCompare(String(b.schedule.scheduledAt))).slice(0, 5);
   const waiting = items.filter(needsMine);
+  const nextUp = upcoming.find((i) => new Date(i.schedule.scheduledAt).getTime() >= Date.now() - 30 * 60000) || null;
+  const ringP = useCountUp(progress, 900);
 
   const statCards = [
-    ["", "Assigned candidates", counts.assigned, "#0a1f3d"], ["", "Pending interviews", counts.pending, "#b45309"], ["", "Completed evaluations", counts.done, "#15803d"],
-    ["", "Selected", counts.selected, "#16a34a"], ["", "On hold", counts.hold, "#d97706"], ["", "Rejected", counts.rejected, "#dc2626"],
+    ["users", "Assigned candidates", counts.assigned, "#0a1f3d"], ["clock", "Pending interviews", counts.pending, "#b45309"], ["done", "Completed evaluations", counts.done, "#15803d"],
+    ["star", "Selected", counts.selected, "#16a34a"], ["pause", "On hold", counts.hold, "#d97706"], ["x", "Rejected", counts.rejected, "#dc2626"],
   ];
   const seg = (n) => (counts.assigned ? (n / counts.assigned) * 100 : 0);
   const counted = counts.selected + counts.hold + counts.rejected;
@@ -314,16 +361,23 @@ export default function PanelInterviews() {
         <div>
           <span className="pd-eyebrow">INTERVIEWER PANEL</span>
           <div className="pd-title" role="heading" aria-level={1}>Panel Dashboard</div>
-          <div className="pd-hero-sub">{company?.companyName}{data?.member?.name ? ` · ${data.member.name}` : ""}</div>
+          <div className="pd-hero-sub">{greeting()}{data?.member?.name ? `, ${String(data.member.name).split(" ")[0]}` : ""}{company?.companyName ? ` · ${company.companyName}` : ""}</div>
           <div className="pd-chips">
             {data?.member?.responsibility && <span className="pd-chip">{data.member.responsibility}</span>}
             {data?.member?.limit ? <span className="pd-chip">{counts.assigned} of {data.member.limit} interviews allocated</span> : <span className="pd-chip">{counts.assigned} allocated</span>}
             {counts.pending > 0 && <span className="pd-chip">{counts.pending} awaiting your feedback</span>}
           </div>
+          {nextUp && (
+            <div className="pd-next">
+              <span className="pd-next-dot" aria-hidden="true" />
+              <div className="pd-next-main"><small>UP NEXT</small><b>{nextUp.candidate.name}</b><span>{relWhen(nextUp.schedule.scheduledAt)} · {roundName(nextUp.round)}</span></div>
+              {nextUp.schedule.meetingLink && nextUp.schedule.joinOpen && <a className="pd-next-join" href={nextUp.schedule.meetingLink} target="_blank" rel="noreferrer">Join</a>}
+            </div>
+          )}
         </div>
         <div className="pd-hero-right">
-          <div className="pd-ring" style={{ "--p": progress }} title="Evaluations completed">
-            <div className="pd-ring-in"><div><b>{progress}%</b><small>EVALUATED</small></div></div>
+          <div className="pd-ring" style={{ "--p": ringP }} title="Evaluations completed">
+            <div className="pd-ring-in"><div><b>{ringP}%</b><small>EVALUATED</small></div></div>
           </div>
           <button type="button" className="pd-signout" onClick={logout}>Sign out</button>
         </div>
@@ -343,11 +397,7 @@ export default function PanelInterviews() {
         {tab === "dashboard" && (
           <>
             <div className="pd-stats">
-              {statCards.map(([, label, v, c]) => (
-                <div key={label} className="pd-stat" style={{ "--c": c }}>
-                  <b>{v}</b><span>{label}</span>
-                </div>
-              ))}
+              {statCards.map(([icon, label, v, c]) => <StatCard key={label} icon={icon} label={label} value={v} color={c} />)}
             </div>
             <div className="pd-card" style={{ marginTop: 14 }}>
               <h3 className="pd-h">Candidate pipeline <small>{counts.assigned} total</small></h3>
@@ -382,8 +432,8 @@ export default function PanelInterviews() {
                   return (
                     <div key={key(i)} className="pd-row">
                       <div className="pd-datechip"><b>{d.getDate()}</b><small>{d.toLocaleString("en-IN", { month: "short" })}</small></div>
-                      <div className="pd-row-main"><b>{i.candidate.name}</b><span className="pd-muted">{timeOf(i.schedule.scheduledAt)} · {roundName(i.round)}</span></div>
-                      {i.schedule.meetingLink && <a className="pd-link" href={i.schedule.meetingLink} target="_blank" rel="noreferrer">Join →</a>}
+                      <div className="pd-row-main"><b>{i.candidate.name}</b><span className="pd-muted">{relWhen(i.schedule.scheduledAt)} · {roundName(i.round)}</span></div>
+                      {i.schedule.meetingLink && i.schedule.joinOpen && <a className="pd-link" href={i.schedule.meetingLink} target="_blank" rel="noreferrer">Join →</a>}
                     </div>
                   );
                 }) : <div className="pd-muted">No interviews scheduled yet.</div>}

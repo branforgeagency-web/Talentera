@@ -372,6 +372,7 @@ export default function ClaudeMockInterviewBot({ candidateData, onCompleted }) {
       candidateStreamRef.current = stream;
       if (candidateVideoRef.current) {
         candidateVideoRef.current.srcObject = stream;
+        candidateVideoRef.current.play?.().catch(() => {});
       }
       setCameraReady(true);
       setCameraError("");
@@ -385,6 +386,34 @@ export default function ClaudeMockInterviewBot({ candidateData, onCompleted }) {
       );
     }
   }
+
+  // The camera starts while the interview session is still being created, so the <video> may not
+  // be on screen yet when the stream arrives. Attach the stream (and start playback) as soon as
+  // both exist - otherwise the panel stays blank even though the proctoring badges say LIVE.
+  useEffect(() => {
+    const video = candidateVideoRef.current;
+    const stream = candidateStreamRef.current;
+    if (!cameraReady || !video || !stream) return;
+    if (video.srcObject !== stream) video.srcObject = stream;
+    video.play?.().catch(() => {});
+  }, [cameraReady, step]);
+
+  // Self-heal while the interview runs: if the camera stream was stopped by something else, restart it;
+  // if the video was detached or paused (a re-render, a tab change), attach and play it again.
+  useEffect(() => {
+    if (step !== "interview" || !cameraReady) return undefined;
+    const id = setInterval(() => {
+      const video = candidateVideoRef.current;
+      const stream = candidateStreamRef.current;
+      const track = stream && stream.getVideoTracks()[0];
+      if (!stream || !track || track.readyState === "ended") { startCandidateCamera(); return; }
+      if (video) {
+        if (video.srcObject !== stream) video.srcObject = stream;
+        if (video.paused) video.play?.().catch(() => {});
+      }
+    }, 1500);
+    return () => clearInterval(id);
+  }, [step, cameraReady]);
 
   function stopCandidateCamera() {
     if (candidateStreamRef.current) {
@@ -1577,6 +1606,7 @@ export default function ClaudeMockInterviewBot({ candidateData, onCompleted }) {
                   autoPlay
                   playsInline
                   muted
+                  onLoadedMetadata={(e) => e.currentTarget.play().catch(() => {})}
                   style={{
                     width: "100%",
                     height: "100%",
