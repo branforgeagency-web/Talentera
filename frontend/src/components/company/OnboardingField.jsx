@@ -10,6 +10,7 @@ import DeptGroupField from "./DeptGroupField.jsx";
 import ProjectsField from "./ProjectsField.jsx";
 import { multiHasOther, multiOtherText, multiToggleOther, multiSetOther } from "../../utils/otherOption.js";
 
+import Icon from "../Icon.jsx";
 const TAG_LABEL = { must: "MUST", opt: "OPT", cond: "COND" };
 
 const VALIDATORS = {
@@ -207,7 +208,7 @@ export default function OnboardingField({ item, value, onSave, stageId, showStag
     >
       {isRejectedField && (
         <div style={{ fontSize: 11, color: "#DC2626", fontWeight: 800, background: "#FEE2E2", padding: "6px 10px", borderRadius: 6, marginBottom: 8, border: "1px solid #FCA5A5" }}>
-          🔴 REVISION REQUIRED BY AUDITOR: Uploaded document image was marked invalid. Please re-upload a clear file.
+          <Icon name="dot-red" gap />REVISION REQUIRED BY AUDITOR: Uploaded document image was marked invalid. Please re-upload a clear file.
         </div>
       )}
       <div className="conb-field-head">
@@ -217,13 +218,13 @@ export default function OnboardingField({ item, value, onSave, stageId, showStag
         </label>
         {isLockedByPlan ? (
           <span className="conb-field-tag" style={{ background: "#FEF3C7", color: "#92400E", border: "1px solid #FDE68A", fontWeight: 800 }}>
-            💎 ENTERPRISE TIER
+            <Icon name="gem" gap />ENTERPRISE TIER
           </span>
         ) : isFilled ? (
           <div className="conb-field-check">✓</div>
-        ) : item.tag === "must" ? null : (
+        ) : item.tag === "cond" ? (
           <span className="conb-field-tag" style={badgeStyle(item.tag)}>{TAG_LABEL[item.tag]}</span>
-        )}
+        ) : null /* mandatory fields show the red * beside the label; optional fields show nothing */}
       </div>
 
       {isLockedByPlan ? (
@@ -231,7 +232,7 @@ export default function OnboardingField({ item, value, onSave, stageId, showStag
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 12 }}>
             <div>
               <div style={{ fontSize: 13, fontWeight: 700, color: "#1E293B", display: "flex", alignItems: "center", gap: 6 }}>
-                <span>🔒</span> Locked on {companyPlan === "growth" ? "Growth Tier" : "Free Tier"}
+                <span><Icon name="lock" /></span> Locked on {companyPlan === "growth" ? "Growth Tier" : "Free Tier"}
               </div>
               <div style={{ fontSize: 12, color: "#64748B", marginTop: 3, lineHeight: 1.4 }}>
                 {stageId === "5"
@@ -546,7 +547,7 @@ export default function OnboardingField({ item, value, onSave, stageId, showStag
       {item.desc && <div className="conb-field-desc">{item.desc}</div>}
       {isRequiredError && (
         <div className="error-text" style={{ color: "#EF4444", fontWeight: 700, marginTop: 4, display: "flex", alignItems: "center", gap: 4 }}>
-          <span>⚠️ Required input: Please fill out {item.name} in this section.</span>
+          <span><Icon name="alert" gap />Required input: Please fill out {item.name} in this section.</span>
         </div>
       )}
       {error && <div className="error-text">{error}</div>}

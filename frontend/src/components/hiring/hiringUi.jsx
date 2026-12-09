@@ -1,10 +1,12 @@
 import React from "react";
+import "../../styles/companyMain.css";
 
 export const STAGE_META = {
   applied: { label: "Applied", bg: "#F1F5F9", color: "#334155" },
   exam: { label: "Round 1 · Exam", bg: "#DBEAFE", color: "#1D4ED8" },
   technical: { label: "Round 2 · Technical", bg: "#EDE9FE", color: "#6D28D9" },
   hr: { label: "Round 3 · HR", bg: "#FEF3C7", color: "#B45309" },
+  custom: { label: "Extra round", bg: "#CCFBF1", color: "#0F766E" },
   approval: { label: "Awaiting approval", bg: "#FFEDD5", color: "#C2410C" },
   offered: { label: "Offered", bg: "#DCFCE7", color: "#166534" },
   hold: { label: "On hold", bg: "#FEF9C3", color: "#854D0E" },
@@ -13,19 +15,19 @@ export const STAGE_META = {
 
 export function StageBadge({ stage }) {
   const m = STAGE_META[stage] || STAGE_META.applied;
-  return <span style={{ background: m.bg, color: m.color, padding: "2px 9px", borderRadius: 6, fontSize: 11, fontWeight: 800, whiteSpace: "nowrap" }}>{m.label}</span>;
+  return <span className="hx-pill" style={{ background: m.bg, color: m.color }}>{m.label}</span>;
 }
 
 export function Pill({ children, bg = "#F1F5F9", color = "#334155" }) {
-  return <span style={{ background: bg, color, padding: "2px 8px", borderRadius: 6, fontSize: 11, fontWeight: 800, whiteSpace: "nowrap" }}>{children}</span>;
+  return <span className="hx-pill" style={{ background: bg, color }}>{children}</span>;
 }
 
 export function Card({ title, right, children, style }) {
   return (
-    <div style={{ background: "#fff", border: "1px solid #E2E8F0", borderRadius: 12, padding: 16, marginBottom: 14, ...style }}>
+    <div className="hx-card" style={style}>
       {(title || right) && (
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 8, marginBottom: 10 }}>
-          <h3 style={{ margin: 0, fontSize: 14, fontWeight: 800, color: "var(--navy, #0A1F3D)" }}>{title}</h3>
+        <div className="hx-card-head">
+          <h3>{title}</h3>
           <div>{right}</div>
         </div>
       )}
@@ -36,10 +38,10 @@ export function Card({ title, right, children, style }) {
 
 export function Btn({ children, onClick, kind = "navy", disabled, small, style, type = "button", title }) {
   const kinds = {
-    navy: { background: "var(--navy, #0A1F3D)", color: "#fff", border: "1px solid var(--navy, #0A1F3D)" },
-    gold: { background: "var(--gold, #E5A82E)", color: "#0A1F3D", border: "1px solid var(--gold, #E5A82E)" },
-    ghost: { background: "#fff", color: "#334155", border: "1px solid #CBD5E1" },
-    green: { background: "#15803D", color: "#fff", border: "1px solid #15803D" },
+    navy: { background: "linear-gradient(135deg,#0A1F3D,#15294A)", color: "#fff", border: "1px solid #0A1F3D" },
+    gold: { background: "linear-gradient(135deg,#F5C95B,#E5A823)", color: "#0A1F3D", border: "1px solid #E5A823" },
+    ghost: { background: "#fff", color: "#334155", border: "1px solid #D9D0BE" },
+    green: { background: "linear-gradient(135deg,#16A34A,#15803D)", color: "#fff", border: "1px solid #15803D" },
     red: { background: "#fff", color: "#B91C1C", border: "1px solid #FCA5A5" },
   };
   return (
@@ -48,19 +50,20 @@ export function Btn({ children, onClick, kind = "navy", disabled, small, style, 
       title={title}
       onClick={onClick}
       disabled={disabled}
-      style={{ ...kinds[kind], padding: small ? "5px 10px" : "8px 14px", borderRadius: 8, fontSize: small ? 11.5 : 12.5, fontWeight: 800, cursor: disabled ? "not-allowed" : "pointer", opacity: disabled ? 0.55 : 1, ...style }}
+      className="hx-btn"
+      style={{ ...kinds[kind], padding: small ? "6px 12px" : "9px 16px", borderRadius: 10, fontSize: small ? 11.5 : 12.5, fontWeight: 800, cursor: disabled ? "not-allowed" : "pointer", opacity: disabled ? 0.55 : 1, ...style }}
     >
       {children}
     </button>
   );
 }
 
-export const inputStyle = { padding: "7px 10px", fontSize: 12.5, borderRadius: 8, border: "1px solid #CBD5E1", background: "#fff", boxSizing: "border-box" };
+export const inputStyle = { padding: "8px 11px", fontSize: 12.5, borderRadius: 10, border: "1px solid #E3DAC7", background: "#fff", boxSizing: "border-box" };
 
 export function Field({ label, children, style }) {
   return (
     <label style={{ display: "block", ...style }}>
-      <span style={{ display: "block", fontSize: 10.5, fontWeight: 800, color: "#64748B", letterSpacing: "0.04em", marginBottom: 4 }}>{label}</span>
+      <span className="hx-label">{label}</span>
       {children}
     </label>
   );
@@ -68,11 +71,11 @@ export function Field({ label, children, style }) {
 
 export function Modal({ title, onClose, children, width = 560 }) {
   return (
-    <div style={{ position: "fixed", inset: 0, background: "rgba(15,23,42,0.55)", zIndex: 9999, display: "flex", alignItems: "center", justifyContent: "center", padding: 16 }} onClick={onClose}>
-      <div style={{ background: "#fff", borderRadius: 14, padding: 22, width: "100%", maxWidth: width, maxHeight: "90vh", overflowY: "auto" }} onClick={(e) => e.stopPropagation()}>
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 12 }}>
-          <h3 style={{ margin: 0, fontSize: 16, fontWeight: 800, color: "var(--navy, #0A1F3D)" }}>{title}</h3>
-          <button type="button" onClick={onClose} style={{ border: "none", background: "transparent", fontSize: 20, cursor: "pointer", color: "#64748B" }}>×</button>
+    <div className="hx-overlay" onClick={onClose}>
+      <div className="hx-modal" style={{ maxWidth: width }} onClick={(e) => e.stopPropagation()}>
+        <div className="hx-modal-head">
+          <h3>{title}</h3>
+          <button type="button" onClick={onClose} aria-label="Close"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round"><path d="M18 6 6 18M6 6l12 12" /></svg></button>
         </div>
         {children}
       </div>
@@ -83,11 +86,11 @@ export function Modal({ title, onClose, children, width = 560 }) {
 export function Table({ head, children, empty }) {
   const rows = React.Children.toArray(children);
   return (
-    <div style={{ overflowX: "auto" }}>
+    <div className="hx-table">
       <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 12.5, textAlign: "left" }}>
         <thead>
-          <tr style={{ background: "var(--navy, #0A1F3D)", color: "#fff" }}>
-            {head.map((h, i) => <th key={i} style={{ padding: "9px 10px", fontSize: 11, letterSpacing: "0.03em", whiteSpace: "nowrap" }}>{h}</th>)}
+          <tr>
+            {head.map((h, i) => <th key={i} style={{ padding: "9px 10px", whiteSpace: "nowrap" }}>{h}</th>)}
           </tr>
         </thead>
         <tbody>

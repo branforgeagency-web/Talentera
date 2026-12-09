@@ -6,6 +6,7 @@ import "../styles/forAcademies.css";
 import { startOtpWidget } from "../utils/msg91Widget.js";
 import { safeJson } from "../utils/safeJson.js";
 
+import Icon from "../components/Icon.jsx";
 export default function ForAcademies() {
   const navigate = useNavigate();
   const [authMode, setAuthMode] = useState("signup"); // "signup" | "login"
@@ -278,7 +279,7 @@ export default function ForAcademies() {
                   marginBottom: 12,
                 }}
               >
-                🎓 Academy Login
+                <Icon name="graduation" gap />Academy Login
               </div>
               <div style={{ cursor: "pointer" }} onClick={() => navigate("/")}>
                 <img src="/logo-white.png" alt="Talentera — The Era of Talent Begins Here" style={{ height: 40, width: "auto" }} />

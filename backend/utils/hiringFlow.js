@@ -10,13 +10,14 @@ const STAGE_TO_STATUS = {
   exam: "shortlisted",
   technical: "interviewing",
   hr: "interviewing",
+  custom: "interviewing",
   approval: "interviewing",
   offered: "hired",
   hold: "on_hold",
   rejected: "rejected",
 };
 
-const STAGES = ["applied", "exam", "technical", "hr", "approval", "offered", "hold", "rejected"];
+const STAGES = ["applied", "exam", "technical", "hr", "custom", "approval", "offered", "hold", "rejected"];
 
 function ensureHiring(app) {
   if (!app.hiring || typeof app.hiring !== "object") app.hiring = {};
@@ -26,11 +27,54 @@ function ensureHiring(app) {
 }
 
 const ROUND_ORDER = ["exam", "technical", "hr"];
-const roundOn = (setup, r) => !setup || !setup.workflow || setup.workflow[r] !== false;
+const CR = require("./customRounds");
+const roundOn = (setup, r) => {
+  if (CR.isCustomKey(r)) {
+    const def = CR.findRound(setup, r);
+    return !!def && def.enabled !== false && !(setup.workflow && setup.workflow[r] === false);
+  }
+  return !setup || !setup.workflow || setup.workflow[r] !== false;
+};
 /** First enabled round after `from` (null = before the first round); "approval" when none are left. */
+/** The rounds in the order this company runs them: the assessment first, then technical/HR in the admin's chosen order. */
+/** Every order the admin may choose for the three built-in stages. The first two are the original "technical, then HR" / "HR, then technical" (assessment first). */
+const ORDERS = {
+  technical_first: ["exam", "technical", "hr"],
+  hr_first: ["exam", "hr", "technical"],
+  tech_exam_hr: ["technical", "exam", "hr"],
+  tech_hr_exam: ["technical", "hr", "exam"],
+  hr_exam_tech: ["hr", "exam", "technical"],
+  hr_tech_exam: ["hr", "technical", "exam"],
+};
+const ORDER_KEYS = Object.keys(ORDERS);
+const orderKeyOf = (seq) => ORDER_KEYS.find((k) => ORDERS[k].join() === seq.join()) || "technical_first";
+const roundSequence = (setup) => {
+  const base = ORDERS[setup && setup.roundOrder] || ROUND_ORDER;
+  const extra = CR.roundsOf(setup);
+  if (!extra.length) return base;
+  // each extra round runs right after the built-in round it is attached to (several on one round keep their saved order)
+  return base.flatMap((r) => [r, ...extra.filter((c) => c.after === r).map((c) => CR.keyFor(c.id))]);
+};
 function nextRound(setup, from) {
-  const start = from ? ROUND_ORDER.indexOf(from) + 1 : 0;
-  return ROUND_ORDER.slice(start).find((r) => roundOn(setup, r)) || "approval";
+  const seq = roundSequence(setup);
+  if (from && seq.indexOf(from) === -1) return "approval"; // a round that was removed while a candidate was in it
+  const start = from ? seq.indexOf(from) + 1 : 0;
+  return seq.slice(start).find((r) => roundOn(setup, r)) || "approval";
+}
+
+const JOB_KEYS = ["workflow", "roundOrder", "examCutoffPct", "technicalCutoffPct", "hrCutoffPct", "technicalDurationMin", "hrDurationMin", "technicalMaxMarks", "hrMaxMarks", "assessmentType"];
+/** The setup that applies to one job opening: the company-wide values with that job's overrides on top. */
+function forJob(setup, jobId) {
+  const s = (setup && typeof setup.toObject === "function" ? setup.toObject() : setup) || {};
+  const o = (jobId && s.jobConfigs && s.jobConfigs[jobId]) || null;
+  const out = {};
+  JOB_KEYS.forEach((k) => { if (s[k] !== undefined) out[k] = s[k]; });
+  if (s.mandatory && typeof s.mandatory === "object") out.mandatory = s.mandatory; // company-wide: a mandatory stage can't be switched off for a job
+  if (Array.isArray(s.customRounds)) out.customRounds = s.customRounds; // company-wide; a job can only switch one off via workflow["custom:<id>"]
+  if (!o) return out;
+  JOB_KEYS.forEach((k) => { if (o[k] !== undefined && o[k] !== null && k !== "workflow") out[k] = o[k]; });
+  if (o.workflow) out.workflow = { ...(out.workflow || {}), ...o.workflow };
+  return out;
 }
 
 function setStage(app, stage) {
@@ -171,5 +215,5 @@ function gradeExam(questions, answers) {
 
 module.exports = {
   STAGES, STAGE_TO_STATUS, ensureHiring, setStage, audit, randomToken, buildMeetingLink,
-  pickPanel, pickHr, nextRound, roundOn, compositeScore, notifyCandidate, runParallel, gradeExam, pct, candidateText,
+  pickPanel, pickHr, nextRound, roundSequence, ORDERS, ORDER_KEYS, orderKeyOf, forJob, JOB_KEYS, roundOn, compositeScore, notifyCandidate, runParallel, gradeExam, pct, candidateText,
 };

@@ -5,6 +5,7 @@ import DocumentVaultModal from "../DocumentVaultModal.jsx";
 import AiProctoringScreen from "../AiProctoringScreen.jsx";
 import { getDomainSections, getDomainQuestions, DOMAIN_ASSESSMENT_SECTIONS } from "../../data/domainAssessmentBanks";
 
+import Icon from "../Icon.jsx";
 const renderSecIcon = (ic) => (
   <i className={`fa-solid ${typeof ic === "string" && ic.startsWith("fa-") ? ic : "fa-circle-dot"}`} />
 );
@@ -1471,7 +1472,7 @@ export default function Stage4Assessment({ stage, existingData, candidate, onSav
 
             <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginBottom: 16 }}>
               <span style={{ background: "rgba(255,255,255,0.14)", padding: "5px 12px", borderRadius: 20, fontSize: 10.5, fontWeight: 700, letterSpacing: 1.2, textTransform: "uppercase", backdropFilter: "blur(6px)" }}>
-                STAGE 04 OF 07 · {isCompleted ? "COMPLETED" : "ACTIVE"}
+                CAREER READINESS · ASSESSMENT · {isCompleted ? "COMPLETED" : "ACTIVE"}
               </span>
               <span style={{ background: "var(--gold)", color: "var(--navy)", padding: "5px 12px", borderRadius: 20, fontSize: 10.5, fontWeight: 800, letterSpacing: 1.2, textTransform: "uppercase" }}>
                 +20 POINTS
@@ -2359,7 +2360,7 @@ export default function Stage4Assessment({ stage, existingData, candidate, onSav
                           boxShadow: "0 6px 16px rgba(245,180,26,0.35)",
                         }}
                       >
-                        🚀 Launch Retake Assessment (Attempt {nextAttemptNumber})
+                        <Icon name="rocket" gap />Launch Retake Assessment (Attempt {nextAttemptNumber})
                       </button>
                       <div style={{ marginTop: 8, fontSize: 11.5, color: "#86EFAC", fontWeight: 700 }}>
                         ✓ Retake unlocked! Complete hardware check to start Attempt {nextAttemptNumber}.
@@ -2384,7 +2385,7 @@ export default function Stage4Assessment({ stage, existingData, candidate, onSav
                           boxShadow: "0 6px 16px rgba(245,180,26,0.35)",
                         }}
                       >
-                        {unlockingPaid ? "Unlocking..." : `💳 Unlock Paid Retake (₹500) · Attempt ${nextAttemptNumber}`}
+                        {unlockingPaid ? "Unlocking..." : `Unlock Paid Retake (₹500) · Attempt ${nextAttemptNumber}`}
                       </button>
                       <div style={{ marginTop: 8, fontSize: 11.5, color: "#FFF6E0" }}>
                         Free retakes exhausted. Paid retakes can be taken <b>anytime</b> without cooldown restrictions.
@@ -2734,7 +2735,7 @@ export default function Stage4Assessment({ stage, existingData, candidate, onSav
                   <div style={{ fontSize: 12.5, fontWeight: 800, color: "var(--navy)", marginBottom: 8, display: "flex", justifyContent: "space-between", alignItems: "center" }}>
                     <span>Recorded Attempts History ({attemptsList.length} attempt{attemptsList.length > 1 ? "s" : ""}):</span>
                     <span style={{ fontSize: 11, color: "#15803D", fontWeight: 700 }}>
-                      👑 Best Score: {Math.max(...attemptsList.map((a) => Number(a.score) || 0))}% (Shown to Companies)
+                      <Icon name="crown" gap />Best Score: {Math.max(...attemptsList.map((a) => Number(a.score) || 0))}% (Shown to Companies)
                     </span>
                   </div>
                   <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>

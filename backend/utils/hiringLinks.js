@@ -11,12 +11,13 @@ const STAGE_META = {
   exam: { label: "Online exam", event: "shortlisted", college: "SHORTLISTED" },
   technical: { label: "Technical interview", event: "interview_scheduled", college: "INTERVIEW_SCHEDULED" },
   hr: { label: "HR round", event: "interview_scheduled", college: "INTERVIEW_SCHEDULED" },
+  custom: { label: "Interview round", event: "interview_scheduled", college: "INTERVIEW_SCHEDULED" },
   approval: { label: "Management approval", event: null, college: "INTERVIEW_SCHEDULED" },
   offered: { label: "Offer released", event: "offer_extended", college: "OFFER_EXTENDED" },
   hold: { label: "On hold", event: "on_hold", college: null },
   rejected: { label: "Not selected", event: "rejected", college: "REJECTED" },
 };
-const ACTIVE_STAGES = ["exam", "technical", "hr", "approval", "offered"];
+const ACTIVE_STAGES = ["exam", "technical", "hr", "custom", "approval", "offered"];
 const PRIORITY = ["offered", "approval", "hr", "technical", "exam", "hold", "rejected"];
 
 function linkKey(h) {

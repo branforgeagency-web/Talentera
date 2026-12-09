@@ -84,56 +84,56 @@ function renderInlineOtpModal(config) {
   `;
 
   modalContainer.innerHTML = `
-    <div style="
-      background: linear-gradient(135deg, #0A1F3D 0%, #152A4A 100%);
-      border: 1px solid rgba(229,168,46,0.35);
-      box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.7);
-      border-radius: 20px;
-      padding: 36px 32px;
-      max-width: 440px;
-      width: 90%;
-      color: #FAF7F0;
-      text-align: center;
-      position: relative;
-      animation: modalFadeIn 0.25s ease-out;
-    ">
-      <style>
-        @keyframes modalFadeIn {
-          from { opacity: 0; transform: scale(0.95) translateY(10px); }
-          to { opacity: 1; transform: scale(1) translateY(0); }
-        }
-        .otp-digit-input {
-          width: 44px;
-          height: 52px;
-          font-size: 22px;
-          font-weight: 800;
-          text-align: center;
-          background: rgba(0, 0, 0, 0.4);
-          border: 1.5px solid rgba(255, 255, 255, 0.2);
-          border-radius: 10px;
-          color: #FAF7F0;
-          outline: none;
-          transition: all 0.2s;
-        }
-        .otp-digit-input:focus {
-          border-color: #E5A82E;
-          box-shadow: 0 0 0 3px rgba(229,168,46,0.25);
-          background: rgba(0, 0, 0, 0.6);
-        }
-      </style>
+ <div style="
+ background: linear-gradient(135deg, #0A1F3D 0%, #152A4A 100%);
+ border: 1px solid rgba(229,168,46,0.35);
+ box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.7);
+ border-radius: 20px;
+ padding: 36px 32px;
+ max-width: 440px;
+ width: 90%;
+ color: #FAF7F0;
+ text-align: center;
+ position: relative;
+ animation: modalFadeIn 0.25s ease-out;
+ ">
+ <style>
+ @keyframes modalFadeIn {
+ from { opacity: 0; transform: scale(0.95) translateY(10px); }
+ to { opacity: 1; transform: scale(1) translateY(0); }
+ }
+ .otp-digit-input {
+ width: 44px;
+ height: 52px;
+ font-size: 22px;
+ font-weight: 800;
+ text-align: center;
+ background: rgba(0, 0, 0, 0.4);
+ border: 1.5px solid rgba(255, 255, 255, 0.2);
+ border-radius: 10px;
+ color: #FAF7F0;
+ outline: none;
+ transition: all 0.2s;
+ }
+ .otp-digit-input:focus {
+ border-color: #E5A82E;
+ box-shadow: 0 0 0 3px rgba(229,168,46,0.25);
+ background: rgba(0, 0, 0, 0.6);
+ }
+ </style>
 
-      <div style="font-size: 32px; margin-bottom: 8px;">📧</div>
-      <h3 style="font-size: 22px; font-weight: 800; margin: 0 0 6px 0; color: #FAF7F0;">
-        ${title}
+ <div style="font-size: 32px; margin-bottom: 8px;"></div>
+ <h3 style="font-size: 22px; font-weight: 800; margin: 0 0 6px 0; color: #FAF7F0;">
+ ${title}
       </h3>
       <p style="font-size: 13px; color: rgba(255, 255, 255, 0.65); margin: 0 0 10px 0; line-height: 1.5;">
         A 6-digit verification code was sent via Email to <br/>
         <strong style="color: #E5A82E;">${email}</strong>
-      </p>
+ </p>
 
-      <div style="background: rgba(229,168,46,0.1); border: 1px dashed rgba(229,168,46,0.35); border-radius: 8px; padding: 7px 12px; font-size: 11.5px; color: #E5A82E; margin: 0 0 16px 0; line-height: 1.4; text-align: center;">
-        ✉️ Please check your <strong>Inbox</strong> and <strong>Spam / Junk</strong> folder.
-        ${initialCode ? `<div style="margin-top: 3px; font-size: 11px; opacity: 0.95;">(Development OTP: <strong>${initialCode}</strong>)</div>` : ""}
+ <div style="background: rgba(229,168,46,0.1); border: 1px dashed rgba(229,168,46,0.35); border-radius: 8px; padding: 7px 12px; font-size: 11.5px; color: #E5A82E; margin: 0 0 16px 0; line-height: 1.4; text-align: center;">
+ Please check your <strong>Inbox</strong> and <strong>Spam / Junk</strong> folder.
+ ${initialCode ? `<div style="margin-top: 3px; font-size: 11px; opacity: 0.95;">(Development OTP: <strong>${initialCode}</strong>)</div>` : ""}
       </div>
 
       <div id="otp-error-banner" style="display: none; background: rgba(248,113,113,0.15); border: 1px solid rgba(248,113,113,0.4); border-radius: 8px; padding: 10px; font-size: 12.5px; color: #F87171; margin-bottom: 16px;"></div>

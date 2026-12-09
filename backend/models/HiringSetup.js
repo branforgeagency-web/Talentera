@@ -29,8 +29,28 @@ const HiringSetupSchema = new mongoose.Schema(
       technical: { type: Boolean, default: true },
       hr: { type: Boolean, default: true },
     },
+    // Order of the two interview rounds that follow the assessment: technical then HR (default) or HR then technical.
+    // Order of the three built-in stages (see utils/hiringFlow.js ORDERS). technical_first / hr_first keep the assessment first.
+    roundOrder: { type: String, enum: ["technical_first", "hr_first", "tech_exam_hr", "tech_hr_exam", "hr_exam_tech", "hr_tech_exam"], default: "technical_first" },
+    // A mandatory stage can never be switched off (company-wide or for a single job). Everything else is optional.
+    mandatory: { type: mongoose.Schema.Types.Mixed, default: () => ({}) },
+    // Maximum marks shown for each interview round (scores are still stored as a percentage and scaled to these marks).
+    // Manual HR questions every HR interview starts with (up to 5). The five standard categories are fixed by Talentera.
+    hrManualQuestions: { type: [String], default: () => [] },
+    // Which kind of assessment the Assessment round uses: "" (any), "technical", "communication" or "ai_video". Per job via jobConfigs.
+    assessmentType: { type: String, enum: ["", "technical", "communication", "ai_video"], default: "" },
+    technicalMaxMarks: { type: Number, default: 100 },
+    hrMaxMarks: { type: Number, default: 100 },
+    // Per-job-opening overrides, keyed by jobId: { workflow, roundOrder, examCutoffPct, technicalCutoffPct, hrCutoffPct, technicalDurationMin, hrDurationMin }.
+    // Anything not set for a job falls back to the company-wide value above.
+    jobConfigs: { type: mongoose.Schema.Types.Mixed, default: {} },
+    // Extra interview rounds the company defines: [{ id, name, description, after: exam|technical|hr, mode, durationMin, cutoffPct, enabled }].
+    // See utils/customRounds.js. They run after the built-in round named in `after`.
+    customRounds: { type: mongoose.Schema.Types.Mixed, default: () => [] },
     examCutoffPct: { type: Number, default: 65 },
     technicalCutoffPct: { type: Number, default: 60 },
+    technicalDurationMin: { type: Number, default: 45 }, // planned interview length per candidate
+    hrDurationMin: { type: Number, default: 30 },
     hrCutoffPct: { type: Number, default: 60 }, // HR round pass mark (% of total HR marks)
     scorecardCriteria: { type: [String], default: () => ["Technical knowledge", "Coding accuracy", "Problem solving", "Communication"] },
     // Scorecard modes: 1) drag sliders (scorecardCriteria)  2) 10 yes/no checklist  3) interviewer Q&A bank

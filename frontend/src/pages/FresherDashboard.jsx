@@ -1,4 +1,6 @@
+import Icon from "../components/Icon.jsx";
 import React, { useState, useEffect, useRef, useCallback } from 'react';
+import WorkLocationField from '../components/WorkLocationField.jsx';
 import EmploymentFeedback from '../components/EmploymentFeedback.jsx';
 import ExperienceTracker from "../components/ExperienceTracker.jsx";
 import { useNavigate } from 'react-router-dom';
@@ -21,9 +23,13 @@ import CandidateAcademyReferralsSection from '../components/CandidateAcademyRefe
 import CompanyFullDetails from '../components/CompanyFullDetails.jsx';
 import AcademyDirectory from '../components/AcademyDirectory.jsx';
 import ChapterWebinars from '../components/ChapterWebinars.jsx';
-import { isSelfTrainedCandidate } from '../data/wizardStages';
+import { isSelfTrainedCandidate, getStage } from '../data/wizardStages';
+import CareerReadiness from '../components/careerReadiness/CareerReadiness.jsx';
+import Stage7Resume from '../components/wizard/Stage7Resume.jsx';
+import { careerReadinessStatus, CAREER_READINESS_LABEL } from '../utils/careerReadiness.js';
 import './CandidateDashboard.css';
-import ProfileSwitcher from '../components/ProfileSwitcher.jsx';
+import './CandidateModern.css';
+import './CandidateTheme.css';
 
 // Points are earned only for what the candidate has actually done - being marked "completed",
 // or having chosen a path, is not evidence on its own. Keep these rules in sync with
@@ -263,13 +269,15 @@ export default function FresherDashboard({ profile: propProfile, onEditStage }) 
   }, []);
   const { logout } = useAuth();
   const [activeTab, setActiveTab] = useState('dashboard');
+  const [readinessSub, setReadinessSub] = useState('assessment');
+  const [resumeSub, setResumeSub] = useState('studio');
   const [companyFilter, setCompanyFilter] = useState('all');
   const [companyDetailApp, setCompanyDetailApp] = useState(null); // application shown in the My Companies detail popup
   const PROFILE_GROUP = ['dashboard', 'profile', 'documents', 'resumes', 'companydetails', 'academydirectory', 'ceuwebinars'];
   // Which hiring round the company has this candidate in (from the company's Hiring Rounds pipeline)
   const roundLabel = (app) => {
     const st = app?.hiringSummary?.stage;
-    return ({ exam: 'Round 1 · Exam', technical: 'Round 2 · Technical', hr: 'Round 3 · HR', approval: 'Final approval', offered: 'Offer sent', hold: 'On hold' })[st] || '';
+    return ({ exam: 'Round 1 · Exam', technical: 'Round 2 · Technical', hr: 'Round 3 · HR', custom: 'Interview round', approval: 'Final approval', offered: 'Offer sent', hold: 'On hold' })[st] || '';
   };
   const [respondingOffer, setRespondingOffer] = useState(false);
   const respondToOffer = async (app, accept) => {
@@ -352,6 +360,17 @@ export default function FresherDashboard({ profile: propProfile, onEditStage }) 
 
   // Helper to open the Candidate 7 Stages Dashboard / Wizard at any specific stage
   const handleOpenStagesWizard = (stageNum = 1) => {
+    // Stages 4-6 now live in Career Readiness and Stage 7 (Resume) in My Profile > My Resumes, inside this dashboard.
+    if (stageNum >= 4 && stageNum <= 6) {
+      setReadinessSub({ 4: 'assessment', 5: 'video', 6: 'live' }[stageNum]);
+      setActiveTab('readiness');
+      return;
+    }
+    if (stageNum >= 7) {
+      setResumeSub('studio');
+      setActiveTab('resumes');
+      return;
+    }
     try {
       localStorage.setItem('talentera_active_stage', String(stageNum));
     } catch (e) {}
@@ -592,11 +611,11 @@ export default function FresherDashboard({ profile: propProfile, onEditStage }) 
       Boolean(profile?.stage6?.skipped) ||
       ((s6Path === 'd' || s6Path.includes('none') || s6Path === 'no_exposure') && !((profile?.stage6?.totalCharts || 0) > 0))
     );
-  const removedStageNums = new Set();
-  if (stage6NotApplicable) removedStageNums.add(6);
-  const totalStageCount = 7 - removedStageNums.size;
-  const wizardStageTotal = 7; // stages shown in the wizard sidebar
-  const coreStagesCompleted = completedStages.filter((n) => n <= 7 && !removedStageNums.has(n)).length;
+  // Initial Registration = stages 1-3 only; Career Readiness (4-6) and Resume (7) are completed from this dashboard.
+  const totalStageCount = 3;
+  const wizardStageTotal = 3;
+  const coreStagesCompleted = completedStages.filter((n) => n >= 1 && n <= 3).length;
+  const readiness = careerReadinessStatus(profile);
   const stagesLeft = Math.max(0, totalStageCount - coreStagesCompleted);
   const candidateName = profile?.stage1?.fullName || profile?.stage1?.fullname || profile?.fullname || (profile?.email ? profile.email.split('@')[0] : 'Candidate');
   const candidateEmail = profile?.email || '';
@@ -648,6 +667,17 @@ export default function FresherDashboard({ profile: propProfile, onEditStage }) 
 
   const appliedJobIds = new Set(applications.map((a) => a.jobId));
   // Keep My Companies / Applications / Offers in step with what happened in Hiring Rounds or on the company side
+  // Career Readiness / Resume Studio save results: merge the payload, then reload the authoritative profile
+  const handleProfilePayload = async (data) => {
+    const flat = (p) => (p && p.candidate ? { ...p.candidate, score: p.score, verificationScore: p.score, stageScores: p.stageScores } : p);
+    if (data && data.candidate) setProfile((prev) => ({ ...(prev || {}), ...flat(data) }));
+    try {
+      const r = await api.get('/candidate/me');
+      if (r.data) setProfile(flat(r.data));
+    } catch (e) { /* keep the merged payload */ }
+    try { await fetchDashboardData(); } catch (e) { /* ignore */ }
+  };
+
   const refreshApplications = useCallback(async () => {
     try {
       const r = await api.get('/candidate/applications?profileType=fresher');
@@ -810,7 +840,6 @@ export default function FresherDashboard({ profile: propProfile, onEditStage }) 
         </div>
 
         <div className="top-actions">
-          <ProfileSwitcher />
           {/* 7 Stages Verification Dashboard Topbar Action */}
           <button
             type="button"
@@ -819,7 +848,7 @@ export default function FresherDashboard({ profile: propProfile, onEditStage }) 
             title="Open Candidate 7 Stages Verification Wizard"
           >
             <span className="stages-icon-pulse"><i className="fa-solid fa-bolt" /></span>
-            <span>{wizardStageTotal} Stages Dashboard</span>
+            <span>Initial Registration</span>
             <span className="stages-count-pill">{coreStagesCompleted}/{totalStageCount} Done</span>
           </button>
 
@@ -920,7 +949,7 @@ export default function FresherDashboard({ profile: propProfile, onEditStage }) 
             <div className="sb-swb-top">
               <div className="sb-swb-icon-wrap"><i className="fa-solid fa-bolt" /></div>
               <div className="sb-swb-text">
-                <div className="sb-swb-title">{wizardStageTotal} Stages Dashboard</div>
+                <div className="sb-swb-title">Initial Registration</div>
                 <div className="sb-swb-sub">{coreStagesCompleted}/{totalStageCount} Completed · {profileScore} pts</div>
               </div>
             </div>
@@ -928,7 +957,7 @@ export default function FresherDashboard({ profile: propProfile, onEditStage }) 
               <div className="sb-swb-bar-fill" style={{ width: `${Math.round((coreStagesCompleted / totalStageCount) * 100)}%` }}></div>
             </div>
             <div className="sb-swb-action">
-              <span>{stagesLeft === 0 ? `Review / Edit ${totalStageCount} Stages` : `Complete ${totalStageCount} Stages`}</span>
+              <span>{stagesLeft === 0 ? 'Review / Edit Registration' : 'Complete Initial Registration'}</span>
               <span className="sb-swb-arrow">→</span>
             </div>
           </div>
@@ -940,6 +969,16 @@ export default function FresherDashboard({ profile: propProfile, onEditStage }) 
                 <span className="ico"><i className="fa-solid fa-user" /></span>
                 <span>My Profile</span>
                 <span className="badge green">{profileScore}/100</span>
+              </div>
+              <div data-tab="readiness" className={'sb-item ' + (activeTab === 'readiness' ? 'active' : '')} onClick={() => setActiveTab('readiness')} title="Assessment, Communication & Video and Live Chart">
+                <span className="ico"><i className="fa-solid fa-rocket" /></span>
+                <span>{CAREER_READINESS_LABEL}</span>
+                {readiness.gated && <span className={'badge ' + (readiness.complete ? 'green' : 'gold')}>{readiness.completed}/{readiness.total}</span>}
+              </div>
+              <div data-tab="workexp" className="sb-item sb-muted" aria-disabled="true" title="Work Experience is available for experienced candidates" onClick={() => setActiveTab('workexp')}>
+                <span className="ico"><i className="fa-solid fa-briefcase" /></span>
+                <span>Work Experience</span>
+                <span className="badge"><i className="fa-solid fa-lock" /></span>
               </div>
             </div>
           </div>
@@ -1042,7 +1081,7 @@ export default function FresherDashboard({ profile: propProfile, onEditStage }) 
               <span className="wh-chip"><i className="fa-solid fa-location-dot" style={{ marginRight: 5 }} />{profile?.stage1?.city || 'Location not set'}</span>
             </div>
 
-            {/* Prominent Hero Action Buttons to Open {wizardStageTotal} Stages Dashboard */}
+            {/* Prominent Hero Action Buttons to Open Initial Registration */}
             <div style={{ marginTop: '18px', display: 'flex', gap: '10px', flexWrap: 'wrap', alignItems: 'center' }}>
               <button
                 type="button"
@@ -1050,7 +1089,7 @@ export default function FresherDashboard({ profile: propProfile, onEditStage }) 
                 className="btn-open-stages-hero"
                 title="Launch the Candidate 7 Stages Verification Dashboard"
               >
-                <span><i className="fa-solid fa-bolt" style={{ marginRight: 6 }} />Open {wizardStageTotal} Stages Dashboard</span>
+                <span><i className="fa-solid fa-bolt" style={{ marginRight: 6 }} />Open Initial Registration</span>
                 <span className="hero-btn-pill">{coreStagesCompleted}/{totalStageCount} Done</span>
                 <span style={{ fontSize: '15px' }}>→</span>
               </button>
@@ -1116,7 +1155,7 @@ export default function FresherDashboard({ profile: propProfile, onEditStage }) 
               <button onClick={() => setActiveTab("invites")} className="qs-card" style={{"textAlign":"left","background":"var(--white)"}}><div className="qs-ico blue"><i className="fa-solid fa-calendar-days" /></div><div><div style={{"fontWeight":"800","color":"var(--navy)","fontSize":"13px"}}>No Interviews Pending</div><div style={{"fontSize":"11px","color":"var(--gray-mute)","marginTop":"2px"}}>You'll see invites here</div></div></button>
             )}
             {stagesLeft > 0 ? (
-              <button onClick={() => handleOpenStagesWizard(1)} className="qs-card" style={{"textAlign":"left","background":"var(--white)"}}><div className="qs-ico purple"><i className="fa-solid fa-bolt" /></div><div><div style={{"fontWeight":"800","color":"var(--navy)","fontSize":"13px"}}>Complete {totalStageCount} Stages</div><div style={{"fontSize":"11px","color":"var(--gray-mute)","marginTop":"2px"}}>{profileScore}/100 stage score · {stagesLeft} stage{stagesLeft === 1 ? '' : 's'} left</div></div></button>
+              <button onClick={() => handleOpenStagesWizard(1)} className="qs-card" style={{"textAlign":"left","background":"var(--white)"}}><div className="qs-ico purple"><i className="fa-solid fa-bolt" /></div><div><div style={{"fontWeight":"800","color":"var(--navy)","fontSize":"13px"}}>Complete Initial Registration</div><div style={{"fontSize":"11px","color":"var(--gray-mute)","marginTop":"2px"}}>{profileScore}/100 stage score · {stagesLeft} stage{stagesLeft === 1 ? '' : 's'} left</div></div></button>
             ) : (
               <button onClick={() => setActiveTab(V.nextStep.tab)} className="qs-card" style={{"textAlign":"left","background":"var(--white)"}}><div className="qs-ico purple"><i className="fa-solid fa-book" /></div><div><div style={{"fontWeight":"800","color":"var(--navy)","fontSize":"13px"}}>{V.nextStep.title}</div><div style={{"fontSize":"11px","color":"var(--gray-mute)","marginTop":"2px"}}>{V.nextStep.sub}</div></div></button>
             )}
@@ -1145,7 +1184,7 @@ export default function FresherDashboard({ profile: propProfile, onEditStage }) 
           title="Open Candidate 7 Stages Verification Wizard"
         >
           <span style={{ color: 'var(--gold-lite)' }}><i className="fa-solid fa-bolt" /></span>
-          <span>Open {wizardStageTotal} Stages Dashboard</span>
+          <span>Open Initial Registration</span>
           <span className="hero-btn-pill">{coreStagesCompleted}/{totalStageCount} Completed</span>
         </button>
       </div>
@@ -1311,7 +1350,7 @@ export default function FresherDashboard({ profile: propProfile, onEditStage }) 
             onClick={() => handleOpenStagesWizard(1)}
             className="btn-open-stages-hero"
           >
-            <><i className="fa-solid fa-bolt" style={{ marginRight: 6 }} />Open {wizardStageTotal} Stages Dashboard</>
+            <><i className="fa-solid fa-bolt" style={{ marginRight: 6 }} />Open Initial Registration</>
           </button>
         </div>
       </div>
@@ -1487,10 +1526,38 @@ export default function FresherDashboard({ profile: propProfile, onEditStage }) 
             </div>
           )}
 
+          {activeTab === 'readiness' && (
+            <CareerReadiness
+              candidate={profile}
+              initialSub={readinessSub}
+              onProfileChange={handleProfilePayload}
+              onOpenResume={() => handleOpenStagesWizard(7)}
+              onOpenJobs={() => setActiveTab('jobs')}
+              onOpenRegistration={() => handleOpenStagesWizard(1)}
+              onExit={() => setActiveTab('dashboard')}
+            />
+          )}
+
+          {activeTab === 'workexp' && (
+            <div className="page active" id="page-workexp">
+              <div className="page-head">
+                <div className="page-eyebrow">For experienced candidates</div>
+                <h1 className="page-title">Work Experience</h1>
+                <p className="page-sub">Employment timeline, RCM domain expertise and performance details are available to experienced candidates. As a fresher you will unlock this after 6 months in a role (see Employment).</p>
+              </div>
+              <div className="cr-card">
+                <h3>Not available yet</h3>
+                <p>This tab stays muted for freshers. Once you add 6 months of verified work, your experienced profile opens it.</p>
+                <button type="button" className="cr-primary" onClick={() => setActiveTab('employment')}>Go to Employment</button>
+              </div>
+            </div>
+          )}
+
           {activeTab === 'resumes' && (
             <div className="page active" id="page-resumes" style={{ padding: 0 }}>
               <CandidateResumeSection
                 candidate={profile}
+                onEditSection={(key) => handleOpenStagesWizard({ education: 1, preferences: 1, training: 2, skills: 2, certifications: 3, scorecard: 4, liveCharts: 6, videoPitch: 5 }[key] || 1)}
                 onSaved={(savedData) => {
                   setProfile((prev) => ({
                     ...(prev || {}),
@@ -1542,7 +1609,7 @@ export default function FresherDashboard({ profile: propProfile, onEditStage }) 
             applied: { cls: 'applied', label: 'Applied', cta: 'View' },
             shortlisted: { cls: 'shortlisted', label: 'Shortlisted', cta: null },
             interviewing: { cls: 'interviewed', label: 'Interviewing', cta: null },
-            hired: { cls: 'selected', label: app.hiringSummary?.offerStatus === 'accepted' ? 'OFFER ACCEPTED ✓' : app.hiringSummary?.offerStatus === 'declined' ? 'OFFER DECLINED' : 'OFFER', cta: app.hiringSummary?.offerStatus === 'sent' ? 'Accept →' : 'View offer' },
+            hired: { cls: 'selected', label: app.hiringSummary?.offerStatus === 'accepted' ? <>OFFER ACCEPTED <Icon n="check" /></> : app.hiringSummary?.offerStatus === 'declined' ? 'OFFER DECLINED' : 'OFFER', cta: app.hiringSummary?.offerStatus === 'sent' ? 'Accept →' : 'View offer' },
             on_hold: { cls: 'hold', label: 'On Hold', cta: null },
             rejected: { cls: 'rejected', label: 'Not Selected', cta: 'Feedback' },
           };
@@ -1594,7 +1661,7 @@ export default function FresherDashboard({ profile: propProfile, onEditStage }) 
                       <div style={{ display: 'flex', gap: 6, marginBottom: 16, flexWrap: 'wrap' }}>
                         {steps.map(([key, label], i) => (
                           <div key={key} style={{ flex: '1 1 110px', textAlign: 'center', padding: '8px 6px', borderRadius: 8, fontSize: 12, fontWeight: 800, background: i <= idx ? '#0F1B3D' : '#F1F5F9', color: i <= idx ? '#fff' : '#64748B' }}>
-                            {i < idx ? '✓ ' : ''}{label}
+                            {i < idx ? <><Icon n="check" /> </> : ''}{label}
                           </div>
                         ))}
                       </div>
@@ -1613,7 +1680,7 @@ export default function FresherDashboard({ profile: propProfile, onEditStage }) 
                           </div>
                         ) : (
                           <div style={{ marginTop: 8, fontSize: 13, fontWeight: 800, color: a.hiringSummary.offer.status === 'accepted' ? '#166534' : '#B91C1C' }}>
-                            {a.hiringSummary.offer.status === 'accepted' ? '✓ You accepted this offer. The company has been notified and will share joining details.' : 'You declined this offer.'}
+                            {a.hiringSummary.offer.status === 'accepted' ? <><Icon n="check" /> You accepted this offer. The company has been notified and will share joining details.</> : 'You declined this offer.'}
                           </div>
                         )}
                       </div>
@@ -1740,6 +1807,8 @@ export default function FresherDashboard({ profile: propProfile, onEditStage }) 
             <div className="page active" id="page-jobs" style={{ padding: 0 }}>
               <BrowseJobsSection
                 candidate={profile}
+                locked={readiness.gated && !readiness.complete}
+                onUnlock={() => setActiveTab('readiness')}
                 applications={applications}
                 onApplied={(job) => {
                   fetchDashboardData();
@@ -1803,7 +1872,7 @@ export default function FresherDashboard({ profile: propProfile, onEditStage }) 
           </div>
           <div>
             <label style={{"display":"block","fontSize":"11.5px","fontWeight":"800","color":"var(--navy)","marginBottom":"6px","letterSpacing":".5px"}}><><i className="fa-solid fa-location-dot" style={{ marginRight: 6 }} />Work Location *</></label>
-            <input type="text" value={employmentForm.location} onChange={(e) => setEmploymentForm({ ...employmentForm, location: e.target.value })} placeholder="e.g. Hyderabad · Onsite" style={{"width":"100%","padding":"11px 14px","border":"1.5px solid var(--border)","borderRadius":"9px","fontSize":"13.5px","background":"var(--white)"}}/>
+            <WorkLocationField value={employmentForm.location} onChange={(loc) => setEmploymentForm({ ...employmentForm, location: loc })} />
           </div>
         </div>
 

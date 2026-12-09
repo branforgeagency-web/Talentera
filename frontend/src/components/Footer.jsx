@@ -320,7 +320,7 @@ export default function Footer() {
               <span>© {currentYear} Talentera Healthcare Network Private Limited. All rights reserved.</span>
               <span className="tal-bottom-divider">·</span>
               <span className="tal-bottom-flag">
-                <span className="tal-flag-icon" role="img" aria-label="India flag">🇮🇳</span>
+                <span className="tal-flag-icon" role="img" aria-label="India flag"></span>
                 <span>Crafted in India for Global Healthcare</span>
               </span>
             </div>

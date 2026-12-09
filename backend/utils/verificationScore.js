@@ -16,13 +16,13 @@
  *   08 Career Passport (output only)      0
  *   Total = 100
  *
- * Experienced Candidate Points (Option A):
- *   01 Identity (Basic + Aadhaar)        15
- *   02 Experience Level & Proof          25 (Experience tier up to 20 pts + proof 5 pts)
- *   03 Certification (5 pts per cert)    20 (up to 4 certs × 5 pts = 20 pts)
- *   04 Assessment (Exempt)                0 (Exempt — skipped for experienced)
- *   05 Video Pitch & Communication       15
- *   06 Live Charts / Production          25
+ * Experienced Candidate Points (no assessment, no AI mock interview, no Live Charts):
+ *   01 Identity (Basic + Aadhaar)        20
+ *   02 Experience Level & Proof          33
+ *   03 Certification                     27
+ *   04 Assessment (Exempt)                0
+ *   05 Self-introduction video           20 (self-intro only)
+ *   06 Live Charts (Exempt)               0
  *   07 Resume (output only)               0
  *   08 Career Passport (output only)      0
  *   Total = 100
@@ -47,16 +47,26 @@ const STAGE_POINTS = {
   8: 0,
 };
 
+// Experienced candidates have no Stage 04 assessment, no AI mock interview and no Stage 06 Live Charts, so the
+// 100 points sit on identity (1), experience & proof (2), certifications (3) and the self-introduction (5).
 const EXPERIENCED_STAGE_POINTS = {
-  1: 15,
-  2: 25,
-  3: 20,
+  1: 20,
+  2: 33,
+  3: 27,
   4: 0,
-  5: 15,
-  6: 25,
+  5: 20,
+  6: 0,
   7: 0,
   8: 0,
 };
+// What each of those stages' own scorers top out at, before it is scaled to the experienced table above.
+const EXPERIENCED_RAW_MAX = { 1: 15, 2: 25, 3: 20, 5: 15 };
+function scaleExperienced(stageNum, rawPts) {
+  const raw = EXPERIENCED_RAW_MAX[stageNum];
+  const max = EXPERIENCED_STAGE_POINTS[stageNum];
+  if (!raw || !max) return rawPts;
+  return Math.min(max, Math.round((Math.max(0, rawPts) / raw) * max));
+}
 
 const GOLD_BADGE_THRESHOLD = 75;
 
@@ -119,6 +129,29 @@ function isCertVerified(s3 = {}) {
   if (s3.certStatus === "verified" || s3.status === "verified" || s3.verified === true) return true;
   if (s3.isReal === true) return true;
   return Array.isArray(s3.certifications) && s3.certifications.some((c) => c && c.isReal === true);
+}
+
+/**
+ * The AI score (0-100) of Stage 05, or null when the video has not been scored. A fresher's overall score averages the
+ * self-introduction and the mock interview; an experienced candidate's is the self-introduction alone.
+ */
+function stage5AiScore(s5 = {}, experienced = false) {
+  const num = (v) => v !== undefined && v !== null && v !== "" && !isNaN(Number(v));
+  // Experienced candidates have no AI mock interview: Stage 05 is the self-introduction alone.
+  if (experienced && num(s5.aiScore)) return Number(s5.aiScore);
+  if (num(s5.overallScore)) return Number(s5.overallScore);
+  if (num(s5.aiScore) && num(s5.mockScore)) return Math.round((Number(s5.aiScore) + Number(s5.mockScore)) / 2);
+  if (num(s5.aiScore)) return Number(s5.aiScore);
+  if (num(s5.score)) return Number(s5.score);
+  return null;
+}
+
+/** Stage 05 points: full marks from the Bronze tier (50+), scaled below it, none for a 0. An unscored video keeps the full points. */
+function stage5Points(s5 = {}, experienced = false) {
+  const max = STAGE_POINTS[5];
+  const sc = stage5AiScore(s5, experienced);
+  if (sc === null || sc >= 50) return max;
+  return Math.max(0, Math.round((Math.max(0, sc) / 50) * max));
 }
 
 function hasStage5Evidence(s5 = {}) {
@@ -243,12 +276,13 @@ function calculateVerificationScore(completedStages = [], candidate = null) {
       if (candidate && !(candidate.stage1?.aadhaarVerified === true || candidate.stage1?.aadhaarStatus === "VERIFIED")) {
         continue; // identity not actually verified yet
       }
-      score += STAGE_POINTS[1]; // 15 pts
-      stageScores[1] = STAGE_POINTS[1];
+      const pts1 = experienced ? EXPERIENCED_STAGE_POINTS[1] : STAGE_POINTS[1]; // 15 pts (20 experienced)
+      score += pts1;
+      stageScores[1] = pts1;
       verifiedStages.push(1);
     } else if (stage === 2) {
       if (experienced) {
-        const pts2 = getExperiencedStage2Points(candidate?.stage2 || {});
+        const pts2 = scaleExperienced(2, getExperiencedStage2Points(candidate?.stage2 || {}));
         score += pts2;
         stageScores[2] = pts2;
         verifiedStages.push(2);
@@ -260,7 +294,7 @@ function calculateVerificationScore(completedStages = [], candidate = null) {
     } else if (stage === 3) {
       if (experienced) {
         // Option A: 5 points per certificate added (up to 4 certs = 20 pts)
-        const pts3 = getExperiencedStage3Points(candidate?.stage3 || {});
+        const pts3 = scaleExperienced(3, getExperiencedStage3Points(candidate?.stage3 || {}));
         score += pts3;
         stageScores[3] = pts3;
         if (pts3 > 0 || isNonCertified(candidate?.stage3 || {})) {
@@ -319,17 +353,15 @@ function calculateVerificationScore(completedStages = [], candidate = null) {
       if (candidate && !hasStage5Evidence(candidate.stage5 || {})) {
         continue; // no video pitch recorded
       }
-      const pts5 = STAGE_POINTS[5]; // 15 pts
+      const pts5Raw = candidate ? stage5Points(candidate.stage5 || {}, experienced) : STAGE_POINTS[5]; // up to 15 pts, tied to the AI score
+      const pts5 = experienced ? scaleExperienced(5, pts5Raw) : pts5Raw; // experienced: up to 20
       score += pts5;
       stageScores[5] = pts5;
-      verifiedStages.push(5);
+      if (pts5 > 0) verifiedStages.push(5);
     } else if (stage === 6) {
       if (experienced) {
-        // Option A: Live Charts & Production Exposure — max 25 pts
-        const pts6 = getExperiencedStage6Points(candidate?.stage6 || {});
-        score += pts6;
-        stageScores[6] = pts6;
-        if (pts6 >= 15) verifiedStages.push(6);
+        // Live Charts is not part of the experienced journey: 0 points, never required.
+        stageScores[6] = 0;
       } else {
         // Fresher Stage 6 logic unchanged (max 20 pts)
         if (!candidate) {
@@ -391,7 +423,7 @@ function calculateVerificationScore(completedStages = [], candidate = null) {
   // Experienced candidates: Stage 2 work history auto-credits once identity is verified (if not already processed)
   // Only when the stage was deliberately skipped - finishing Stage 1 alone must show 15, not 30.
   if (candidate && experienced && verifiedStages.includes(1) && stageScores[2] === undefined && candidate.stage2?.skipped === true) {
-    const pts2 = getExperiencedStage2Points(candidate.stage2 || {});
+    const pts2 = scaleExperienced(2, getExperiencedStage2Points(candidate.stage2 || {}));
     score += pts2;
     stageScores[2] = pts2;
     verifiedStages.push(2);
@@ -425,6 +457,8 @@ module.exports = {
   getExperiencedStage2Points,
   getExperiencedStage3Points,
   getExperiencedStage6Points,
+  stage5AiScore,
+  stage5Points,
   STAGE_POINTS,
   EXPERIENCED_STAGE_POINTS,
   GOLD_BADGE_THRESHOLD,

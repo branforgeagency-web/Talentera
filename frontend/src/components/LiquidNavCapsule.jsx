@@ -2,6 +2,7 @@ import React, { useRef, useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import "../styles/liquidNavCapsule.css";
 
+import Icon from "./Icon.jsx";
 export default function LiquidNavCapsule({
   activeTab = 0,
   onTabChange,
@@ -252,7 +253,7 @@ export default function LiquidNavCapsule({
           onClick={() => setMobileOpen(!mobileOpen)}
           aria-label="Toggle Menu"
         >
-          {mobileOpen ? "✕" : "☰"}
+          {mobileOpen ? "✕" : <Icon name="menu" />}
         </button>
       </div>
     </div>

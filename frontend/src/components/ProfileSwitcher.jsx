@@ -37,10 +37,8 @@ export default function ProfileSwitcher() {
       type="button"
       disabled={busy}
       onClick={() => active !== type && go(switchProfile, type)}
-      style={{
-        border: "none", cursor: active === type ? "default" : "pointer", padding: "5px 12px", borderRadius: 999, fontSize: 12, fontWeight: 700,
-        background: active === type ? "#D4A24C" : "transparent", color: active === type ? "#0B1B33" : "rgba(255,255,255,0.75)",
-      }}
+      className={`ps-pill${active === type ? " on" : ""}`}
+      style={{ cursor: active === type ? "default" : "pointer" }}
     >
       {label}
     </button>
@@ -48,7 +46,7 @@ export default function ProfileSwitcher() {
 
   if (hasBoth) {
     return (
-      <div title={msg || "Switch between your Fresher and Experienced profiles"} style={{ display: "inline-flex", alignItems: "center", background: "rgba(255,255,255,0.12)", borderRadius: 999, padding: 3, marginRight: 10 }}>
+      <div title={msg || "Switch between your Fresher and Experienced profiles"} className="ps-seg">
         {pill("fresher", "Fresher")}
         {pill("experienced", "Experienced")}
       </div>
@@ -61,7 +59,7 @@ export default function ProfileSwitcher() {
         disabled={busy}
         onClick={() => go(addProfile, "experienced")}
         title={msg || "Create an Experienced profile with the same login. Your details are filled in from your Fresher profile."}
-        style={{ marginRight: 10, border: "1px dashed rgba(255,255,255,0.45)", background: "transparent", color: "#fff", borderRadius: 999, padding: "5px 12px", fontSize: 12, fontWeight: 700, cursor: "pointer" }}
+        className="ps-add"
       >
         {busy ? "Adding…" : "+ Add Experienced profile"}
       </button>

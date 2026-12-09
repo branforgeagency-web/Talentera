@@ -325,6 +325,8 @@ router.post(
           ud.aadhaarNumber = verification.maskedAadhaar;
         }
         pc.isGovtIdVerified = "Yes";
+        if (!Array.isArray(candidate.experienced.completed)) candidate.experienced.completed = [];
+        if (!candidate.experienced.completed.includes(1)) candidate.experienced.completed.push(1);
         candidate.markModified("experienced");
       }
 
@@ -520,6 +522,8 @@ router.post("/messagecentral/fetch-document", async (req, res) => {
         ud.aadhaarNumber = verification.maskedAadhaar;
       }
       pc.isGovtIdVerified = "Yes";
+      if (!Array.isArray(candidate.experienced.completed)) candidate.experienced.completed = [];
+      if (!candidate.experienced.completed.includes(1)) candidate.experienced.completed.push(1);
       candidate.markModified("experienced");
     }
 

@@ -20,11 +20,11 @@ export default function CompanyRequireAuth({ children, headOnly = false, panelPa
   // Interview panel members only get their own interviews page; everyone else cannot open it.
   const isPanel = company.teamUser?.role === "panel_member";
   if (isPanel && !panelPage) return <Navigate to="/companies/panel" replace />;
-  if (panelPage && !isPanel) return <Navigate to="/companies/dashboard" replace />;
+  if (panelPage && !isPanel) return <Navigate to="/companies/home" replace />;
 
   // Team (sub-admin) logins can't open head-admin pages (profile/KYC, billing, team management).
   if (headOnly && company.teamUser) {
-    return <Navigate to="/companies/jobs" replace />;
+    return <Navigate to="/companies/home" replace />;
   }
 
   return children;

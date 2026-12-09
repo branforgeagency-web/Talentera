@@ -4,7 +4,7 @@
  * Source of truth: candidate.stage8.employmentHistory[] (records created by POST /candidate/employment).
  * A role runs from joiningDate to endDate; a role without an endDate runs until the next role's
  * joiningDate (or today for the newest one). Total experience counts overlapping periods once.
- * "My Experience" unlocks after 6 months (183 days) in a single role, and a notification is
+ * "My Experience" unlocks after 6 months (183 days) of TOTAL experience across jobs (overlaps counted once), and a notification is
  * created (once) for every milestone reached in each role.
  */
 const Notification = require("../models/Notification");
@@ -68,9 +68,9 @@ function computeExperience(history, now = Date.now()) {
     roles: withTenure,
     totalDays: Math.floor(total / DAY),
     bestDays,
-    unlocked: bestDays >= UNLOCK_DAYS,
+    unlocked: Math.floor(total / DAY) >= UNLOCK_DAYS,
     unlockDays: UNLOCK_DAYS,
-    daysToUnlock: cur ? Math.max(0, UNLOCK_DAYS - cur.days) : UNLOCK_DAYS,
+    daysToUnlock: Math.max(0, UNLOCK_DAYS - Math.floor(total / DAY)),
     current: cur,
     nextMilestone: nextMilestone && cur ? { label: nextMilestone.label, daysLeft: nextMilestone.days - cur.days } : null,
   };
@@ -102,7 +102,7 @@ async function syncExperienceNotifications(candidateId, history) {
 
 /**
  * "Unlock Opportunities" button state (fresher -> experienced job access):
- *   locked    - less than 6 months in any role        -> "Unlock available after 6 months"
+ *   locked    - less than 6 months of total experience -> "Unlock available after 6 months"
  *   active    - 6 months completed, not yet unlocked  -> "Unlock Opportunities"
  *   completed - already unlocked (or an Experienced profile) -> "Opportunities Unlocked"
  */

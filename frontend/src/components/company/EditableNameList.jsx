@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 
+import Icon from "../Icon.jsx";
 /**
  * Interview-panel style member list.
  * - Members show as chips "Name (Role)" with a pen icon.
@@ -229,7 +230,7 @@ export default function EditableNameList({ value, onChange, onCommit, suggestion
                   onClick={() => setMenuIdx(menuIdx === i ? null : i)}
                   style={{ width: 24, height: 24, borderRadius: "50%", border: "none", background: "rgba(255,255,255,0.18)", color: "#fff", fontSize: 12, cursor: "pointer", lineHeight: 1 }}
                 >
-                  ✎
+                  <Icon name="pencil" />
                 </button>
                 {menuIdx === i && (
                   <div style={{ position: "absolute", top: "calc(100% + 6px)", left: 0, zIndex: 20, minWidth: 130, background: "#fff", border: "1px solid #E2E8F0", borderRadius: 10, boxShadow: "0 8px 24px rgba(15,23,42,0.14)", overflow: "hidden" }}>
@@ -238,14 +239,14 @@ export default function EditableNameList({ value, onChange, onCommit, suggestion
                       onClick={() => startEdit(i)}
                       style={{ display: "block", width: "100%", textAlign: "left", padding: "9px 14px", border: "none", background: "#fff", color: "#0F172A", fontSize: 13, fontWeight: 600, cursor: "pointer" }}
                     >
-                      ✏️ Edit
+                      <Icon name="pencil" gap />Edit
                     </button>
                     <button
                       type="button"
                       onClick={() => remove(i)}
                       style={{ display: "block", width: "100%", textAlign: "left", padding: "9px 14px", border: "none", borderTop: "1px solid #F1F5F9", background: "#fff", color: "#DC2626", fontSize: 13, fontWeight: 600, cursor: "pointer" }}
                     >
-                      🗑 Delete
+                      <Icon name="trash" gap />Delete
                     </button>
                   </div>
                 )}

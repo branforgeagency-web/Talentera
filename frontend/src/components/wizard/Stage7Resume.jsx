@@ -8,6 +8,7 @@ import { durationBetween, formatDateRange } from "../../utils/resumeFormat.js";
 import { buildCareerObjectives, getCertStatus, getExperienceLevel, isLegacyAutoObjective } from "../../utils/careerObjective.js";
 import BadgeLogo, { badgeLogoSrc } from "../BadgeLogo.jsx";
 
+import Icon from "../Icon.jsx";
 // Clean inline SVGs for self-contained, CORS-safe rendering in html2canvas & exports
 const QrIconSvg = () => (
   <svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor">
@@ -2164,7 +2165,7 @@ export default function Stage7Resume({ stage, existingData, candidate, onSaved, 
           <div className="s7-hero">
             <div className="s7-hero-icon"><i className="fa-solid fa-file-lines" /></div>
             <div className="s7-hero-badges">
-              <span className="s7-hero-chip">STAGE 07 OF 07 · FINAL</span>
+              <span className="s7-hero-chip">RESUME STUDIO</span>
               <span className="s7-hero-chip green">{totalPoints}/100 SCORE {totalPoints >= 75 ? "VERIFIED" : "IN PROGRESS"}</span>
               <span className="s7-hero-chip gold">OUTPUT · NO POINTS</span>
             </div>
@@ -2553,7 +2554,7 @@ export default function Stage7Resume({ stage, existingData, candidate, onSaved, 
                 </div>
                 <div className="s7-verified-tag">API-Verified</div>
                 <button type="button" onClick={() => onNavigateStage && onNavigateStage(1)} className="s7-edit-stage-btn">
-                  ✎ Edit in Stage 01
+                  <Icon name="pencil" gap />Edit in Stage 01
                 </button>
               </div>
 
@@ -2566,7 +2567,7 @@ export default function Stage7Resume({ stage, existingData, candidate, onSaved, 
                 </div>
                 <div className="s7-verified-tag">Academy-Signed</div>
                 <button type="button" onClick={() => onNavigateStage && onNavigateStage(2)} className="s7-edit-stage-btn">
-                  ✎ Edit in Stage 02
+                  <Icon name="pencil" gap />Edit in Stage 02
                 </button>
               </div>
 
@@ -2593,7 +2594,7 @@ export default function Stage7Resume({ stage, existingData, candidate, onSaved, 
                 </div>
                 <div className="s7-verified-tag">API-Verified</div>
                 <button type="button" onClick={() => onNavigateStage && onNavigateStage(3)} className="s7-edit-stage-btn">
-                  ✎ Edit in Stage 03
+                  <Icon name="pencil" gap />Edit in Stage 03
                 </button>
               </div>
 
@@ -2614,7 +2615,7 @@ export default function Stage7Resume({ stage, existingData, candidate, onSaved, 
                 </div>
                 <div className="s7-verified-tag">Talentera-Proctored</div>
                 <button type="button" onClick={() => onNavigateStage && onNavigateStage(4)} className="s7-edit-stage-btn">
-                  ✎ Retake in Stage 04
+                  <Icon name="pencil" gap />Retake in Stage 04
                 </button>
               </div>
 
@@ -2635,7 +2636,7 @@ export default function Stage7Resume({ stage, existingData, candidate, onSaved, 
                 </div>
                 <div className="s7-verified-tag">Face-Verified</div>
                 <button type="button" onClick={() => onNavigateStage && onNavigateStage(5)} className="s7-edit-stage-btn">
-                  ✎ Re-record in Stage 05
+                  <Icon name="pencil" gap />Re-record in Stage 05
                 </button>
               </div>
 
@@ -2656,7 +2657,7 @@ export default function Stage7Resume({ stage, existingData, candidate, onSaved, 
                 </div>
                 {!noChartExposure && <div className="s7-verified-tag">API-Verified</div>}
                 <button type="button" onClick={() => onNavigateStage && onNavigateStage(6)} className="s7-edit-stage-btn">
-                  ✎ Update in Stage 06
+                  <Icon name="pencil" gap />Update in Stage 06
                 </button>
               </div>
             </div>

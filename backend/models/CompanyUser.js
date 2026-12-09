@@ -24,6 +24,8 @@ const CompanyUserSchema = new mongoose.Schema(
     responsibility: { type: String, default: "", trim: true }, // e.g. "Technical - coding", "HR round"
     rounds: { type: [String], default: [] }, // subset of ["technical", "hr"]; empty = any round
     interviewLimit: { type: Number, default: 0 }, // max open interviews; 0 = no limit
+    expertise: { type: String, default: "", trim: true }, // e.g. "Inpatient coding, audit"
+    availability: { type: String, default: "", trim: true }, // e.g. "Mon-Fri, 10am-6pm"
     // Backup admin: the next responsible person who can run the hiring flow (allocation, approvals, offers) when the head admin is unavailable.
     isBackupAdmin: { type: Boolean, default: false },
     // Panel member notifications (allocations, schedule changes, admin instructions), newest first, capped.

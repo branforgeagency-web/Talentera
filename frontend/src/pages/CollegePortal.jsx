@@ -10,6 +10,7 @@ import {
   getReadinessStageIndex,
 } from "../utils/studentReadiness.js";
 
+import Icon from "../components/Icon.jsx";
 const DOMAINS_CONFIG = [
   { id: "Medical Coding", label: "Medical Coding", icon: "fa-stethoscope", color: "#2563EB", bg: "#EFF6FF" },
   { id: "Medical Billing", label: "Medical Billing", icon: "fa-file-invoice-dollar", color: "#16A34A", bg: "#F0FDF4" },
@@ -1972,7 +1973,7 @@ export default function CollegePortal() {
                           <td style={{ padding: "12px 16px" }}>
                             {s.stage4?.score || s.stage4?.foundationScore ? (
                               <div style={{ fontWeight: 800, color: "#0F1B3D" }}>
-                                🏆 {s.stage4?.score || s.stage4?.foundationScore}/100
+                                <Icon name="trophy" /> {s.stage4?.score || s.stage4?.foundationScore}/100
                                 <div style={{ fontSize: 10.5, color: "#16A34A" }}>PROCTORED PASS</div>
                               </div>
                             ) : (
@@ -2213,7 +2214,7 @@ export default function CollegePortal() {
                               onClick={() => {
                                 const dashboardUrl = `${window.location.origin}/dashboard?stage=5`;
                                 window.open(dashboardUrl, "_blank", "noopener,noreferrer");
-                                toast("Opened the candidate's dashboard at Stage 5 - the student will need to log in there themselves to upload the video.", "ℹ");
+                                toast("Opened the candidate's dashboard at Stage 5 - the student will need to log in there themselves to upload the video.", "");
                               }}
                               style={{ background: "#0A1F3D", color: "#F5B41A", padding: "7px 16px", borderRadius: 6, border: "none", fontWeight: 800, fontSize: 11.5, cursor: "pointer" }}
                             >
@@ -4048,7 +4049,7 @@ export default function CollegePortal() {
                         {job.role} · {job.company}
                       </h3>
                       <div style={{ fontSize: 12.5, color: "#64748B" }}>
-                        📍 {job.location} · 💰 <strong>{job.ctc}</strong> · 👥 {job.openings != null ? `${job.openings} Openings` : "Openings not specified"} · ⏳ {job.deadline}
+                        <Icon name="pin" /> {job.location} · <Icon name="money" /> <strong>{job.ctc}</strong> · <Icon name="users" /> {job.openings != null ? `${job.openings} Openings` : "Openings not specified"} · <Icon name="hourglass" /> {job.deadline}
                       </div>
                     </div>
                     <div style={{ textAlign: "right" }}>

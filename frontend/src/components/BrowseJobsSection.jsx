@@ -1,3 +1,4 @@
+import Icon from "./Icon.jsx";
 import React, { useState, useEffect } from 'react';
 import api from '../api/client';
 import { isExperiencedCandidate } from '../data/wizardStages';
@@ -23,9 +24,13 @@ const getCityIcon = (city = '') => {
   return <i className="fa-solid fa-city" />;
 };
 
-export default function BrowseJobsSection({ candidate, applications = [], onApplied, showAll = false }) {
+export default function BrowseJobsSection({ candidate, applications = [], onApplied, showAll = false, locked = false, onUnlock, lockedMessage = null, lockedCta = 'Open Career Readiness' }) {
   const [allJobs, setJobs] = useState([]);
   const [showAllRoles, setShowAllRoles] = useState(Boolean(showAll));
+  const [candExp, setCandExp] = useState(null); // { years, months, unlocked, profileType } from the server
+  const [showAllExp, setShowAllExp] = useState(false); // false = only jobs that fit my years of experience
+  const [includeStretch, setIncludeStretch] = useState(false); // also jobs asking up to +1 year
+  const [switching, setSwitching] = useState(false);
   const [stats, setStats] = useState({
     totalOpenings: 0,
     companiesCount: 0,
@@ -52,12 +57,17 @@ export default function BrowseJobsSection({ candidate, applications = [], onAppl
   };
   const candidateIsExperienced = isExperiencedCandidate(candidate);
   const visibleJobs = candidateIsExperienced ? allJobs : allJobs.filter((j) => !isExperiencedOnlyJob(j));
+  // Experienced candidates: keep jobs whose experience range fits their years (optionally +1 year stretch roles)
+  const expFilterOn = candidateIsExperienced && Number(candExp?.years || 0) >= 0.5 && !showAllExp;
+  const expScoped = expFilterOn
+    ? visibleJobs.filter((j) => !j.expFit || j.expFit === 'match' || (includeStretch && j.expFit === 'stretch'))
+    : visibleJobs;
   const jobs = roleFilterOn
-    ? visibleJobs.filter((j) => {
+    ? expScoped.filter((j) => {
         const fams = familiesOf(`${j.title || ''} ${j.specialty || ''} ${j.projectClient || ''}`);
         return fams.length === 0 || fams.some((f) => candidateFamilies.includes(f));
       })
-    : visibleJobs;
+    : expScoped;
   const canToggleRoles = isExperiencedCandidate(candidate) && candidateFamilies.length > 0;
   const [appliedJobIds, setAppliedJobIds] = useState(new Set());
   const [toastMsg, setToastMsg] = useState(null);
@@ -110,6 +120,7 @@ export default function BrowseJobsSection({ candidate, applications = [], onAppl
       const res = await api.get('/candidate/jobs');
       const loadedJobs = res.data?.jobs || [];
       setJobs(loadedJobs);
+      setCandExp(res.data?.candidateExperience || null);
 
       if (res.data?.stats) {
         setStats(res.data.stats);
@@ -145,6 +156,7 @@ export default function BrowseJobsSection({ candidate, applications = [], onAppl
   }, []);
 
   const handleApplyToJob = async (job) => {
+    if (locked) { if (onUnlock) onUnlock(); return; }
     const jId = job.jobId || job.id;
     if (appliedJobIds.has(jId)) return;
 
@@ -270,7 +282,7 @@ export default function BrowseJobsSection({ candidate, applications = [], onAppl
       count: locOpenings,
       companies: locCompanies,
       icon: getCityIcon(loc),
-      tag: locOpenings >= 5 ? 'High hiring' : '✓ Active',
+      tag: locOpenings >= 5 ? 'High hiring' : <><Icon n="check" /> Active</>,
     };
   });
 
@@ -309,7 +321,7 @@ export default function BrowseJobsSection({ candidate, applications = [], onAppl
           fontSize: 13.5,
           animation: 'fadeIn 0.2s ease',
         }}>
-          <span style={{ color: toastTone === 'error' ? '#F87171' : '#F5B41A' }}>{toastTone === 'error' ? <i className="fa-solid fa-triangle-exclamation" /> : '✓'}</span> {toastMsg}
+          <span style={{ color: toastTone === 'error' ? '#F87171' : '#F5B41A' }}>{toastTone === 'error' ? <i className="fa-solid fa-triangle-exclamation" /> : <Icon n="check" />}</span> {toastMsg}
         </div>
       )}
 
@@ -322,6 +334,18 @@ export default function BrowseJobsSection({ candidate, applications = [], onAppl
           All open roles, all locations, all companies — in one place. Filter, view the full JD, and apply directly with your verified profile.
         </p>
       </div>
+
+      {locked && (
+        <div style={{ display: 'flex', alignItems: 'center', gap: 14, flexWrap: 'wrap', background: '#FFF7E6', border: '1px solid rgba(245,166,35,0.5)', borderRadius: 14, padding: '14px 18px', marginBottom: 20 }}>
+          <i className="fa-solid fa-lock" style={{ color: '#D97706', fontSize: 18 }} />
+          <div style={{ flex: '1 1 300px', color: '#7A4A05', fontSize: 13.5, lineHeight: 1.5 }}>
+            <b>You are viewing job previews.</b> {lockedMessage || 'Pay, full job details and applications unlock once you finish your Career Readiness activities.'}
+          </div>
+          <button type="button" onClick={() => onUnlock && onUnlock()} style={{ border: 0, borderRadius: 10, padding: '10px 16px', fontWeight: 800, fontSize: 13, cursor: 'pointer', background: '#F5B41A', color: '#0F1B3D' }}>
+            {lockedCta}
+          </button>
+        </div>
+      )}
 
       {/* 4 Stats Cards Grid */}
       <div style={{
@@ -718,7 +742,7 @@ export default function BrowseJobsSection({ candidate, applications = [], onAppl
             }}
           >
             <span>Match my profile</span>
-            {filterMatchProfile && <span>✕</span>}
+            {filterMatchProfile && <span><Icon n="x" /></span>}
           </button>
 
           <button
@@ -734,7 +758,7 @@ export default function BrowseJobsSection({ candidate, applications = [], onAppl
               cursor: 'pointer',
             }}
           >
-            {filterSilverPlus ? '✓ Verified employers only' : '+ Verified employers only'}
+            {filterSilverPlus ? <><Icon n="check" /> Verified employers only</> : '+ Verified employers only'}
           </button>
 
           <button
@@ -750,7 +774,7 @@ export default function BrowseJobsSection({ candidate, applications = [], onAppl
               cursor: 'pointer',
             }}
           >
-            {filterFeatured ? '✓ Featured only' : '+ Featured only'}
+            {filterFeatured ? <><Icon n="check" /> Featured only</> : '+ Featured only'}
           </button>
 
           {[
@@ -778,7 +802,7 @@ export default function BrowseJobsSection({ candidate, applications = [], onAppl
                 cursor: 'pointer',
               }}
             >
-              {certFilter === key ? '✓ ' : ''}{label}
+              {certFilter === key ? <><Icon n="check" /> </> : ''}{label}
             </button>
           ))}
 
@@ -795,7 +819,7 @@ export default function BrowseJobsSection({ candidate, applications = [], onAppl
               cursor: 'pointer',
             }}
           >
-            {filterWalkIn ? '✓ Walk-in / Immediate' : '+ Walk-in / Immediate'}
+            {filterWalkIn ? <><Icon n="check" /> Walk-in / Immediate</> : '+ Walk-in / Immediate'}
           </button>
 
           <button
@@ -811,7 +835,7 @@ export default function BrowseJobsSection({ candidate, applications = [], onAppl
               cursor: 'pointer',
             }}
           >
-            {filterOpenToGlobal ? '✓ Open to Global' : '+ Open to Global'}
+            {filterOpenToGlobal ? <><Icon n="check" /> Open to Global</> : '+ Open to Global'}
           </button>
         </div>
       </div>
@@ -842,7 +866,7 @@ export default function BrowseJobsSection({ candidate, applications = [], onAppl
               onClick={() => setSelectedLocation('')}
               style={{ fontSize: 12.5, fontWeight: 700, color: '#0F1B3D', cursor: 'pointer' }}
             >
-              {selectedLocation ? `Filtering: ${selectedLocation} (Clear ✕)` : 'View interactive map →'}
+              {selectedLocation ? <>{`Filtering: ${selectedLocation} (Clear `}<Icon n="x" />{`)`}</> : 'View interactive map →'}
             </div>
           </div>
 
@@ -923,7 +947,7 @@ export default function BrowseJobsSection({ candidate, applications = [], onAppl
               onClick={() => setSelectedCompany('')}
               style={{ fontSize: 12.5, fontWeight: 700, color: '#0F1B3D', cursor: 'pointer' }}
             >
-              {selectedCompany ? `Filtering: ${selectedCompany} (Show all ✕)` : `View all ${companiesList.length} →`}
+              {selectedCompany ? <>{`Filtering: ${selectedCompany} (Show all `}<Icon n="x" />{`)`}</> : `View all ${companiesList.length} →`}
             </div>
           </div>
 
@@ -992,6 +1016,23 @@ export default function BrowseJobsSection({ candidate, applications = [], onAppl
             </span>
           </div>
 
+          {expFilterOn || (candidateIsExperienced && showAllExp && Number(candExp?.years || 0) >= 0.5) ? (
+            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+              <button
+                onClick={() => setShowAllExp((v) => !v)}
+                style={{ background: 'transparent', border: 'none', color: '#0F766E', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}
+              >
+                {showAllExp ? 'Show jobs for my experience' : `Jobs for my experience (${candExp.years} yr) · Show all`}
+              </button>
+              {!showAllExp && (
+                <label style={{ display: 'inline-flex', alignItems: 'center', gap: 5, fontSize: 12, fontWeight: 600, color: '#475569', cursor: 'pointer' }}>
+                  <input type="checkbox" checked={includeStretch} onChange={(e) => setIncludeStretch(e.target.checked)} />
+                  Include stretch roles (+1 yr)
+                </label>
+              )}
+            </span>
+          ) : null}
+
           {canToggleRoles && (
             <button
               onClick={() => setShowAllRoles((v) => !v)}
@@ -1006,10 +1047,30 @@ export default function BrowseJobsSection({ candidate, applications = [], onAppl
               onClick={handleResetFilters}
               style={{ background: 'transparent', border: 'none', color: '#D97706', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}
             >
-              Clear all filters ✕
+              Clear all filters <Icon n="x" />
             </button>
           )}
         </div>
+
+        {!candidateIsExperienced && candExp?.unlocked && !candExp?.opportunitiesUnlocked && (
+          <div style={{ margin: '0 0 14px', padding: '12px 16px', borderRadius: 12, background: '#ecfdf5', border: '1px solid #a7f3d0', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
+            <span style={{ fontSize: 13, color: '#065f46', fontWeight: 600 }}>
+              You have {candExp.years >= 1 ? `${candExp.years} yr` : `${candExp.months} months`} of work experience. Switch to your Experienced profile to see jobs that hire at your level.
+            </span>
+            <button
+              type="button"
+              disabled={switching}
+              onClick={async () => {
+                setSwitching(true);
+                try { await api.post('/candidate/employment/unlock-opportunities'); window.location.href = '/dashboard?tab=workexp'; }
+                catch (e) { setSwitching(false); }
+              }}
+              style={{ background: '#0F766E', color: '#fff', border: 0, borderRadius: 10, padding: '8px 14px', fontSize: 13, fontWeight: 700, cursor: 'pointer' }}
+            >
+              {switching ? 'Switching…' : 'Switch to Experienced'}
+            </button>
+          </div>
+        )}
 
         {loading ? (
           <div style={{ padding: '60px 0', textAlign: 'center', color: '#64748B' }}>
@@ -1070,7 +1131,7 @@ export default function BrowseJobsSection({ candidate, applications = [], onAppl
                               fontSize: 10.5,
                               fontWeight: 800,
                             }}>
-                              ✓ APPLIED
+                              <Icon n="check" /> APPLIED
                             </span>
                           )}
                           {job.cityPriority >= 1 && job.cityPriority <= 5 && (
@@ -1083,7 +1144,7 @@ export default function BrowseJobsSection({ candidate, applications = [], onAppl
                               fontSize: 10.5,
                               fontWeight: 800,
                             }}>
-                              📍 {['1st','2nd','3rd','4th','5th'][job.cityPriority - 1]} priority city
+                              <Icon n="mapPin" /> {['1st','2nd','3rd','4th','5th'][job.cityPriority - 1]} priority city
                             </span>
                           )}
                           {job.matchScore >= 90 && (
@@ -1125,7 +1186,9 @@ export default function BrowseJobsSection({ candidate, applications = [], onAppl
                         }}>
                           <span><i className="fa-solid fa-building" /><b style={{ color: '#1E293B' }}>{job.company}</b></span>
                           <span>{job.location} {job.mode ? `· ${job.mode}` : ''}</span>
-                          <span><i className="fa-solid fa-sack-dollar" /><b style={{ color: '#059669' }}>{job.salary}</b></span>
+                          {locked
+                            ? <span style={{ color: '#94A3B8' }}><i className="fa-solid fa-lock" /> Pay unlocks after Career Readiness</span>
+                            : <span><i className="fa-solid fa-sack-dollar" /><b style={{ color: '#059669' }}>{job.salary}</b></span>}
                           {job.specialty && <span>{job.specialty}</span>}
                           {job.experience && <span>{job.experience}</span>}
                           {job.openings && <span>{job.openings} Openings</span>}
@@ -1136,7 +1199,7 @@ export default function BrowseJobsSection({ candidate, applications = [], onAppl
                     {/* Apply Button */}
                     <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                       <button
-                        onClick={() => toggleExpandJD(jId)}
+                        onClick={() => (locked ? (onUnlock && onUnlock()) : toggleExpandJD(jId))}
                         style={{
                           background: '#F1F5F9',
                           border: '1px solid #CBD5E1',
@@ -1148,15 +1211,16 @@ export default function BrowseJobsSection({ candidate, applications = [], onAppl
                           cursor: 'pointer',
                         }}
                       >
-                        {isExpanded ? 'Hide JD ▲' : 'View Full JD ▼'}
+                        {locked ? <><i className="fa-solid fa-lock" /> Details locked</> : (isExpanded ? 'Hide JD ▲' : 'View Full JD ▼')}
                       </button>
 
                       <button
                         disabled={isApplied || applyingJobId === jId}
                         onClick={() => handleApplyToJob(job)}
+                        title={locked ? (lockedMessage ? 'Complete your Work Experience to apply' : 'Complete Career Readiness to apply') : undefined}
                         style={{
-                          background: isApplied ? '#E2E8F0' : '#F5B41A',
-                          color: isApplied ? '#94A3B8' : '#0F1B3D',
+                          background: isApplied || locked ? '#E2E8F0' : '#F5B41A',
+                          color: isApplied || locked ? '#94A3B8' : '#0F1B3D',
                           padding: '10px 22px',
                           borderRadius: 8,
                           fontSize: 13,
@@ -1168,7 +1232,7 @@ export default function BrowseJobsSection({ candidate, applications = [], onAppl
                           transition: 'all 0.15s ease',
                         }}
                       >
-                        {isApplied ? '✓ Applied' : (applyingJobId === jId ? 'Applying…' : 'Apply Now')}
+                        {isApplied ? <><Icon n="check" /> Applied</> : locked ? <><i className="fa-solid fa-lock" /> Apply locked</> : (applyingJobId === jId ? 'Applying…' : 'Apply Now')}
                       </button>
                     </div>
                   </div>
@@ -1193,7 +1257,7 @@ export default function BrowseJobsSection({ candidate, applications = [], onAppl
                   </div>
 
                   {/* Expandable Full JD Section */}
-                  {isExpanded && (
+                  {isExpanded && !locked && (
                     <div style={{
                       marginTop: 14,
                       padding: '14px 16px',

@@ -694,7 +694,7 @@ router.post("/verify-candidate", requireStaffAuth, async (req, res) => {
           await Notification.create({
             recipientType: "candidate",
             recipientId: String(candidateId),
-            title: "Profile Verified & Gold Trust Badge Awarded! 🛡️",
+            title: "Profile Verified & Gold Trust Badge Awarded!",
             message: "Talentera Admin has audited and verified your candidate profile. Your Gold Trust Badge is active and visible to employers.",
             type: "kyc_verified",
             meta: { source: "admin", action: "verify_candidate", actionType: "profile", actionLabel: "View Profile" },
@@ -1049,7 +1049,7 @@ router.post("/verify-document", requireStaffAuth, async (req, res) => {
     });
 
     res.json({
-      message: `Document (${docId}) image marked as ${isValid ? "VALID ✓" : "INVALID ❌"}.`,
+      message: `Document (${docId}) image marked as ${isValid ? "VALID ✓" : "INVALID"}.`,
       company,
     });
   } catch (err) {
@@ -1079,7 +1079,7 @@ router.post("/verify-assessment", requireStaffAuth, async (req, res) => {
       await Notification.create({
         recipientType: "candidate",
         recipientId: String(candidateId),
-        title: "Assessment Audited by Admin ✅",
+        title: "Assessment Audited by Admin",
         message: note
           ? `Talentera Admin has reviewed and verified your assessment: ${note}`
           : "Talentera Admin has reviewed and verified your clinical assessment.",
@@ -1143,7 +1143,7 @@ router.post("/verify-certification", requireStaffAuth, async (req, res) => {
         await Notification.create({
           recipientType: "candidate",
           recipientId: String(candidateId),
-          title: "Credential Audited & Approved 📜",
+          title: "Credential Audited & Approved",
           message: `Your ${candidate.stage3?.body?.toUpperCase() || "AAPC"} certification has been audited and approved by the Talentera Admin team.`,
           type: "kyc_verified",
           meta: { source: "admin", action: "verify_certification", actionType: "stage_3", actionLabel: "View Certificate" },
@@ -1152,7 +1152,7 @@ router.post("/verify-certification", requireStaffAuth, async (req, res) => {
         await Notification.create({
           recipientType: "candidate",
           recipientId: String(candidateId),
-          title: "Credential Revision Requested ⚠️",
+          title: "Credential Revision Requested",
           message: `Talentera Admin audit team requested revision for your certification: ${candidate.stage3.certRejectionReason}`,
           type: "kyc_revision",
           meta: { source: "admin", action: "reject_certification", actionType: "stage_3", actionLabel: "Update Certificate" },
@@ -1250,7 +1250,7 @@ router.post("/verify-live-charts", requireStaffAuth, async (req, res) => {
         await Notification.create({
           recipientType: "candidate",
           recipientId: String(candidateId),
-          title: "Live Charts Verified ✅",
+          title: "Live Charts Verified",
           message: `Talentera staff verified your platform account details - your Stage 6 Live Charts submission (${totalCharts} charts, ${tier} tier) now counts at full credit.`,
           type: "kyc_verified",
           meta: { source: "admin", action: "verify_live_charts", actionType: "stage_6", actionLabel: "View Live Charts" },
@@ -1259,7 +1259,7 @@ router.post("/verify-live-charts", requireStaffAuth, async (req, res) => {
         await Notification.create({
           recipientType: "candidate",
           recipientId: String(candidateId),
-          title: "Live Charts Verification Needs Attention ⚠️",
+          title: "Live Charts Verification Needs Attention",
           message: `Talentera staff could not verify your platform account details: ${candidate.stage6.employeeRejectionReason}`,
           type: "kyc_revision",
           meta: { source: "admin", action: "reject_live_charts", actionType: "stage_6", actionLabel: "Update Live Charts" },
@@ -1363,7 +1363,7 @@ router.post("/verify-video", requireStaffAuth, async (req, res) => {
         await Notification.create({
           recipientType: "candidate",
           recipientId: String(candidateId),
-          title: "Video Introduction Approved 🎥",
+          title: "Video Introduction Approved",
           message: "Talentera Admin has audited and approved your Stage 5 video introduction.",
           type: "kyc_verified",
           meta: { source: "admin", action: "verify_video", actionType: "stage_5", actionLabel: "View Profile" },
@@ -1372,7 +1372,7 @@ router.post("/verify-video", requireStaffAuth, async (req, res) => {
         await Notification.create({
           recipientType: "candidate",
           recipientId: String(candidateId),
-          title: "Video Introduction Revision Requested ⚠️",
+          title: "Video Introduction Revision Requested",
           message: notes
             ? `Talentera Admin requested re-recording of your video: ${notes}`
             : "Your Stage 5 video introduction was sent back for re-recording by Talentera Admin.",
@@ -2708,15 +2708,15 @@ router.put("/applications/:id/status", requireStaffAuth, async (req, res) => {
       let notifType = "application_update";
 
       if (status === "shortlisted") {
-        notifTitle = `Shortlisted by ${companyName}! 🎯`;
+        notifTitle = `Shortlisted by ${companyName}!`;
         notifMsg = `Great news! Your application for "${roleTitle}" has been shortlisted.`;
         notifType = "application_shortlisted";
       } else if (status === "interviewing") {
-        notifTitle = `Interview Scheduled with ${companyName} 📅`;
+        notifTitle = `Interview Scheduled with ${companyName}`;
         notifMsg = `An interview has been scheduled with ${companyName} for "${roleTitle}".`;
         notifType = "interview_scheduled";
       } else if (status === "hired") {
-        notifTitle = `Job Offer from ${companyName}! 🎉`;
+        notifTitle = `Job Offer from ${companyName}!`;
         notifMsg = `Congratulations! You have received a formal offer from ${companyName} for "${roleTitle}".`;
         notifType = "offer_received";
       }
@@ -3279,7 +3279,7 @@ router.put("/retake-requests/:id/approve", requireStaffAuth, async (req, res) =>
       await Notification.create({
         recipientType: "candidate",
         recipientId: String(candidate._id),
-        title: "Retake Approved ✅",
+        title: "Retake Approved",
         message: `Your request to retake the ${assessmentTitle} has been approved${notes ? `: ${notes}` : "."} Log back in to your dashboard to attempt it again.`,
         type: "retake_approved",
         meta: {

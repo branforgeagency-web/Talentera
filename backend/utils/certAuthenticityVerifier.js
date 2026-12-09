@@ -240,7 +240,7 @@ async function verifyCertAuthenticity({
       isReal: false,
       isFake: true,
       trustScore: 0,
-      badge: "🔴 FAKE · MISSING ID",
+      badge: "FAKE · MISSING ID",
       summary: "Member / Cert ID is required for verification.",
       reasons: ["Member ID was left empty."],
       checks,
@@ -308,20 +308,20 @@ async function verifyCertAuthenticity({
   let isReal = false;
   let isFake = false;
   let trustScore = 50;
-  let badge = "🟡 PENDING AUDIT";
+  let badge = "PENDING AUDIT";
 
   if (!checks.format.valid || !checks.pattern.clean || !checks.duplicate.clean || (urlCheckResult.provided && urlCheckResult.isFake)) {
     verdict = "FAKE";
     isFake = true;
     isReal = false;
     trustScore = Math.max(0, 20 - reasons.length * 10);
-    badge = "🔴 FAKE · INVALID CREDENTIAL";
+    badge = "FAKE · INVALID CREDENTIAL";
   } else if (urlCheckResult.provided && urlCheckResult.reachable && urlCheckResult.isOfficialDomain) {
     verdict = "REAL";
     isReal = true;
     isFake = false;
     trustScore = 98;
-    badge = "🟢 REAL · OFFICIALLY VERIFIED";
+    badge = "REAL · OFFICIALLY VERIFIED";
     reasons.push("Official registry/credential link confirmed live and reachable.");
     reasons.push("Member ID matches official format and is unique in the registry.");
   } else if (urlCheckResult.provided && urlCheckResult.reachable) {
@@ -329,7 +329,7 @@ async function verifyCertAuthenticity({
     isReal = true;
     isFake = false;
     trustScore = 88;
-    badge = "🟢 REAL · LINK & FORMAT VERIFIED";
+    badge = "REAL · LINK & FORMAT VERIFIED";
     reasons.push("Credential link confirmed active.");
     reasons.push("Format is valid with no duplicates found.");
   } else {
@@ -338,7 +338,7 @@ async function verifyCertAuthenticity({
     isReal = false;
     isFake = false;
     trustScore = 72;
-    badge = "🟡 FORMAT VALID · PENDING PROOF";
+    badge = "FORMAT VALID · PENDING PROOF";
     reasons.push("Member ID format complies with official standards and is unique.");
     reasons.push("Add an official verification link or upload certificate document to reach 100% verified status.");
   }

@@ -512,7 +512,7 @@ export default function Stage6LiveCharts({ existingData, candidate, onSaved, onP
               <div style={{ width: 42, height: 42, borderRadius: 12, background: "#F59E0B", display: "flex", alignItems: "center", justifyContent: "center", color: "#0F172A", fontSize: 18 }}>
                 <i className="fa-solid fa-chart-line" />
               </div>
-              <span style={{ background: "#FEF3C7", color: "#92400E", padding: "5px 12px", borderRadius: 999, fontSize: 11, fontWeight: 800, letterSpacing: "0.04em" }}>STAGE 06 OF 07 · ACTIVE</span>
+              <span style={{ background: "#FEF3C7", color: "#92400E", padding: "5px 12px", borderRadius: 999, fontSize: 11, fontWeight: 800, letterSpacing: "0.04em" }}>CAREER READINESS · LIVE CHART</span>
               <span style={{ background: "#FDE68A", color: "#B45309", padding: "5px 12px", borderRadius: 999, fontSize: 11, fontWeight: 800 }}>{isExemptDomain ? "BONUS · OPTIONAL" : "UP TO +20 POINTS"}</span>
               <span style={{ background: "linear-gradient(135deg, #7C3AED 0%, #A855F7 100%)", color: "#FFFFFF", padding: "5px 12px", borderRadius: 999, fontSize: 11, fontWeight: 800, display: "inline-flex", alignItems: "center", gap: 5 }}>
                 <i className="fa-solid fa-star" style={{ fontSize: 9 }} /> CO-FLAGSHIP

@@ -11,6 +11,11 @@ const HiringExamSchema = new mongoose.Schema(
     description: { type: String, default: "" },
     durationMin: { type: Number, default: 30 },
     cutoffPct: { type: Number, default: 65 },
+    // Assessments & Evaluations: what kind of assessment this is, its marks, whether it can be allocated, and the retake rule.
+    type: { type: String, enum: ["technical", "communication", "ai_video"], default: "technical" },
+    maxMarks: { type: Number, default: 100 },
+    active: { type: Boolean, default: true },
+    retakePolicy: { allowed: { type: Boolean, default: true }, maxAttempts: { type: Number, default: 2 } },
     questions: [
       {
         topic: { type: String, default: "General" },

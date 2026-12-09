@@ -9,20 +9,30 @@ import PanelAllocation from "../components/hiring/PanelAllocation.jsx";
 import PanelInterviewerPicker from "../components/hiring/PanelInterviewerPicker.jsx";
 import { fetchPanelMembers } from "../components/hiring/panelMembersStore.js";
 import AdminMonitor from "../components/hiring/AdminMonitor.jsx";
+import RecruitmentOverview from "../components/hiring/RecruitmentOverview.jsx";
+import AllCandidates from "../components/hiring/AllCandidates.jsx";
+import AssessmentsEvaluations from "../components/hiring/AssessmentsEvaluations.jsx";
+import ExtraRoundsTab, { ExtraRoundsSetup, OfferLetterFile, downloadDocx } from "../components/hiring/ExtraRounds.jsx";
+import Icon from "../components/icons/Icon.jsx";
+import SvgIcon from "../components/Icon.jsx";
 import { StageBadge, Pill, Card, Btn, Field, Modal, Table, td, inputStyle, fmtDate, fmtDay } from "../components/hiring/hiringUi.jsx";
 
 const TABS = [
+  ["overview", "Recruitment Overview"],
+  ["candidates", "All Candidates"],
   ["applicants", "1 · Applicants"],
   ["exams", "2 · Candidate Performance"],
+  ["assessments", "Assessments & Evaluations"],
   ["technical", "3 · Technical round"],
   ["hr", "4 · HR round"],
+  ["custom", "Extra rounds"],
   ["approval", "5 · Final approval"],
   ["offers", "6 · Overall Recruitment Analysis"],
   ["employees", "7 · Employees & relieving"],
-  ["monitor", "📊 Admin dashboard"],
-  ["allocation", "👥 Panel members"],
-  ["admin", "🔑 Admin · Team logins"],
-  ["setup", "⚙ Setup (panels, HRs)"],
+  ["monitor", "Admin dashboard"],
+  ["allocation", "Panel members"],
+  ["admin", "Admin · Team logins"],
+  ["setup", "Setup (panels, HRs)"],
 ];
 
 // BGV cleared = verified, or deferred to onboarding (records without BGV info are not blocked)
@@ -41,14 +51,16 @@ const toIso = (local) => { if (!local) return ""; const d = new Date(local); ret
 const errMsg = (e, d) => e?.response?.data?.message || d;
 
 // Hiring flow: 100 pre-screened applicants -> batch hires in one sprint.
-export default function CompanyHiring() {
+export default function CompanyHiring({ embedded = false } = {}) {
   const navigate = useNavigate();
   const { company, logout } = useCompanyAuth();
   const toast = useToast();
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
   const initialTab = new URLSearchParams(window.location.search).get("tab");
-  const [tab, setTab] = useState(initialTab && TABS.some(([k]) => k === initialTab) ? initialTab : "applicants");
+  // Inside the main dashboard, Overview / All Candidates / Panel members have their own sidebar items.
+  const tabs = embedded ? TABS.filter(([k]) => !["overview", "candidates", "allocation"].includes(k)) : TABS;
+  const [tab, setTab] = useState(initialTab && tabs.some(([k]) => k === initialTab) ? initialTab : (embedded ? "applicants" : "overview"));
   const [jobId, setJobId] = useState("");
   const [busy, setBusy] = useState(false);
   const [sel, setSel] = useState({}); // selected application ids
@@ -87,7 +99,7 @@ export default function CompanyHiring() {
   // Sync tab with URL search if changed
   useEffect(() => {
     const t = new URLSearchParams(window.location.search).get("tab");
-    if (t && TABS.some(([k]) => k === t)) {
+    if (t && tabs.some(([k]) => k === t)) {
       setTab(t);
     }
   }, []);
@@ -129,7 +141,8 @@ export default function CompanyHiring() {
   const common = { data, apps, byStage, sel, toggle, toggleAll, selIds, act, busy, jobId, setTab, reload: load, toast };
 
   return (
-    <div style={{ minHeight: "100vh", background: "#F8FAFC" }}>
+    <div style={{ minHeight: embedded ? 0 : "100vh", background: embedded ? "transparent" : "#F8FAFC" }}>
+      {!embedded && (
       <header style={{ background: "var(--navy)", padding: "16px 48px", display: "flex", justifyContent: "space-between", alignItems: "center", position: "sticky", top: 0, zIndex: 100, flexWrap: "wrap", gap: 10 }}>
         <div style={{ cursor: "pointer" }} onClick={() => navigate("/companies/dashboard")}>
           <img src="/logo-white.png" alt="Talentera" style={{ height: 36, width: "auto" }} />
@@ -274,11 +287,12 @@ export default function CompanyHiring() {
           {company && <button type="button" onClick={() => { logout(); navigate("/companies"); }} style={{ background: "rgba(255,255,255,0.08)", border: "1px solid rgba(255,255,255,0.15)", color: "#fff", padding: "8px 14px", borderRadius: 8, fontSize: 12.5, fontWeight: 700, cursor: "pointer" }}>Logout</button>}
         </div>
       </header>
+      )}
 
-      <main style={{ maxWidth: 1240, margin: "0 auto", padding: "28px 24px 80px" }}>
+      <main style={embedded ? { padding: "0 0 40px" } : { maxWidth: 1240, margin: "0 auto", padding: "28px 24px 80px" }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-end", flexWrap: "wrap", gap: 12, marginBottom: 16 }}>
           <div>
-            <h1 style={{ fontFamily: "var(--font-display)", fontSize: 26, fontWeight: 800, margin: "0 0 4px" }}>Batch Hiring Flow</h1>
+            {!embedded && <h1 style={{ fontFamily: "var(--font-display)", fontSize: 26, fontWeight: 800, margin: "0 0 4px" }}>Batch Hiring Flow</h1>}
             <p style={{ fontSize: 13.5, color: "#64748B", margin: 0 }}>Pre-screened applicants → exam → technical → HR → management approval → offers, all in one place.</p>
           </div>
           <Field label="ROLE / JOB">
@@ -290,17 +304,17 @@ export default function CompanyHiring() {
         </div>
 
         {/* Funnel */}
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(8, minmax(0, 1fr))", gap: 8, marginBottom: 16 }}>
+        <div className="hx-funnel">
           {funnelSteps.map(([label, n], i) => (
-            <div key={label} style={{ background: "#fff", border: "1px solid #E2E8F0", borderRadius: 10, padding: "10px 8px", textAlign: "center" }}>
-              <div style={{ fontSize: 22, fontWeight: 800, color: i === 7 ? "#15803D" : "var(--navy)" }}>{n || 0}</div>
-              <div style={{ fontSize: 10.5, fontWeight: 700, color: "#64748B" }}>{label}</div>
+            <div key={label} className="ro-kpi hx-fun" style={{ "--c": i === 7 ? "#15803D" : "#0A1F3D", "--i": i }}>
+              <b>{n || 0}</b>
+              <small>{label}</small>
             </div>
           ))}
         </div>
 
-        <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginBottom: 16 }}>
-          {TABS.map(([k, label]) => {
+        <div className="hx-tabs">
+          {tabs.map(([k, label]) => {
             const count =
               k === "applicants"
                 ? (byStage.applied || []).filter((a) => !a.selected).length
@@ -310,44 +324,16 @@ export default function CompanyHiring() {
                 ? (byStage.technical || []).length
                 : k === "hr"
                 ? (byStage.hr || []).length
+                : k === "custom"
+                ? (byStage.custom || []).length
                 : k === "approval"
                 ? (byStage.approval || []).length
                 : 0;
 
             return (
-              <button
-                key={k}
-                type="button"
-                onClick={() => setTab(k)}
-                style={{
-                  padding: "8px 14px",
-                  borderRadius: 999,
-                  fontSize: 12.5,
-                  fontWeight: 800,
-                  cursor: "pointer",
-                  border: tab === k ? "1px solid var(--gold)" : "1px solid #CBD5E1",
-                  background: tab === k ? "var(--gold)" : "#fff",
-                  color: "var(--navy)",
-                  display: "inline-flex",
-                  alignItems: "center",
-                  gap: 6,
-                }}
-              >
+              <button key={k} type="button" onClick={() => setTab(k)} className={`hx-tab${tab === k ? " on" : ""}`}>
                 <span>{label}</span>
-                {count > 0 && (
-                  <span
-                    style={{
-                      background: tab === k ? "var(--navy)" : "#EDE9FE",
-                      color: tab === k ? "#fff" : "#6D28D9",
-                      padding: "1px 7px",
-                      borderRadius: 999,
-                      fontSize: 10.5,
-                      fontWeight: 800,
-                    }}
-                  >
-                    {count}
-                  </span>
-                )}
+                {count > 0 && <span className="hx-count">{count}</span>}
               </button>
             );
           })}
@@ -362,12 +348,16 @@ export default function CompanyHiring() {
                 <div style={{ minWidth: 0 }}><ResultsTab {...common} /></div>
               </div>
             )}
+            {tab === "assessments" && <AssessmentsEvaluations onChanged={load} />}
             {tab === "technical" && <TechnicalTab {...common} />}
             {tab === "hr" && <HrTab {...common} />}
+            {tab === "custom" && <ExtraRoundsTab onChanged={load} />}
             {tab === "approval" && <ApprovalTab {...common} />}
             {tab === "offers" && <OffersTab {...common} />}
             {tab === "employees" && <EmployeesTab {...common} />}
             {tab === "admin" && <AdminAccessTab {...common} />}
+            {tab === "overview" && <RecruitmentOverview onOpen={setTab} />}
+            {tab === "candidates" && <AllCandidates />}
             {tab === "monitor" && <AdminMonitor />}
             {tab === "allocation" && <PanelAllocation />}
             {tab === "setup" && <SetupTab data={data} act={act} busy={busy} />}
@@ -381,7 +371,7 @@ export default function CompanyHiring() {
 const nameCell = (a) => (
   <td style={td}>
     <div style={{ fontWeight: 800, color: "#0F172A" }}>{a.candidate.name}</div>
-    <div style={{ fontSize: 11, color: "#64748B" }}>{a.jobTitle}</div>
+    <div style={{ fontSize: 11, color: "#64748B" }}>{a.jobTitle}{a.candidate.code ? ` · ${a.candidate.code}` : ""}</div>
     {(a.candidate.academyName || a.candidate.collegeName) && (
       <div style={{ fontSize: 10.5, color: "#4338CA", fontWeight: 700, marginTop: 2 }}>
         {a.candidate.academyName ? `Academy: ${a.candidate.academyName}${a.candidate.batch ? ` · ${a.candidate.batch}` : ""}` : `College: ${a.candidate.collegeName}`}
@@ -442,7 +432,8 @@ function AllocateExamCard({ data, waiting, act, busy, jobId, setTab }) {
   const [deadlineDate, setDeadlineDate] = useState("");
   const [deadlineTime, setDeadlineTime] = useState("");
   const [pick, setPick] = useState({});
-  const exams = data.exams || [];
+  const wantType = (() => { try { const st = data.setup || {}; return (jobId && st.jobConfigs?.[jobId]?.assessmentType) || st.assessmentType || ""; } catch { return ""; } })();
+  const exams = (data.exams || []).filter((e) => !wantType || (e.type || "technical") === wantType);
   const toast = useToast();
   const pickedIds = waiting.filter((a) => pick[a.id]).map((a) => a.id);
   // The exam and the deadline are always chosen by the recruiter - never defaulted
@@ -457,10 +448,10 @@ function AllocateExamCard({ data, waiting, act, busy, jobId, setTab }) {
   return (
     <Card title={`Allocate an exam · ${waiting.length} selected candidate${waiting.length === 1 ? "" : "s"} waiting`}>
       {exams.length === 0 ? (
-        <div style={{ fontSize: 13, color: "#64748B" }}>You have no exam yet. Add one in the exam library below.</div>
+        <div style={{ fontSize: 13, color: "#64748B" }}>{wantType ? `The workflow sets the assessment type to ${typeName(wantType)}, and you have no ${typeName(wantType)} assessment yet. Add one in Assessments & Evaluations, or change the type in the workflow setup.` : "You have no exam yet. Add one in the exam library below."}</div>
       ) : (
         <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "flex-end" }}>
-          <Field label="EXAM *"><select value={chosen} onChange={(e) => setExamId(e.target.value)} style={{ ...inputStyle, minWidth: 220 }}><option value="">Select an exam…</option>{exams.map((e) => <option key={e._id} value={e._id}>{e.title} · {e.source}</option>)}</select></Field>
+          <Field label="EXAM *"><select value={chosen} onChange={(e) => setExamId(e.target.value)} style={{ ...inputStyle, minWidth: 220 }}><option value="">Select an exam…</option>{exams.map((e) => <option key={e._id} value={e._id}>{e.title} · {typeName(e.type)} · {e.source}</option>)}</select></Field>
           <Field label="ONLY SPECIALTY (OPTIONAL)"><input value={specialty} onChange={(e) => setSpecialty(e.target.value)} placeholder="e.g. AR, HCC, billing" style={{ ...inputStyle, width: 170 }} /></Field>
           <Field label="DEADLINE · DATE *"><input type="date" value={deadlineDate} min={new Date().toISOString().slice(0, 10)} onChange={(e) => setDeadlineDate(e.target.value)} style={{ ...inputStyle, width: 150 }} /></Field>
           <Field label="DEADLINE · TIME *"><input type="time" value={deadlineTime} onChange={(e) => setDeadlineTime(e.target.value)} style={{ ...inputStyle, width: 120 }} /></Field>
@@ -527,7 +518,7 @@ function ExamsTab({ data, act, busy }) {
       <Card title="Four ways to run Round 1 - your choice, your rules" right={<Pill bg="#EFF6FF" color="#1D4ED8">Scores land on the same scoreboard</Pill>}>
         <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: 12 }}>
           <div style={{ ...optionCard, borderColor: "var(--gold)" }}>
-            <div style={{ fontWeight: 800, marginBottom: 4 }}>🏛 Option 1 · Talentera Library <Pill bg="#FEF3C7" color="#92400E">Recommended</Pill></div>
+            <div style={{ fontWeight: 800, marginBottom: 4 }}>Option 1 · Talentera Library <Pill bg="#FEF3C7" color="#92400E">Recommended</Pill></div>
             <div style={{ fontSize: 12, color: "#64748B", marginBottom: 10 }}>Pre-built MCQ assessments. Auto-scored, webcam proctored, 1-click allocate.</div>
             <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "flex-end" }}>
               <Field label="ASSESSMENT"><select value={lib} onChange={(e) => setLib(e.target.value)} style={inputStyle}>{(data.library || []).map((l) => <option key={l.key} value={l.key}>{l.key} ({l.questionCount} Qs)</option>)}</select></Field>
@@ -539,7 +530,7 @@ function ExamsTab({ data, act, busy }) {
           </div>
 
           <div style={optionCard}>
-            <div style={{ fontWeight: 800, marginBottom: 4 }}>📊 Option 2 · Your private bank</div>
+            <div style={{ fontWeight: 800, marginBottom: 4 }}>Option 2 · Your private bank</div>
             <div style={{ fontSize: 12, color: "#64748B", marginBottom: 10 }}>Upload Excel / CSV: <code>Question, Option A, Option B, Option C, Option D, Correct (A-D), Topic</code>. Visible only inside your company login.</div>
             <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "flex-end" }}>
               <Field label="EXAM NAME"><input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="HCC screening v1" style={{ ...inputStyle, width: 170 }} /></Field>
@@ -555,7 +546,7 @@ function ExamsTab({ data, act, busy }) {
           </div>
 
           <div style={optionCard}>
-            <div style={{ fontWeight: 800, marginBottom: 4 }}>🔌 Option 3 · Plug in your own tool</div>
+            <div style={{ fontWeight: 800, marginBottom: 4 }}>Option 3 · Plug in your own tool</div>
             <div style={{ fontSize: 12, color: "#64748B", marginBottom: 8 }}>Already use Mettl, iMocha, HackerRank or HireVue? Candidates take the exam there; your tool posts the score to Talentera.</div>
             <Btn kind="navy" small disabled={busy} onClick={() => act(() => companyApi.post("/company/hiring/exams/external", { source: "integration", title: "External assessment" }), "Integration exam created.")}>Create integration exam</Btn>
             <pre style={{ background: "#0F172A", color: "#E2E8F0", fontSize: 10.5, padding: 10, borderRadius: 8, overflowX: "auto", marginTop: 10, whiteSpace: "pre-wrap" }}>{`POST ${hostBase}/hiring-public/integration-score
@@ -564,7 +555,7 @@ x-api-key: ${key || "(save your setup to generate a key)"}
           </div>
 
           <div style={optionCard}>
-            <div style={{ fontWeight: 800, marginBottom: 4 }}>📝 Option 4 · Manual bypass</div>
+            <div style={{ fontWeight: 800, marginBottom: 4 }}>Option 4 · Manual bypass</div>
             <div style={{ fontSize: 12, color: "#64748B", marginBottom: 8 }}>Prefer a paper exam on-site? Run it your way, then type each score into Exam results. Works, but Option 2 gives the same control without the paperwork.</div>
             <Btn kind="ghost" small disabled={busy} onClick={() => act(() => companyApi.post("/company/hiring/exams/external", { source: "manual", title: "On-site written exam" }), "Manual exam created.")}>Create manual exam</Btn>
           </div>
@@ -585,7 +576,7 @@ x-api-key: ${key || "(save your setup to generate a key)"}
             </tr>
           ))}
         </Table>
-        <div style={{ fontSize: 11.5, color: "#64748B", marginTop: 8 }}>🔐 Your private questions are visible only to your company admins; Talentera does not show question text to staff or other companies.</div>
+        <div style={{ fontSize: 11.5, color: "#64748B", marginTop: 8 }}>Your private questions are visible only to your company admins; Talentera does not show question text to staff or other companies.</div>
       </Card>
     </>
   );
@@ -634,11 +625,14 @@ function ResultsTab({ data, apps, act, busy, jobId, reload, setTab }) {
   const waitingSel = apps.filter((a) => a.stage === "applied" && a.selected);
   const list = apps.filter((a) => (a.stage === "applied" && a.selected) || (a.exam && a.exam.allocatedAt) || (a.rejection && a.rejection.round === "exam"));
   const live = data.examLive || {};
-  const exams = data.exams || [];
+  const allExams = data.exams || [];
+  // the workflow's assessment type (company-wide or for this opening) decides which assessments can be given
+  const typeFor = (a) => (a && (data.setup?.jobConfigs?.[a.jobId]?.assessmentType || data.setup?.assessmentType)) || "";
   const [scoreFor, setScoreFor] = useState(null);
   const [score, setScore] = useState("");
   const [viewId, setViewId] = useState(null);
   const [reallocateFor, setReallocateFor] = useState(null);
+  const exams = allExams.filter((e) => !typeFor(reallocateFor) || (e.type || "technical") === typeFor(reallocateFor));
   const [reallocateExamId, setReallocateExamId] = useState("");
   const [reallocateDate, setReallocateDate] = useState("");
   const [reallocateTime, setReallocateTime] = useState("");
@@ -646,7 +640,8 @@ function ResultsTab({ data, apps, act, busy, jobId, reload, setTab }) {
 
   const openReallocate = (a) => {
     setReallocateFor(a);
-    setReallocateExamId(a.exam?.examId || exams[0]?._id || "");
+    const t = typeFor(a); const ok = allExams.filter((e) => !t || (e.type || "technical") === t);
+    setReallocateExamId(ok.find((e) => e._id === a.exam?.examId)?._id || ok[0]?._id || "");
     const tomorrow = new Date(Date.now() + 24 * 3600 * 1000);
     setReallocateDate(tomorrow.toISOString().slice(0, 10));
     setReallocateTime("20:00");
@@ -758,8 +753,8 @@ function ResultsTab({ data, apps, act, busy, jobId, reload, setTab }) {
             {(viewFor.exam?.proctorFlags || []).length ? <Pill bg="#FEE2E2" color="#B91C1C">{viewFor.exam.proctorFlags.length} flag{viewFor.exam.proctorFlags.length === 1 ? "" : "s"}: {[...new Set(viewFor.exam.proctorFlags.map((f) => f.type || f))].join(", ")}</Pill> : <span style={{ color: "#166534", fontSize: 12.5 }}>Clean - no flags</span>}
             <div style={{ fontSize: 12, marginTop: 6 }}>
               {(viewFor.exam?.recordings || []).length > 0
-                ? viewFor.exam.recordings.map((r) => <a key={r.part} href={r.url} target="_blank" rel="noreferrer" style={{ color: "#1D4ED8", fontWeight: 800, marginRight: 10 }}>▶ Recording{viewFor.exam.recordings.length > 1 ? ` ${r.part}` : ""}</a>)
-                : viewFor.exam?.recordingUrl ? <a href={viewFor.exam.recordingUrl} target="_blank" rel="noreferrer" style={{ color: "#1D4ED8", fontWeight: 800 }}>▶ Recording</a> : <span style={{ color: "#94A3B8" }}>No recording available</span>}
+                ? viewFor.exam.recordings.map((r) => <a key={r.part} href={r.url} target="_blank" rel="noreferrer" style={{ color: "#1D4ED8", fontWeight: 800, marginRight: 10 }}><SvgIcon name="play" gap />Recording{viewFor.exam.recordings.length > 1 ? ` ${r.part}` : ""}</a>)
+                : viewFor.exam?.recordingUrl ? <a href={viewFor.exam.recordingUrl} target="_blank" rel="noreferrer" style={{ color: "#1D4ED8", fontWeight: 800 }}><SvgIcon name="play" gap />Recording</a> : <span style={{ color: "#94A3B8" }}>No recording available</span>}
             </div>
           </div>
           {viewFor.exam?.evaluatedAt
@@ -900,7 +895,7 @@ function TechnicalTab({ data, byStage, sel, toggle, toggleAll, selIds, act, busy
           }}
         >
           <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
-            <span style={{ fontSize: 24 }}>🎯</span>
+            <Icon name="target" size={24} />
             <div>
               <strong style={{ color: "#065F46", fontSize: 14 }}>
                 {unassigned.length} candidate{unassigned.length === 1 ? "" : "s"} cleared Round 1 assessment!
@@ -916,7 +911,7 @@ function TechnicalTab({ data, byStage, sel, toggle, toggleAll, selIds, act, busy
         <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "flex-end" }}>
           <Field label="PATH">
             <div style={{ display: "flex", gap: 6 }}>
-              {[["virtual", "🎥 Virtual"], ["offline", "🏢 Offline / walk-in"]].map(([k, l]) => (
+              {[["virtual", "Virtual"], ["offline", "Offline / walk-in"]].map(([k, l]) => (
                 <button key={k} type="button" onClick={() => setMode(k)} style={{ ...inputStyle, cursor: "pointer", fontWeight: 800, background: mode === k ? "var(--navy)" : "#fff", color: mode === k ? "#fff" : "#334155" }}>{l}</button>
               ))}
             </div>
@@ -1622,8 +1617,12 @@ function HrTab({ data, byStage, act, busy, jobId }) {
 
 function HrFormModal({ app, onClose, act, busy }) {
   const h = app.hr || {};
-  const [f, setF] = useState({ notes: h.notes || "", bgvMethod: h.bgv?.method || "", decisionReason: h.decisionReason || "" });
+  const op0 = h.offerProposal || {};
+  const dayVal = (v) => (v ? String(v).slice(0, 10) : "");
+  const [f, setF] = useState({ notes: h.notes || "", bgvMethod: h.bgv?.method || "", decisionReason: h.decisionReason || "", designation: op0.designation || app.jobTitle || "", department: op0.department || "", workLocation: op0.workLocation || "", proposedDoj: dayVal(op0.proposedDoj), validTill: dayVal(op0.validTill), template: op0.template || "classic", extraTerms: (op0.extraTerms || []).join("\n") });
   const set = (k) => (e) => setF((x) => ({ ...x, [k]: e.target.value }));
+  const [hasOwnLetter, setHasOwnLetter] = useState(false);
+  useEffect(() => { companyApi.get("/company/hiring/offer-template").then((r) => setHasOwnLetter(!!r.data.template)).catch(() => {}); }, []);
   // ---- Standardized HR round: 5 mandatory categories (set by Talentera) + one optional manual question, each marked 0-10
   const [cats, setCats] = useState([]);
   const [passMark, setPassMark] = useState(60);
@@ -1634,9 +1633,14 @@ function HrFormModal({ app, onClose, act, busy }) {
     return o;
   });
   const setA = (id, k, v) => setAns((x) => ({ ...x, [id]: { ...x[id], [k]: v } }));
-  const [manualQ, setManualQ] = useState(h.questions?.manual || "");
+  const [manualList, setManualList] = useState(() => { const l = Array.isArray(h.questions?.manualList) && h.questions.manualList.length ? h.questions.manualList : (h.questions?.manual ? [h.questions.manual] : []); return l.length ? l : [""]; });
+  const manualIdx = manualList.map((x, i) => (String(x || "").trim() ? i : -1)).filter((i) => i >= 0);
+  const manualQs = manualIdx.map((i) => String(manualList[i]).trim());
   const [manualSaved, setManualSaved] = useState(Boolean(h.questions?.savedAt));
-  const [manualA, setManualA] = useState({ score: h.assessment?.manual?.score ?? "", remarks: h.assessment?.manual?.remarks || "" });
+  const savedManuals = Array.isArray(h.assessment?.manuals) && h.assessment.manuals.length ? h.assessment.manuals : (h.assessment?.manual ? [h.assessment.manual] : []);
+  const [manualAs, setManualAs] = useState(() => savedManuals.map((m) => ({ score: m.score ?? "", remarks: m.remarks || "" })));
+  const setManualA = (i, k, v) => setManualAs((l) => { const n = [...l]; while (n.length <= i) n.push({ score: "", remarks: "" }); n[i] = { ...n[i], [k]: v }; return n; });
+  const manualAt = (i) => manualAs[i] || { score: "", remarks: "" };
   const [qMsg, setQMsg] = useState("");
   const panelCards = h.panelAssessments || [];
   const [paId, setPaId] = useState(panelCards.length ? panelCards[panelCards.length - 1].memberId : "");
@@ -1650,7 +1654,8 @@ function HrFormModal({ app, onClose, act, busy }) {
       const mine = x[id].offeredCtc;
       return [id, { ...x[id], score: c.score ?? "", remarks: c.remarks || "", currentCtc: c.currentCtc ?? "", expectedCtc: c.expectedCtc ?? "", offeredCtc: mine !== "" && mine !== undefined && mine !== null ? mine : (c.offeredCtc ?? ""), relocation: c.relocation || "", shift: c.shift || "", noticeDays: c.noticeDays ?? "" }];
     })));
-    if (lockPa.manual) setManualA({ score: lockPa.manual.score ?? "", remarks: lockPa.manual.remarks || "" });
+    const lm = Array.isArray(lockPa.manuals) && lockPa.manuals.length ? lockPa.manuals : (lockPa.manual ? [lockPa.manual] : []);
+    if (lm.length) setManualAs(lm.map((m) => ({ score: m.score ?? "", remarks: m.remarks || "" })));
   }, [paId]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     let live = true;
@@ -1659,10 +1664,10 @@ function HrFormModal({ app, onClose, act, busy }) {
   }, []);
   const saveManual = async () => {
     setQMsg("");
-    const r = await act(() => companyApi.put(`/company/hiring/applications/${app.id}/hr-questions`, { manual: manualQ }), manualQ.trim() ? "Interview questions saved (5 standard + 1 manual)." : "Interview ready with the 5 standard categories.");
+    const r = await act(() => companyApi.put(`/company/hiring/applications/${app.id}/hr-questions`, { manualList: manualQs }), manualQs.length ? `Interview questions saved (5 standard + ${manualQs.length} manual).` : "Interview ready with the 5 standard categories.");
     if (r?.questions) setManualSaved(true);
   };
-  const markVals = [...cats.map((c) => ans[c.id]?.score), ...(manualQ.trim() ? [manualA.score] : [])];
+  const markVals = [...cats.map((c) => ans[c.id]?.score), ...manualIdx.map((i) => manualAt(i).score)];
   const filled = markVals.every((v) => v !== "" && v !== undefined && !Number.isNaN(Number(v)));
   const outOf = markVals.length * 10;
   const total = markVals.reduce((n, v) => n + (Number(v) || 0), 0);
@@ -1696,8 +1701,16 @@ function HrFormModal({ app, onClose, act, busy }) {
     if (!filled) { setQMsg("Enter marks (0-10) for every question before submitting."); return; }
     if (needsReason(decision) && f.decisionReason.trim().length < 5) { setQMsg(decision === "hire" ? "Please record the reason for selecting this candidate." : "Please record the reason for rejecting this candidate."); return; }
     if (decision === "hire" && belowPass && f.decisionReason.trim().length < 15) { setQMsg(`HR score ${pct}% is below the pass mark (${passMark}%). Write the reason for the exception (min 15 characters).`); return; }
+    if (decision === "hire") {
+      const today = new Date().toISOString().slice(0, 10);
+      if (f.designation.trim().length < 2 || f.department.trim().length < 2 || f.workLocation.trim().length < 2) { setQMsg("Fill the offer details: designation, department and work location."); return; }
+      if (!f.proposedDoj || f.proposedDoj < today) { setQMsg("Enter a proposed date of joining (not in the past)."); return; }
+      if (!f.validTill || f.validTill < today) { setQMsg("Enter the offer validity date (not in the past)."); return; }
+      if (f.validTill > f.proposedDoj) { setQMsg("The offer must expire on or before the proposed joining date."); return; }
+    }
     setQMsg("");
-    const r = await act(() => companyApi.post(`/company/hiring/applications/${app.id}/hr-submit`, { ...f, categories: ans, manual: manualA, panelMemberId: lockPa ? lockPa.memberId : undefined, decision }), `HR assessment saved: ${decision}.`);
+    const offerProposal = decision === "hire" ? { designation: f.designation, department: f.department, workLocation: f.workLocation, proposedDoj: f.proposedDoj, validTill: f.validTill, template: f.template, extraTerms: f.extraTerms } : undefined;
+    const r = await act(() => companyApi.post(`/company/hiring/applications/${app.id}/hr-submit`, { ...f, offerProposal, categories: ans, manuals: manualIdx.map((i) => manualAt(i)), panelMemberId: lockPa ? lockPa.memberId : undefined, decision }), `HR assessment saved: ${decision}.`);
     if (r) onClose();
   };
   return (
@@ -1752,7 +1765,17 @@ function HrFormModal({ app, onClose, act, busy }) {
         <div style={{ fontSize: 12, fontWeight: 800, color: "#1E3A8A", marginBottom: 6 }}>1 · BEFORE THE INTERVIEW · QUESTIONS</div>
         <div style={{ fontSize: 12.5, color: "#334155", marginBottom: 8 }}>The 5 standard HR categories below are fixed by Talentera and are mandatory. You may add <strong>one manual question</strong> of your own (optional).</div>
         <ol style={{ margin: "0 0 10px 18px", padding: 0, fontSize: 13 }}>{cats.map((c) => <li key={c.id}>{c.title}</li>)}</ol>
-        <Field label="MANUAL QUESTION (OPTIONAL)"><input value={manualQ} maxLength={300} onChange={(e) => setManualQ(e.target.value)} placeholder="e.g. Are you open to a 6-month contract-to-hire?" style={{ ...inputStyle, width: "100%" }} /></Field>
+        <Field label="MANUAL QUESTIONS (OPTIONAL, UP TO 5)">
+          <div style={{ display: "grid", gap: 6 }}>
+            {manualList.map((q, i) => (
+              <div key={i} style={{ display: "flex", gap: 6 }}>
+                <input value={q} maxLength={300} onChange={(e) => setManualList((l) => l.map((x, j) => (j === i ? e.target.value : x)))} placeholder={i === 0 ? "e.g. Are you open to a 6-month contract-to-hire?" : "Another question"} style={{ ...inputStyle, width: "100%" }} />
+                {manualList.length > 1 && <Btn small kind="ghost" onClick={() => { setManualList((l) => l.filter((_, j) => j !== i)); setManualAs((l) => l.filter((_, j) => j !== i)); }}>Remove</Btn>}
+              </div>
+            ))}
+            {manualList.length < 5 && <div><Btn small kind="ghost" onClick={() => setManualList((l) => [...l, ""])}>+ Add another question</Btn></div>}
+          </div>
+        </Field>
         <div style={{ display: "flex", alignItems: "center", gap: 10, marginTop: 10 }}>
           <Btn small kind="navy" disabled={busy} onClick={saveManual}>{manualSaved ? "Update questions" : "Save questions & start interview"}</Btn>
           {manualSaved && <span style={{ fontSize: 11.5, color: "#166534", fontWeight: 700 }}>Questions ready</span>}
@@ -1783,15 +1806,15 @@ function HrFormModal({ app, onClose, act, busy }) {
             </div>
           );
         })}
-        {manualQ.trim() && (
-          <div style={{ marginBottom: 6 }}>
-            <div style={{ fontSize: 13.5, fontWeight: 800, color: "#0A1F3D" }}>{cats.length + 1}. {manualQ.trim()} <span style={{ fontSize: 10.5, color: "#92400E" }}>MANUAL</span></div>
+        {manualList.map((q, i) => (String(q || "").trim() ? (
+          <div key={i} style={{ marginBottom: 6 }}>
+            <div style={{ fontSize: 13.5, fontWeight: 800, color: "#0A1F3D" }}>{cats.length + 1 + manualList.slice(0, i).filter((x) => String(x || "").trim()).length}. {String(q).trim()} <span style={{ fontSize: 10.5, color: "#92400E" }}>MANUAL</span></div>
             <div style={{ display: "grid", gridTemplateColumns: "140px 1fr", gap: 8, marginTop: 6 }}>
-              <Field label="MARKS (0-10) *"><input type="number" min="0" max="10" step="0.5" disabled={lk} value={manualA.score} onChange={(e) => setManualA((x) => ({ ...x, score: e.target.value }))} style={{ ...inputStyle, width: "100%" }} /></Field>
-              <Field label="REMARKS"><input disabled={lk} value={manualA.remarks} onChange={(e) => setManualA((x) => ({ ...x, remarks: e.target.value }))} style={{ ...inputStyle, width: "100%" }} /></Field>
+              <Field label="MARKS (0-10) *"><input type="number" min="0" max="10" step="0.5" disabled={lk} value={manualAt(i).score} onChange={(e) => setManualA(i, "score", e.target.value)} style={{ ...inputStyle, width: "100%" }} /></Field>
+              <Field label="REMARKS"><input disabled={lk} value={manualAt(i).remarks} onChange={(e) => setManualA(i, "remarks", e.target.value)} style={{ ...inputStyle, width: "100%" }} /></Field>
             </div>
           </div>
-        )}
+        ) : null))}
       </div>
       <div style={{ background: belowPass ? "#FEF2F2" : "#F0FDF4", border: `1px solid ${belowPass ? "#FECACA" : "#BBF7D0"}`, borderRadius: 10, padding: 12, marginBottom: 12, fontSize: 13 }}>
         <strong>Overall HR score: {filled ? `${total}/${outOf} (${pct}%)` : "enter marks for every question"}</strong>
@@ -1799,7 +1822,7 @@ function HrFormModal({ app, onClose, act, busy }) {
         {filled && <span style={{ marginLeft: 8, fontWeight: 800, color: belowPass ? "#B91C1C" : "#166534" }}>{belowPass ? "Below pass mark" : "Passed"}</span>}
         {belowPass && <div style={{ fontSize: 12, color: "#B91C1C", marginTop: 4 }}>To still recommend a hire, write the reason for the exception below (min 15 characters).</div>}
       </div>
-      {flags.map((x) => <div key={x} style={{ marginTop: 8, fontSize: 12, color: "#B45309", background: "#FEF3C7", padding: "6px 10px", borderRadius: 8 }}>⚠ {x}</div>)}
+      {flags.map((x) => <div key={x} style={{ marginTop: 8, fontSize: 12, color: "#B45309", background: "#FEF3C7", padding: "6px 10px", borderRadius: 8 }}>{x}</div>)}
       <div style={{ background: "#F0FDF4", border: "1px solid #BBF7D0", borderRadius: 10, padding: 12, marginTop: 12 }}>
         <div style={{ fontSize: 12, fontWeight: 800, color: "#166534", marginBottom: 8 }}>BGV (BACKGROUND VERIFICATION) · REQUIRED TO RECOMMEND HIRE</div>
         {[
@@ -1815,6 +1838,19 @@ function HrFormModal({ app, onClose, act, busy }) {
         {f.bgvMethod === "digital" && (
           <div style={{ fontSize: 12, marginTop: 4, color: "#166534" }}>Talentera profile score: <strong>{app.candidate?.talentScore ?? "—"}/100</strong></div>
         )}
+      </div>
+      <div style={{ border: "1px solid #E2E8F0", borderRadius: 10, padding: 12, marginTop: 12 }}>
+        <div style={{ fontSize: 12, fontWeight: 800, color: "#1E3A8A", marginBottom: 8 }}>OFFER DETAILS (REQUIRED TO RECOMMEND HIRE) · goes to the Admin for approval</div>
+        <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
+          <Field label="DESIGNATION"><input value={f.designation} onChange={set("designation")} style={{ ...inputStyle, width: 170 }} /></Field>
+          <Field label="DEPARTMENT"><input value={f.department} onChange={set("department")} style={{ ...inputStyle, width: 150 }} /></Field>
+          <Field label="WORK LOCATION"><input value={f.workLocation} onChange={set("workLocation")} style={{ ...inputStyle, width: 150 }} /></Field>
+          <Field label="PROPOSED DOJ"><input type="date" min={new Date().toISOString().slice(0, 10)} value={f.proposedDoj} onChange={set("proposedDoj")} style={inputStyle} /></Field>
+          <Field label="OFFER VALID TILL"><input type="date" min={new Date().toISOString().slice(0, 10)} max={f.proposedDoj || undefined} value={f.validTill} onChange={set("validTill")} style={inputStyle} /></Field>
+          <Field label="OFFER LETTER TEMPLATE"><select value={f.template} onChange={set("template")} style={{ ...inputStyle, width: 220 }}><option value="classic">Classic (navy and gold)</option><option value="modern">Modern (clean and bold)</option><option value="minimal">Minimal (plain, print-friendly)</option>{(hasOwnLetter || f.template === "custom") && <option value="custom" disabled={!hasOwnLetter}>My own file (uploaded in Setup)</option>}</select></Field>
+        </div>
+        <Field label="EXTRA TERMS FOR THIS OFFER (OPTIONAL, ONE PER LINE)" style={{ marginTop: 8 }}><textarea value={f.extraTerms} onChange={set("extraTerms")} rows={2} placeholder="e.g. Joining bonus payable after 3 months" style={{ ...inputStyle, width: "100%", minHeight: 48 }} /></Field>
+        <div style={{ fontSize: 11.5, color: "#64748B", marginTop: 6 }}>The offered CTC is the one entered under Salary Expectations above.</div>
       </div>
       <Field label="REASON OF SELECTION (TO RECOMMEND HIRE) / REASON OF REJECTION (TO REJECT)" style={{ marginTop: 10 }}><textarea rows={2} value={f.decisionReason} onChange={set("decisionReason")} placeholder="Why is this candidate being selected or rejected?" style={{ ...inputStyle, width: "100%" }} /></Field>
       <Field label="NOTES" style={{ marginTop: 10 }}><textarea rows={2} value={f.notes} onChange={set("notes")} style={{ ...inputStyle, width: "100%" }} /></Field>
@@ -1877,7 +1913,10 @@ function ApprovalTab({ byStage, sel, toggle, toggleAll, selIds, act, busy, jobId
   const [offer, setOffer] = useState({ role: "", joinDate: "", probationMonths: 3, ctc: "" });
   const set = (k) => (e) => setOffer((o) => ({ ...o, [k]: e.target.value }));
   const [preview, setPreview] = useState(false);
+  const [rejectOpen, setRejectOpen] = useState(false);
+  const [rejectReason, setRejectReason] = useState("");
   const approved = list.filter((a) => a.approval?.selected);
+  const dojOf = (a) => offer.joinDate || a.hr?.offerProposal?.proposedDoj || "";
   const stepOne = (ids, undo) => act(() => companyApi.post("/company/hiring/approval/select", { applicationIds: ids, undo }), (r) => (r.undo ? `Final selection withdrawn for ${r.updated}.` : `Final selection approved for ${r.updated}. Now release their offer letters (step 2).`));
   const run = (body, label) => {
     if (body.action === "approve" && !body.confirmed && !window.confirm(`${label}? Offer letters will be emailed and the candidates' dashboards will flip to OFFER.`)) return;
@@ -1887,8 +1926,8 @@ function ApprovalTab({ byStage, sel, toggle, toggleAll, selIds, act, busy, jobId
     <>
       <Card title={`Batch approval · ${list.length} HR-recommended candidate${list.length === 1 ? "" : "s"}`}>
         <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "flex-end", marginBottom: 12 }}>
-          <Field label="ROLE TITLE (ON OFFER)"><input value={offer.role} onChange={set("role")} placeholder="Defaults to the job title" style={{ ...inputStyle, width: 190 }} /></Field>
-          <Field label="DATE OF JOINING (DOJ) * · MANDATORY"><input type="date" required min={new Date().toISOString().slice(0, 10)} value={offer.joinDate} onChange={set("joinDate")} style={inputStyle} /></Field>
+          <Field label="ROLE TITLE (ON OFFER)"><input value={offer.role} onChange={set("role")} placeholder="Defaults to HR's designation" style={{ ...inputStyle, width: 190 }} /></Field>
+          <Field label="DATE OF JOINING (OVERRIDE) · BLANK = HR'S PROPOSED DOJ"><input type="date" min={new Date().toISOString().slice(0, 10)} value={offer.joinDate} onChange={set("joinDate")} style={inputStyle} /></Field>
           <Field label="PROBATION (MONTHS)"><input type="number" min="0" value={offer.probationMonths} onChange={set("probationMonths")} style={{ ...inputStyle, width: 90 }} /></Field>
           <Field label="DEFAULT CTC (LPA) IF HR LEFT BLANK"><input type="number" min="0" step="0.1" value={offer.ctc} onChange={set("ctc")} style={{ ...inputStyle, width: 130 }} /></Field>
         </div>
@@ -1899,12 +1938,12 @@ function ApprovalTab({ byStage, sel, toggle, toggleAll, selIds, act, busy, jobId
           <Btn kind="ghost" style={{ alignSelf: "flex-end" }} disabled={busy || selIds.length === 0} onClick={() => stepOne(selIds, true)}>Withdraw approval</Btn>
           <Btn kind="green" style={{ alignSelf: "flex-end" }} disabled={busy || approved.length === 0} onClick={() => setPreview(true)}>Step 2 · Release offers ({approved.length})</Btn>
           <Btn kind="ghost" style={{ alignSelf: "flex-end" }} disabled={busy || selIds.length === 0} onClick={() => run({ action: "hold", applicationIds: selIds })}>Hold selected</Btn>
-          <Btn kind="red" style={{ alignSelf: "flex-end" }} disabled={busy || list.length === 0} onClick={() => window.confirm("Reject everyone still waiting at approval (not just the selected)?") && run({ action: "reject" })}>Reject rest</Btn>
+          <Btn kind="red" style={{ alignSelf: "flex-end" }} disabled={busy || selIds.length === 0} onClick={() => { setRejectReason(""); setRejectOpen(true); }}>Reject selected ({selIds.length})</Btn>
         </div>
         <div style={{ fontSize: 11.5, color: "#64748B", marginTop: 10 }}>Two steps: (1) approve the final selection, (2) preview and release the offer letters - nothing is sent to a candidate until step 2. Composite rank = exam 40% + technical 40% + verified Talentera score 20%. Every offer letter is emailed and shown on the candidate's dashboard with an audit entry; WhatsApp is not connected yet.</div>
       </Card>
       <Card>
-        <Table head={[<input key="c" type="checkbox" checked={list.length > 0 && list.every((a) => sel[a.id])} onChange={() => toggleAll(list)} />, "#", "CANDIDATE", "EXAM", "TECHNICAL", "VERIFIED", "COMPOSITE", "HR OFFER", "HR NOTES", "ADMIN APPROVAL"]} empty="HR-recommended candidates appear here for final approval.">
+        <Table head={[<input key="c" type="checkbox" checked={list.length > 0 && list.every((a) => sel[a.id])} onChange={() => toggleAll(list)} />, "#", "CANDIDATE", "EXAM", "TECHNICAL", "VERIFIED", "COMPOSITE", "HR OFFER", "OFFER DETAILS (HR)", "HR NOTES", "ADMIN APPROVAL"]} empty="HR-recommended candidates appear here for final approval.">
           {list.map((a, i) => (
             <tr key={a.id}>
               <td style={td}><input type="checkbox" checked={!!sel[a.id]} onChange={() => toggle(a.id)} /></td>
@@ -1914,13 +1953,24 @@ function ApprovalTab({ byStage, sel, toggle, toggleAll, selIds, act, busy, jobId
               <td style={td}>{a.technical?.avgScore ?? "—"}%</td>
               <td style={td}>{a.candidate.talentScore}</td>
               <td style={td}><strong>{a.composite}</strong></td>
-              <td style={td}>{a.hr?.offeredCtc ? `${a.hr.offeredCtc} LPA` : "—"}{(a.hr?.flags || []).map((x) => <div key={x} style={{ fontSize: 10.5, color: "#B45309" }}>⚠ {x}</div>)}</td>
+              <td style={td}>{a.hr?.offeredCtc ? `${a.hr.offeredCtc} LPA` : "—"}{(a.hr?.flags || []).map((x) => <div key={x} style={{ fontSize: 10.5, color: "#B45309" }}>{x}</div>)}</td>
+              <td style={{ ...td, fontSize: 11, color: "#475569" }}>{a.hr?.offerProposal ? (<><div><strong>{a.hr.offerProposal.designation}</strong> · {a.hr.offerProposal.department}</div><div>{a.hr.offerProposal.workLocation}</div><div>DOJ {fmtDay(a.hr.offerProposal.proposedDoj)} · valid till {fmtDay(a.hr.offerProposal.validTill)}</div></>) : <span style={{ color: "#B45309" }}>Not entered</span>}</td>
               <td style={{ ...td, fontSize: 11, color: "#475569", maxWidth: 220 }}>{a.hr?.notes || "—"}</td>
               <td style={td}>{a.approval?.selected ? <Pill bg="#DCFCE7" color="#166534">Selected · offer pending</Pill> : <Pill bg="#FEF3C7" color="#92400E">Awaiting approval</Pill>}</td>
             </tr>
           ))}
         </Table>
       </Card>
+      {rejectOpen && (
+        <Modal title={`Reject ${selIds.length} candidate${selIds.length === 1 ? "" : "s"} at approval`} onClose={() => setRejectOpen(false)} width={520}>
+          <div style={{ fontSize: 12.5, color: "#475569", marginBottom: 8 }}>A reason is mandatory. It is saved in the candidate&apos;s history; the candidate only receives a polite &quot;not selected&quot; notice and stays in your future pool.</div>
+          <textarea rows={3} value={rejectReason} onChange={(e) => setRejectReason(e.target.value)} placeholder="Reason of rejection" style={{ ...inputStyle, width: "100%" }} />
+          <div style={{ display: "flex", gap: 8, justifyContent: "flex-end", marginTop: 12 }}>
+            <Btn kind="ghost" onClick={() => setRejectOpen(false)}>Cancel</Btn>
+            <Btn kind="red" disabled={busy || rejectReason.trim().length < 5} onClick={() => { setRejectOpen(false); run({ action: "reject", applicationIds: selIds, reason: rejectReason.trim(), confirmed: true }); }}>Reject with reason</Btn>
+          </div>
+        </Modal>
+      )}
       {preview && (
         <Modal title={`Preview offer letters · ${approved.length}`} onClose={() => setPreview(false)} width={640}>
           <div style={{ fontSize: 12.5, color: "#475569", marginBottom: 8 }}>Check each offer. These candidates will be emailed and their dashboards will show the offer as soon as you confirm.</div>
@@ -1929,7 +1979,7 @@ function ApprovalTab({ byStage, sel, toggle, toggleAll, selIds, act, busy, jobId
               <tr key={a.id}>
                 {nameCell(a)}
                 <td style={td}>{Number(a.hr?.offeredCtc) > 0 ? a.hr.offeredCtc : (offer.ctc || <span style={{ color: "#B91C1C" }}>missing</span>)}</td>
-                <td style={td}>{offer.joinDate ? fmtDay(offer.joinDate) : <span style={{ color: "#B91C1C" }}>pick a joining date</span>}</td>
+                <td style={td}>{dojOf(a) ? fmtDay(dojOf(a)) : <span style={{ color: "#B91C1C" }}>pick a joining date</span>}</td>
               </tr>
             ))}
           </Table>
@@ -2033,7 +2083,7 @@ function EmployeesTab({ act, busy }) {
             </div>
             {rev.reviews.map((r) => (
               <div key={r.id} style={{ borderTop: "1px solid #E2E8F0", padding: "8px 0", fontSize: 13 }}>
-                <span style={{ color: "#B45309", fontWeight: 800 }}>{"★".repeat(r.rating)}{"☆".repeat(5 - r.rating)}</span>{" "}
+                <span style={{ color: "#B45309", fontWeight: 800 }}>{"".repeat(r.rating)}{"".repeat(5 - r.rating)}</span>{" "}
                 <span style={{ color: r.recommend ? "#166534" : "#B91C1C", fontWeight: 700 }}>{r.recommend ? "Recommends" : "Does not recommend"}</span>
                 <div>{r.oneLine}</div>
                 <div style={{ fontSize: 11, color: "#64748B" }}>{r.author}{r.role ? ` · ${r.role}` : ""}</div>
@@ -2118,7 +2168,11 @@ function OffersTab({ apps, act, busy }) {
   };
   const viewLetter = async (id) => {
     const w = window.open("", "_blank");
-    try { const r = await companyApi.get(`/company/hiring/applications/${id}/offer-letter`); if (w) { w.document.write(r.data.html); w.document.close(); } }
+    try {
+      const r = await companyApi.get(`/company/hiring/applications/${id}/offer-letter`);
+      if (r.data.docx || r.data.pdf) { if (w) w.close(); downloadDocx(r.data.docx || r.data.pdf); }
+      else if (w) { w.document.write(r.data.html); w.document.close(); }
+    }
     catch { if (w) w.close(); }
   };
   const offerPill = (o) => <Pill bg={o.status === "accepted" ? "#DCFCE7" : o.status === "declined" ? "#FEE2E2" : "#DBEAFE"} color={o.status === "accepted" ? "#166534" : o.status === "declined" ? "#B91C1C" : "#1D4ED8"}>{o.status === "sent" ? "Awaiting reply" : o.status}</Pill>;
@@ -2173,7 +2227,84 @@ function OffersTab({ apps, act, busy }) {
   );
 }
 
+// Interview workflow for ONE job opening. Anything not set follows the company-wide setup above.
+function JobWorkflowCard({ data, act, busy }) {
+  const jobs = data?.jobs || [];
+  const base = data?.setup || {};
+  const [jobId, setJobId] = useState("");
+  const [f, setF] = useState(null);
+  const cfgs = base.jobConfigs || {};
+  const extra = (base.customRounds || []).filter((r) => r.enabled !== false);
+  const baseWf = { exam: base.workflow?.exam !== false, technical: base.workflow?.technical !== false, hr: base.workflow?.hr !== false };
+  extra.forEach((r) => { baseWf[`custom:${r.id}`] = base.workflow?.[`custom:${r.id}`] !== false; });
+  useEffect(() => {
+    if (!jobId) { setF(null); return; }
+    const o = cfgs[jobId] || {};
+    setF({
+      wf: { ...baseWf, ...(o.workflow || {}) },
+      order: o.roundOrder || base.roundOrder || "technical_first",
+      techMax: o.technicalMaxMarks ?? base.technicalMaxMarks ?? 100, hrMax: o.hrMaxMarks ?? base.hrMaxMarks ?? 100,
+      atype: o.assessmentType ?? base.assessmentType ?? "",
+      exam: o.examCutoffPct ?? base.examCutoffPct ?? 65, tech: o.technicalCutoffPct ?? base.technicalCutoffPct ?? 60, hr: o.hrCutoffPct ?? base.hrCutoffPct ?? 60,
+      techMin: o.technicalDurationMin ?? base.technicalDurationMin ?? 45, hrMin: o.hrDurationMin ?? base.hrDurationMin ?? 30,
+    });
+  }, [jobId, data]); // eslint-disable-line react-hooks/exhaustive-deps
+  const custom = Object.keys(cfgs);
+  const titleOf = (id) => jobs.find((j) => j.jobId === id)?.title || id;
+  const save = () => act(() => companyApi.put(`/company/hiring/setup/job/${jobId}`, {
+    workflow: f.wf, roundOrder: f.order, examCutoffPct: Number(f.exam), technicalCutoffPct: Number(f.tech), hrCutoffPct: Number(f.hr), technicalDurationMin: Number(f.techMin), hrDurationMin: Number(f.hrMin),
+    technicalMaxMarks: Number(f.techMax), hrMaxMarks: Number(f.hrMax), assessmentType: f.atype || "",
+  }), "Workflow saved for this job opening.");
+  const reset = () => act(() => companyApi.delete(`/company/hiring/setup/job/${jobId}`), "This job now follows the company-wide workflow.");
+  return (
+    <Card title="Workflow for a specific job opening">
+      <div style={{ fontSize: 12.5, color: "#475569", marginBottom: 10 }}>By default every job follows the company-wide rounds and pass marks above. Pick a job to give it its own rounds, order, pass marks and durations.{custom.length ? ` Custom workflow set for: ${custom.map(titleOf).join(", ")}.` : ""}</div>
+      <Field label="JOB OPENING" style={{ maxWidth: 360 }}>
+        <select style={{ ...inputStyle, width: "100%" }} value={jobId} onChange={(e) => setJobId(e.target.value)}>
+          <option value="">Select a job opening…</option>
+          {jobs.map((j) => <option key={j.jobId} value={j.jobId}>{j.title}{cfgs[j.jobId] ? " · custom" : ""}</option>)}
+        </select>
+      </Field>
+      {f && (
+        <div style={{ marginTop: 14 }}>
+          <div style={{ display: "flex", gap: 18, flexWrap: "wrap", fontSize: 13.5, marginBottom: 12 }}>
+            {[["exam", "Assessment round"], ["technical", "Technical interview"], ["hr", "HR interview"], ...extra.map((r) => [`custom:${r.id}`, r.name])].map(([k, l]) => (
+              <label key={k} style={{ display: "flex", alignItems: "center", gap: 6, fontWeight: 700 }}><input type="checkbox" checked={f.wf[k] || !!(["exam", "technical", "hr"].includes(k) && data?.setup?.mandatory?.[k])} disabled={!!(["exam", "technical", "hr"].includes(k) && data?.setup?.mandatory?.[k])} title={data?.setup?.mandatory?.[k] ? "Mandatory stage: change it to optional in Setup first" : ""} onChange={(e) => setF({ ...f, wf: { ...f.wf, [k]: e.target.checked } })} /> {l}</label>
+            ))}
+          </div>
+          <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap", marginBottom: 12, fontSize: 13 }}>
+            <b>Stage order:</b>
+            <select value={f.order} onChange={(e) => setF({ ...f, order: e.target.value })} style={{ ...inputStyle, minWidth: 280 }}>{STAGE_ORDERS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
+          </div>
+          <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
+            <Field label="ASSESSMENT PASS %"><input type="number" min="1" max="100" value={f.exam} onChange={(e) => setF({ ...f, exam: e.target.value })} style={{ ...inputStyle, width: 110 }} /></Field>
+            <Field label="TECHNICAL PASS %"><input type="number" min="1" max="100" value={f.tech} onChange={(e) => setF({ ...f, tech: e.target.value })} style={{ ...inputStyle, width: 110 }} /></Field>
+            <Field label="HR PASS %"><input type="number" min="1" max="100" value={f.hr} onChange={(e) => setF({ ...f, hr: e.target.value })} style={{ ...inputStyle, width: 110 }} /></Field>
+            <Field label="TECHNICAL (MIN)"><input type="number" min="10" max="240" value={f.techMin} onChange={(e) => setF({ ...f, techMin: e.target.value })} style={{ ...inputStyle, width: 110 }} /></Field>
+            <Field label="HR (MIN)"><input type="number" min="10" max="240" value={f.hrMin} onChange={(e) => setF({ ...f, hrMin: e.target.value })} style={{ ...inputStyle, width: 110 }} /></Field>
+            <Field label="ASSESSMENT TYPE"><select value={f.atype} onChange={(e) => setF({ ...f, atype: e.target.value })} style={{ ...inputStyle, width: 170 }}>{ASSESSMENT_TYPES.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></Field>
+            <Field label="TECHNICAL MAX MARKS"><input type="number" min="10" max="1000" value={f.techMax} onChange={(e) => setF({ ...f, techMax: e.target.value })} style={{ ...inputStyle, width: 110 }} /></Field>
+            <Field label="HR MAX MARKS"><input type="number" min="10" max="1000" value={f.hrMax} onChange={(e) => setF({ ...f, hrMax: e.target.value })} style={{ ...inputStyle, width: 110 }} /></Field>
+          </div>
+          <div style={{ display: "flex", gap: 10, marginTop: 14 }}>
+            <Btn disabled={busy} onClick={save}>Save for this job</Btn>
+            {cfgs[jobId] && <Btn kind="ghost" disabled={busy} onClick={reset}>Use company-wide workflow</Btn>}
+          </div>
+          <div style={{ fontSize: 11.5, color: "#64748B", marginTop: 8 }}>The assessment pass mark applies to assessments allocated for this job from now on. Candidates already in a round keep their current round.</div>
+        </div>
+      )}
+    </Card>
+  );
+}
+
 // ---------------------------------------------------------------- Setup
+const ASSESSMENT_TYPES = [["", "Any assessment"], ["technical", "Technical"], ["communication", "Communication"], ["ai_video", "AI / Video"]];
+const typeName = (t) => (ASSESSMENT_TYPES.find(([k]) => k === t) || [])[1] || "Technical";
+const STAGE_ORDERS = [
+  ["technical_first", "Assessment → Technical → HR"], ["hr_first", "Assessment → HR → Technical"],
+  ["tech_exam_hr", "Technical → Assessment → HR"], ["tech_hr_exam", "Technical → HR → Assessment"],
+  ["hr_exam_tech", "HR → Assessment → Technical"], ["hr_tech_exam", "HR → Technical → Assessment"],
+];
 function SetupTab({ data, act, busy }) {
   const s = data?.setup || {};
   const [panels, setPanels] = useState(
@@ -2185,6 +2316,14 @@ function SetupTab({ data, act, busy }) {
   const [hrs, setHrs] = useState(s.hrs || []);
   const [techCut, setTechCut] = useState(s.technicalCutoffPct ?? 60);
   const [hrCut, setHrCut] = useState(s.hrCutoffPct ?? 60);
+  const [techMin, setTechMin] = useState(s.technicalDurationMin ?? 45);
+  const [hrMin, setHrMin] = useState(s.hrDurationMin ?? 30);
+  const [roundOrder, setRoundOrder] = useState(STAGE_ORDERS.some(([k]) => k === s.roundOrder) ? s.roundOrder : "technical_first");
+  const [mand, setMand] = useState({ exam: !!s.mandatory?.exam, technical: !!s.mandatory?.technical, hr: !!s.mandatory?.hr });
+  const [atype, setAtype] = useState(s.assessmentType || "");
+  const [techMax, setTechMax] = useState(s.technicalMaxMarks ?? 100);
+  const [hrMax, setHrMax] = useState(s.hrMaxMarks ?? 100);
+  const [hrQs, setHrQs] = useState(Array.isArray(s.hrManualQuestions) && s.hrManualQuestions.length ? s.hrManualQuestions : [""]);
   const [wf, setWf] = useState({ exam: s.workflow?.exam !== false, technical: s.workflow?.technical !== false, hr: s.workflow?.hr !== false });
   const [crit, setCrit] = useState((s.scorecardCriteria || []).join(", "));
   const [office, setOffice] = useState(s.officeAddress || "");
@@ -2204,6 +2343,10 @@ function SetupTab({ data, act, busy }) {
       setHrs(s.hrs || []);
       setTechCut(s.technicalCutoffPct ?? 60);
       setHrCut(s.hrCutoffPct ?? 60);
+      setRoundOrder(STAGE_ORDERS.some(([k]) => k === s.roundOrder) ? s.roundOrder : "technical_first");
+      setMand({ exam: !!s.mandatory?.exam, technical: !!s.mandatory?.technical, hr: !!s.mandatory?.hr });
+      setTechMax(s.technicalMaxMarks ?? 100); setHrMax(s.hrMaxMarks ?? 100); setAtype(s.assessmentType || "");
+      setHrQs(Array.isArray(s.hrManualQuestions) && s.hrManualQuestions.length ? s.hrManualQuestions : [""]);
       setCrit((s.scorecardCriteria || []).join(", "));
       setOffice(s.officeAddress || "");
       setIvDocs(s.documentsToCarry || "");
@@ -2228,9 +2371,17 @@ function SetupTab({ data, act, busy }) {
             members: (p.membersText || "").split(",").map((n) => n.trim()).filter(Boolean).map((name) => ({ name })),
           })),
           hrs,
-          workflow: wf,
+          workflow: { exam: wf.exam || mand.exam, technical: wf.technical || mand.technical, hr: wf.hr || mand.hr },
+          mandatory: mand,
+          roundOrder,
+          assessmentType: atype,
+          technicalMaxMarks: Number(techMax),
+          hrMaxMarks: Number(hrMax),
+          hrManualQuestions: hrQs.map((x) => String(x || "").trim()).filter(Boolean),
           technicalCutoffPct: Number(techCut),
           hrCutoffPct: Number(hrCut),
+          technicalDurationMin: Number(techMin),
+          hrDurationMin: Number(hrMin),
           scorecardCriteria: (crit || "").split(",").map((x) => x.trim()).filter(Boolean),
           officeAddress: office,
           documentsToCarry: ivDocs,
@@ -2242,23 +2393,65 @@ function SetupTab({ data, act, busy }) {
   return (
     <>
       <Card title="Interview workflow (decide the rounds before hiring starts)">
-        <div style={{ display: "flex", gap: 18, flexWrap: "wrap", fontSize: 13.5 }}>
-          {[["exam", "1 · Assessment round"], ["technical", "2 · Technical interview"], ["hr", "3 · HR interview"]].map(([k, l]) => (
-            <label key={k} style={{ display: "flex", alignItems: "center", gap: 6, fontWeight: 700 }}>
-              <input type="checkbox" checked={wf[k]} onChange={(e) => setWf((w) => ({ ...w, [k]: e.target.checked }))} /> {l}
-            </label>
+        <div style={{ display: "grid", gap: 8, fontSize: 13.5 }}>
+          {[["exam", "Assessment round"], ["technical", "Technical interview"], ["hr", "HR interview"]].map(([k, l]) => (
+            <div key={k} style={{ display: "flex", alignItems: "center", gap: 16, flexWrap: "wrap" }}>
+              <label style={{ display: "flex", alignItems: "center", gap: 6, fontWeight: 700, minWidth: 210 }}>
+                <input type="checkbox" checked={wf[k] || mand[k]} disabled={mand[k]} onChange={(e) => setWf((w) => ({ ...w, [k]: e.target.checked }))} /> {l}
+              </label>
+              <div style={{ display: "flex", gap: 6 }}>
+                {[[false, "Optional"], [true, "Mandatory"]].map(([v, t]) => (
+                  <button key={t} type="button" className={`ac-ptab${mand[k] === v ? " on" : ""}`} onClick={() => { setMand((m) => ({ ...m, [k]: v })); if (v) setWf((w) => ({ ...w, [k]: true })); }}>{t}</button>
+                ))}
+              </div>
+            </div>
           ))}
-          <span style={{ fontWeight: 700, color: "#64748B" }}>4 · Final selection and offer approval (always on, admin only)</span>
+          <div style={{ fontWeight: 700, color: "#64748B" }}>Final selection and offer approval: always on, admin only.</div>
+        </div>
+        <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap", marginTop: 12, fontSize: 13.5 }}>
+          <b>Stage order:</b>
+          <select value={roundOrder} onChange={(e) => setRoundOrder(e.target.value)} style={{ ...inputStyle, minWidth: 280 }}>
+            {STAGE_ORDERS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}
+          </select>
+          <span style={{ fontSize: 11.5, color: "#64748B" }}>Final selection always comes last. You can only change the order while no candidate is in the Assessment, Technical or HR stage.</span>
+        </div>
+        <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap", marginTop: 12, fontSize: 13.5 }}>
+          <b>Assessment type:</b>
+          <select value={atype} onChange={(e) => setAtype(e.target.value)} style={{ ...inputStyle, minWidth: 200 }}>
+            {ASSESSMENT_TYPES.map(([k, l]) => <option key={k} value={k}>{l}</option>)}
+          </select>
+          <span style={{ fontSize: 11.5, color: "#64748B" }}>The Assessment round then only accepts assessments of this type. A job opening can have its own type below.</span>
         </div>
         <div style={{ fontSize: 11.5, color: "#64748B", marginTop: 8 }}>Candidates move through the rounds you keep switched on, in this order. A switched-off round is skipped automatically. Save the setup below to apply. Changes affect candidates who finish a round from now on; candidates already in a round stay there.</div>
       </Card>
+      <ExtraRoundsSetup setup={data?.setup} act={act} busy={busy} />
+      <OfferLetterFile />
+      <JobWorkflowCard data={data} act={act} busy={busy} />
       <Card title="Cutoffs & scorecard">
         <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
           <Field label="TECHNICAL PASS % (PANEL AVERAGE)"><input type="number" min="1" max="100" value={techCut} onChange={(e) => setTechCut(e.target.value)} style={{ ...inputStyle, width: 110 }} /></Field>
           <Field label="HR ROUND PASS % (OF TOTAL HR MARKS)"><input type="number" min="1" max="100" value={hrCut} onChange={(e) => setHrCut(e.target.value)} style={{ ...inputStyle, width: 110 }} /></Field>
+          <Field label="TECHNICAL MAX MARKS"><input type="number" min="10" max="1000" value={techMax} onChange={(e) => setTechMax(e.target.value)} style={{ ...inputStyle, width: 110 }} /></Field>
+          <Field label="HR MAX MARKS"><input type="number" min="10" max="1000" value={hrMax} onChange={(e) => setHrMax(e.target.value)} style={{ ...inputStyle, width: 110 }} /></Field>
+          <Field label="TECHNICAL INTERVIEW (MIN)"><input type="number" min="10" max="240" value={techMin} onChange={(e) => setTechMin(e.target.value)} style={{ ...inputStyle, width: 110 }} /></Field>
+          <Field label="HR INTERVIEW (MIN)"><input type="number" min="10" max="240" value={hrMin} onChange={(e) => setHrMin(e.target.value)} style={{ ...inputStyle, width: 110 }} /></Field>
           <Field label="SCORECARD CRITERIA (COMMA SEPARATED)" style={{ flex: 1, minWidth: 260 }}><input value={crit} onChange={(e) => setCrit(e.target.value)} style={{ ...inputStyle, width: "100%" }} /></Field>
         </div>
+        <div style={{ fontSize: 12, color: "#1E3A8A", marginTop: 8, background: "#EFF6FF", borderRadius: 8, padding: "8px 10px" }}>Maximum marks: technical = 10 per criterion ({(crit || "").split(",").filter((x) => x.trim()).length || 0} criteria = {((crit || "").split(",").filter((x) => x.trim()).length || 0) * 10} marks, pass at {techCut}%) · HR = 10 for each of the 5 categories (+10 if you add a manual question) = 50 or 60 marks, pass at {hrCut}% · Assessment = marks of the exam you allocate, pass at its cutoff.</div>
         <div style={{ fontSize: 11.5, color: "#64748B", marginTop: 6 }}>The exam cutoff is set when you allocate an exam (Candidate Performance tab). The technical pass mark is used for panel-average results.</div>
+      </Card>
+      <Card title="HR interview questions">
+        <div style={{ fontSize: 12.5, color: "#475569", marginBottom: 8 }}>The five standard categories (salary, relocation, shift, joining availability / notice period, communication and role fit) are fixed by Talentera. Add your own manual questions here (up to 5); every candidate who reaches the HR round gets them, and HR can still add more for one candidate.</div>
+        <div style={{ display: "grid", gap: 6, maxWidth: 640 }}>
+          {hrQs.map((q, i) => (
+            <div key={i} style={{ display: "flex", gap: 6 }}>
+              <input value={q} maxLength={300} onChange={(e) => setHrQs((l) => l.map((x, j) => (j === i ? e.target.value : x)))} placeholder="e.g. Are you open to a 6-month contract-to-hire?" style={{ ...inputStyle, width: "100%" }} />
+              {hrQs.length > 1 && <Btn small kind="ghost" onClick={() => setHrQs((l) => l.filter((_, j) => j !== i))}>Remove</Btn>}
+            </div>
+          ))}
+          {hrQs.length < 5 && <div><Btn small kind="ghost" onClick={() => setHrQs((l) => [...l, ""])}>+ Add question</Btn></div>}
+        </div>
+        <div style={{ fontSize: 11.5, color: "#64748B", marginTop: 8 }}>Saved with the Save button at the bottom of Setup. Candidates already in the HR round keep the questions they have.</div>
       </Card>
       <Card title="Interview details (office address, documents, instructions)">
         <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "flex-end" }}>
@@ -2287,10 +2480,10 @@ function SetupTab({ data, act, busy }) {
                 <span style={{ fontSize: 11, color: "#64748B", fontWeight: 700 }}>Active Members:</span>
                 {parsed.length > 0 ? (
                   parsed.map((nm) => (
-                    <Pill key={nm} bg="#EDE9FE" color="#6D28D9">👤 {nm}</Pill>
+                    <Pill key={nm} bg="#EDE9FE" color="#6D28D9">{nm}</Pill>
                   ))
                 ) : (
-                  <span style={{ fontSize: 11, color: "#B45309" }}>⚠ No members yet — type interviewer names separated by comma above (e.g. Priya Sharma, Alex)</span>
+                  <span style={{ fontSize: 11, color: "#B45309" }}>No members yet — type interviewer names separated by comma above (e.g. Priya Sharma, Alex)</span>
                 )}
               </div>
             </div>

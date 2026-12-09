@@ -1,3 +1,4 @@
+import Icon from "./Icon.jsx";
 import React, { useState, useEffect, useMemo } from 'react';
 import api from '../api/client';
 
@@ -325,7 +326,7 @@ export default function CandidateEmployerReferralsSection({
                   </div>
                 </div>
                 <span style={{ background: lead.status === 'HIRED' ? 'var(--green-soft)' : 'var(--blue-soft)', color: lead.status === 'HIRED' ? 'var(--green)' : 'var(--blue)', padding: '5px 10px', borderRadius: '8px', fontSize: '10.5px', fontWeight: '800', textAlign: 'center' }}>
-                  {lead.status === 'HIRED' ? '✓ HIRED' : lead.status || 'In Review'}
+                  {lead.status === 'HIRED' ? <><Icon n="check" /> HIRED</> : lead.status || 'In Review'}
                 </span>
                 <span style={{ color: lead.status === 'HIRED' ? 'var(--green)' : 'var(--navy)', fontWeight: '800', fontSize: '13.5px' }}>
                   {lead.potentialBounty || '₹25,000'}
@@ -396,7 +397,7 @@ export default function CandidateEmployerReferralsSection({
       {activeJobModal && (
         <div style={{ position: 'fixed', inset: 0, background: 'rgba(15,27,61,.7)', zIndex: 100, display: 'grid', placeItems: 'center', padding: '20px' }}>
           <div style={{ background: 'var(--white)', width: '100%', maxWidth: '520px', borderRadius: '16px', padding: '28px', position: 'relative' }}>
-            <button onClick={() => setActiveJobModal(null)} style={{ position: 'absolute', top: '16px', right: '16px', background: 'none', border: 'none', fontSize: '20px', cursor: 'pointer', color: 'var(--gray-mute)' }}>✕</button>
+            <button onClick={() => setActiveJobModal(null)} style={{ position: 'absolute', top: '16px', right: '16px', background: 'none', border: 'none', fontSize: '20px', cursor: 'pointer', color: 'var(--gray-mute)' }}><Icon n="x" /></button>
             <div style={{ fontSize: '18px', fontWeight: '800', color: 'var(--navy)', marginBottom: '4px' }}>Refer to {activeJobModal.title}</div>
             <div style={{ fontSize: '12px', color: 'var(--gold-deep)', fontWeight: '700', marginBottom: '16px' }}>
               Employer pays you {activeJobModal.bonus} direct · Talentera adds {activeJobModal.loyaltyPts} loyalty pts
@@ -456,7 +457,7 @@ export default function CandidateEmployerReferralsSection({
           <div style={{ background: 'var(--white)', width: '100%', maxWidth: '560px', borderRadius: '16px', padding: '28px', position: 'relative', maxHeight: '90vh', overflowY: 'auto' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
               <div style={{ fontSize: '18px', fontWeight: '800', color: 'var(--navy)' }}>Submit Employer / Hiring Lead</div>
-              <button onClick={() => setShowSubmitModal(false)} style={{ background: 'none', border: 'none', fontSize: '20px', cursor: 'pointer', color: 'var(--gray-mute)' }}>✕</button>
+              <button onClick={() => setShowSubmitModal(false)} style={{ background: 'none', border: 'none', fontSize: '20px', cursor: 'pointer', color: 'var(--gray-mute)' }}><Icon n="x" /></button>
             </div>
             <p style={{ fontSize: '12px', color: 'var(--gray-txt)', marginBottom: '16px' }}>
               Submit a company or hiring manager looking for medical coders. Talentera partnerships team will connect and credit your bounty!

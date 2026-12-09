@@ -119,7 +119,7 @@ export default function CompanyRegister() {
   // If already logged in, offer quick jump to dashboard
   useEffect(() => {
     if (company && step !== 3) {
-      navigate("/companies/dashboard", { replace: true });
+      navigate("/companies/dashboard", { replace: true }); // sends finished companies on to /companies/home
     }
   }, [company, navigate, step]);
 

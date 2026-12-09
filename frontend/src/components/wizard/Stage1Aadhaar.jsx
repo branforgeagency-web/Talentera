@@ -2642,7 +2642,7 @@ export default function Stage1Aadhaar({ stage, existingData, candidate, onSaved 
           <div className="hero">
             <div className="hero-icon"><i className="fa-solid fa-shield-halved" /></div>
             <div className="hero-badges">
-              <span className="hero-chip">STAGE 01 OF 07 · ACTIVE</span>
+              <span className="hero-chip">STAGE 01 OF 03 · ACTIVE</span>
               <span className="hero-chip gold">+15 POINTS</span>
             </div>
             <h1 className="hero-title" style={{ color: "#ffffff" }}>Identity</h1>

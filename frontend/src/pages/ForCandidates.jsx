@@ -4,6 +4,7 @@ import LiquidNavCapsule from "../components/LiquidNavCapsule";
 import Footer from "../components/Footer.jsx";
 import "../styles/forCandidates.css";
 
+import Icon from "../components/Icon.jsx";
 export default function ForCandidates() {
   const navigate = useNavigate();
 
@@ -209,8 +210,8 @@ export default function ForCandidates() {
             <span style={{ color: "#E2E8F0" }}>{pulseMessages[pulseIndex]}</span>
           </div>
           <div style={{ display: "flex", gap: 16, color: "#94A3B8", fontSize: 11 }}>
-            <span>⚡ 94.2% Placement Rate</span>
-            <span>🛡 Aadhaar Verified</span>
+            <span><Icon name="zap" gap />94.2% Placement Rate</span>
+            <span><Icon name="shield" gap />Aadhaar Verified</span>
           </div>
         </div>
       </div>

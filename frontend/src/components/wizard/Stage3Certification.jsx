@@ -1884,7 +1884,7 @@ export default function Stage3Certification({ stage, existingData = {}, candidat
           <div className="s3-hero">
             <div className="s3-hero-icon"><i className="fa-solid fa-trophy" /></div>
             <div className="s3-hero-badges">
-              <span className="s3-hero-chip">STAGE 03 OF 07 · ACTIVE</span>
+              <span className="s3-hero-chip">STAGE 03 OF 03 · ACTIVE</span>
               <span className="s3-hero-chip gold">+15 POINTS</span>
             </div>
             <h1 className="s3-hero-title" style={{ color: "#ffffff" }}>Certification</h1>

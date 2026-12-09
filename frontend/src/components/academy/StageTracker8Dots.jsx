@@ -1,4 +1,6 @@
-﻿import React, { useState } from "react";
+
+﻿import Icon from "../Icon.jsx";
+import React, { useState } from "react";
 
 export default function StageTracker8Dots({ stages = [], size = 10, showLabels = false, onStageClick }) {
   const [hoveredIdx, setHoveredIdx] = useState(null);
@@ -88,7 +90,7 @@ export default function StageTracker8Dots({ stages = [], size = 10, showLabels =
             {stageList[hoveredIdx].meta}
           </div>
           <div style={{ fontSize: 9, fontWeight: 700, marginTop: 4, color: stageList[hoveredIdx].isDone ? "#4ADE80" : stageList[hoveredIdx].needsApproval ? "#F87171" : "#FDE047" }}>
-            {stageList[hoveredIdx].isDone ? "✓ COMPLETED" : stageList[hoveredIdx].needsApproval ? "⚠️ AWAITING ACADEMY APPROVAL" : "⏳ IN PROGRESS"}
+            {stageList[hoveredIdx].isDone ? "✓ COMPLETED" : stageList[hoveredIdx].needsApproval ? <><Icon name="alert" gap />AWAITING ACADEMY APPROVAL</> : <><Icon name="hourglass" gap />IN PROGRESS</>}
           </div>
         </div>
       )}

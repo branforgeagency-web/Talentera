@@ -165,7 +165,7 @@ function calcExperience(employment = [], now = new Date()) {
 }
 
 /* ---------------- validation ---------------- */
-function validateStage(n, data, uploads = []) {
+function validateStage(n, data, uploads = [], candidate = null) {
   const errors = [];
   const req = (obj, fields, label) => {
     for (const f of fields) if (f.required && !str(obj?.[f.key])) errors.push(`${label}${f.label} is required.`);
@@ -230,7 +230,8 @@ function validateStage(n, data, uploads = []) {
   if (n === 3) {
     const c = data["current-career-status"] || {};
     const csSec = fieldSections(3).find((x) => x.id === "current-career-status");
-    if (csSec) req(c, csSec.fields, "");
+    // preferredWorkLocation is already collected in Initial Registration (Stage 1 Preferred Cities)
+    if (csSec) req(c, csSec.fields.filter((f) => f.key !== "preferredWorkLocation"), "");
     if (["Currently Employed", "Serving Notice Period"].includes(c.currentEmploymentStatus)) {
       if (!c.currentCompany) errors.push("Current Company is required while employed.");
       if (!c.currentDesignation) errors.push("Current Designation is required while employed.");
@@ -312,10 +313,12 @@ function validateStage(n, data, uploads = []) {
   if (n === 7) {
     const d = data["career-documents"] || {};
     const rb = data["resume-builder"] || {};
-    if (!d.latestResume && rb.resumeBuilt !== "Yes") errors.push("Upload your existing resume or create and save a new resume.");
+    const hasExistingResume = Boolean(candidate?.stage7?.resumeUrl || candidate?.stage7?.built || candidate?.resumeUrl);
+    if (!d.latestResume && rb.resumeBuilt !== "Yes" && !hasExistingResume) {
+      errors.push("Upload your existing resume or build one in My Resumes.");
+    }
     const p = data["future-career-preferences"] || {};
     if (!p.availabilityToJoin) errors.push("Availability to Join is required.");
-    if (!p.preferredLocation) errors.push("Preferred Location is required.");
   }
 
   if (n === 8) {
@@ -392,15 +395,19 @@ function calculatePassportScore(candidate) {
   const px = candidate?.experienced || {};
   const st = px.stages || {};
   const done = new Set(px.completed || []);
+  const regDone = new Set(candidate?.completedStages || []);
   const pts = {};
   const uploads = px.uploads || [];
 
-  if (done.has(1)) {
+  if (done.has(1) || regDone.has(1)) {
     const idDocs = st[1]?.["upload-your-documents"]?.documents || {};
     const hasId = candidate.stage1?.aadhaarVerified === true || candidate.stage1?.aadhaarStatus === "VERIFIED" || st[1]?.["personal-contact"]?.isGovtIdVerified === "Yes" || Boolean(idDocs.aadhaarCard && idDocs.panCard);
     pts[1] = 10 + (hasId ? 5 : 0);
   }
-  if (done.has(2)) pts[2] = 6 + ((st[2]?.["training-academy-history"] || []).length || st[2]?.["training-applicability"]?.attendedAcademyTraining === "Not Applicable" ? 4 : 0);
+  if (done.has(2) || regDone.has(2)) {
+    const hasTraining = (st[2]?.["training-academy-history"] || []).length || st[2]?.["training-applicability"]?.attendedAcademyTraining === "Not Applicable" || Boolean(candidate.stage2?.domain || candidate.stage2?.currentCompany);
+    pts[2] = 6 + (hasTraining ? 4 : 0);
+  }
   if (done.has(3)) {
     const exp = calcExperience(st[3]?.["current-previous-employment-entry"] || []);
     const tier = exp.totalYears >= 5 ? 5 : exp.totalYears >= 3 ? 4 : exp.totalYears >= 2 ? 3 : exp.totalYears >= 1 ? 2 : 1;
@@ -453,44 +460,46 @@ function syncLegacy(candidate) {
   const vis = st[8]?.["visibility-consent"] || {};
   const locs = [...new Set([c.preferredWorkLocation, c.preferredWorkLocation2, c.preferredWorkLocation3].flatMap((v) => splitLocs(v)))].slice(0, 3);
 
-  if (done.includes(1) || a.fullName) {
+  if (done.includes(1) || a.fullName || candidate.stage1?.fullName) {
+    const existingStage1 = candidate.stage1 || {};
     candidate.stage1 = {
-      ...(candidate.stage1 || {}),
-      fullName: a.fullName || candidate.stage1?.fullName || "",
-      mobile: str(a.mobileNumber).replace(/\D/g, "").slice(-10) || candidate.stage1?.mobile || "",
-      email: a.email || candidate.stage1?.email || candidate.email || "",
-      whatsapp: a.whatsappNumber || "",
-      dob: a.dateOfBirth || candidate.stage1?.dob || "",
-      gender: a.gender || "",
-      maskedAadhaar: st[1]?.["upload-your-documents"]?.aadhaarNumber || candidate.stage1?.maskedAadhaar || "",
-      maskedPan: st[1]?.["upload-your-documents"]?.panNumber || "",
-      city: locs[0] || candidate.stage1?.city || "",
-      preferredCities: locs,
+      ...existingStage1,
+      fullName: a.fullName || existingStage1.fullName || "",
+      mobile: str(a.mobileNumber).replace(/\D/g, "").slice(-10) || existingStage1.mobile || "",
+      email: a.email || existingStage1.email || candidate.email || "",
+      whatsapp: a.whatsappNumber || existingStage1.whatsapp || "",
+      dob: a.dateOfBirth || existingStage1.dob || "",
+      gender: a.gender || existingStage1.gender || "",
+      maskedAadhaar: st[1]?.["upload-your-documents"]?.aadhaarNumber || existingStage1.maskedAadhaar || "",
+      maskedPan: st[1]?.["upload-your-documents"]?.panNumber || existingStage1.maskedPan || "",
+      city: locs[0] || existingStage1.city || "",
+      preferredCities: locs.length ? locs : (existingStage1.preferredCities || []),
       experience: "Experienced",
-      currentRole: c.currentDesignation || tech.primaryDomain || "",
-      currentCompany: c.currentCompany || exp.currentEmployer || "",
-      employmentStatus: c.currentEmploymentStatus || "",
-      noticePeriod: c.noticePeriod === "Yes" && c.noticePeriodDays ? `${c.noticePeriodDays} Days` : c.noticePeriod === "No" ? "Immediate" : "",
-      workMode: c.preferredWorkMode || "",
-      degree: edu.degreeCourse || "",
-      collegeName: edu.collegeName || "",
-      graduationYear: edu.yearOfPassing || "",
-      joiningYear: edu.yearOfJoining || "",
-      university: edu.university || "",
-      courseCompleted: edu.courseCompleted || "",
-      hasArrears: edu.hasArrears || "",
-      cgpa: edu.percentageCgpa || "",
+      currentRole: c.currentDesignation || tech.primaryDomain || existingStage1.currentRole || "",
+      currentCompany: c.currentCompany || exp.currentEmployer || existingStage1.currentCompany || "",
+      employmentStatus: c.currentEmploymentStatus || existingStage1.employmentStatus || "",
+      noticePeriod: c.noticePeriod === "Yes" && c.noticePeriodDays ? `${c.noticePeriodDays} Days` : c.noticePeriod === "No" ? "Immediate" : (existingStage1.noticePeriod || ""),
+      workMode: c.preferredWorkMode || existingStage1.workMode || "",
+      degree: edu.degreeCourse || existingStage1.degree || "",
+      collegeName: edu.collegeName || existingStage1.collegeName || "",
+      graduationYear: edu.yearOfPassing || existingStage1.graduationYear || "",
+      joiningYear: edu.yearOfJoining || existingStage1.joiningYear || "",
+      university: edu.university || existingStage1.university || "",
+      courseCompleted: edu.courseCompleted || existingStage1.courseCompleted || "",
+      hasArrears: edu.hasArrears || existingStage1.hasArrears || "",
+      cgpa: edu.percentageCgpa || existingStage1.cgpa || "",
     };
     candidate.markModified("stage1");
   }
   if (done.includes(2) || done.includes(3) || done.includes(4)) {
+    const existingStage2 = candidate.stage2 || {};
     candidate.stage2 = {
-      ...(candidate.stage2 || {}),
-      domain: tech.primaryDomain || c.primaryCareerCategory || "",
-      secondaryDomain: String(tech.hasSecondaryDomain || "").startsWith("No") ? "" : (tech.secondaryDomain || ""),
-      specialty: tech.specialtyHandled || "",
-      skills: tech.technicalSkills || tech.softwareToolsUsed || "",
-      keyStrengths: tech.keyStrengths || "",
+      ...existingStage2,
+      domain: tech.primaryDomain || c.primaryCareerCategory || existingStage2.domain || "",
+      secondaryDomain: String(tech.hasSecondaryDomain || "").startsWith("No") ? "" : (tech.secondaryDomain || existingStage2.secondaryDomain || ""),
+      specialty: tech.specialtyHandled || existingStage2.specialty || "",
+      skills: tech.technicalSkills || tech.softwareToolsUsed || existingStage2.skills || "",
+      keyStrengths: tech.keyStrengths || existingStage2.keyStrengths || "",
       workHistoryDetailed: [...emp].sort((a, b) => (b.currentlyWorkingHere === "Yes") - (a.currentlyWorkingHere === "Yes")).map((e) => ({
         company: e.companyName || "", location: e.companyLocation || "", designation: e.designation || "",
         domain: e.domainProcessHandled || "", tools: e.softwareToolsHere || "",
@@ -499,17 +508,17 @@ function syncLegacy(candidate) {
         roles: e.rolesResponsibilities || "", projectName: e.projectName || "", projectDuration: e.projectDuration || "",
         achievements: e.keyAchievements || "",
       })),
-      softSkills: tech.softSkills || "",
-      totalExperience: exp.totalYears ? `${exp.totalYears} years` : "",
-      relevantExperience: exp.rcmYears ? `${exp.rcmYears} years` : "",
-      employmentStatus: c.currentEmploymentStatus === "Currently Employed" ? "working" : (candidate.stage2?.employmentStatus || ""),
-      workHistory: emp.map((e) => ({
+      softSkills: tech.softSkills || existingStage2.softSkills || "",
+      totalExperience: exp.totalYears ? `${exp.totalYears} years` : (existingStage2.totalExperience || ""),
+      relevantExperience: exp.rcmYears ? `${exp.rcmYears} years` : (existingStage2.relevantExperience || ""),
+      employmentStatus: c.currentEmploymentStatus === "Currently Employed" ? "working" : (existingStage2.employmentStatus || ""),
+      workHistory: emp.length ? emp.map((e) => ({
         company: e.companyName, designation: e.designation, from: e.dateOfJoining,
         to: e.currentlyWorkingHere === "Yes" ? "Present" : e.lastWorkingDate,
-      })),
-      proofDocUrl: ((st[3]?.["current-previous-employment-entry"] || []).map((e) => e.offerLetterDoc || e.experienceLetterDoc || e.currentEmploymentProofDoc || e.relievingLetterDoc).find(Boolean) || {}).url || (st[3]?.docs || [])[0]?.url || st[1]?.["upload-your-documents"]?.documents?.currentOfferLetter?.url || candidate.stage2?.proofDocUrl || "",
-      provisionalCertificateUrl: st[2]?.education?.provisionalCertificate?.url || st[1]?.["upload-your-documents"]?.documents?.provisionalCertificate?.url || "",
-      trainingCertificateUrl: ((st[2]?.["training-academy-history"] || []).find((t) => t.trainingCertificate) || {}).trainingCertificate?.url || st[1]?.["upload-your-documents"]?.documents?.trainingCertificate?.url || "",
+      })) : (existingStage2.workHistory || []),
+      proofDocUrl: ((st[3]?.["current-previous-employment-entry"] || []).map((e) => e.offerLetterDoc || e.experienceLetterDoc || e.currentEmploymentProofDoc || e.relievingLetterDoc).find(Boolean) || {}).url || (st[3]?.docs || [])[0]?.url || st[1]?.["upload-your-documents"]?.documents?.currentOfferLetter?.url || existingStage2.proofDocUrl || "",
+      provisionalCertificateUrl: st[2]?.education?.provisionalCertificate?.url || st[1]?.["upload-your-documents"]?.documents?.provisionalCertificate?.url || existingStage2.provisionalCertificateUrl || "",
+      trainingCertificateUrl: ((st[2]?.["training-academy-history"] || []).find((t) => t.trainingCertificate) || {}).trainingCertificate?.url || st[1]?.["upload-your-documents"]?.documents?.trainingCertificate?.url || existingStage2.trainingCertificateUrl || "",
     };
     candidate.markModified("stage2");
   }
@@ -553,7 +562,8 @@ function syncLegacy(candidate) {
     };
     candidate.markModified("stage8");
   }
-  candidate.completedStages = [...done].sort((a, b) => a - b);
+  const mergedDone = new Set([...(Array.isArray(candidate.completedStages) ? candidate.completedStages : []), ...done]);
+  candidate.completedStages = [...mergedDone].sort((a, b) => a - b);
   candidate.markModified("completedStages");
 }
 

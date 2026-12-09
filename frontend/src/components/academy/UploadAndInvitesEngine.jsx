@@ -2,6 +2,7 @@ import React, { useState, useEffect } from "react";
 import { safeJson } from "../../utils/safeJson.js";
 import ChartStatsUpload from "./ChartStatsUpload.jsx";
 
+import Icon from "../Icon.jsx";
 // Broad RCM "Domain" buckets - kept deliberately short (this is the coarse
 // grouping used by the Domain field, and by AcademyPortal.jsx's Edit Candidate
 // modal via its own DOMAIN_OPTIONS copy of this same list).
@@ -223,7 +224,7 @@ export default function UploadAndInvitesEngine({
       });
       const data = await safeJson(res);
       if (res.ok) {
-        let msg = `✅ ${data.message || `${acceptedRows.length} invites queued successfully!`}`;
+        let msg = `${data.message || `${acceptedRows.length} invites queued successfully!`}`;
         if (skippedRows.length > 0) {
           const details = skippedRows
             .map((r) => {
@@ -231,7 +232,7 @@ export default function UploadAndInvitesEngine({
               return `Row #${r.rowIndex} - ${r.data.name}: ${reason}`;
             })
             .join("\n");
-          msg += `\n\n⚠️ ${skippedRows.length} row(s) from your file were NOT invited:\n${details}`;
+          msg += `\n\n ${skippedRows.length} row(s) from your file were NOT invited:\n${details}`;
         }
         alert(msg);
         setParsedData(null);
@@ -273,7 +274,7 @@ export default function UploadAndInvitesEngine({
       });
       const data = await safeJson(res);
       if (res.ok) {
-        const icon = data?.isNewCandidate && data?.isNewInvite ? "✅" : "ℹ️";
+        const icon = data?.isNewCandidate && data?.isNewInvite ? <Icon name="check-circle" /> : <Icon name="info" />;
         alert(`${icon} ${data.message || "Student added and invite sent!"}`);
         setSingleName("");
         setSingleEmail("");
@@ -301,7 +302,7 @@ export default function UploadAndInvitesEngine({
       });
       const data = await safeJson(res);
       if (res.ok) {
-        alert(`✅ ${data.message || "Invite resent successfully!"}`);
+        alert(`${data.message || "Invite resent successfully!"}`);
         fetchInvites();
       } else {
         alert(data?.message || "Failed to resend invite.");
@@ -366,7 +367,7 @@ export default function UploadAndInvitesEngine({
               color: activeTab === "bulk_csv" ? "#fff" : "#475569",
             }}
           >
-            📁 Bulk CSV Upload
+            <Icon name="folder" gap />Bulk CSV Upload
           </button>
           <button
             onClick={() => setActiveTab("single_add")}
@@ -382,7 +383,7 @@ export default function UploadAndInvitesEngine({
               color: activeTab === "single_add" ? "#fff" : "#475569",
             }}
           >
-            👤 Add Single Student
+            <Icon name="user" gap />Add Single Student
           </button>
           <button
             onClick={() => setActiveTab("invites_tracker")}
@@ -398,7 +399,7 @@ export default function UploadAndInvitesEngine({
               color: activeTab === "invites_tracker" ? "#fff" : "#475569",
             }}
           >
-            📡 Live Invites Tracker
+            <Icon name="radio" gap />Live Invites Tracker
           </button>
           <button
             onClick={() => setActiveTab("chart_stats")}
@@ -414,7 +415,7 @@ export default function UploadAndInvitesEngine({
               color: activeTab === "chart_stats" ? "#fff" : "#475569",
             }}
           >
-            📊 Chart Stats Upload
+            <Icon name="chart" gap />Chart Stats Upload
           </button>
         </div>
       </div>
@@ -509,7 +510,7 @@ export default function UploadAndInvitesEngine({
                 gap: 6,
               }}
             >
-              📥 Download Sample CSV Template
+              <Icon name="download" gap />Download Sample CSV Template
             </button>
           </div>
 
@@ -574,7 +575,7 @@ export default function UploadAndInvitesEngine({
               >
                 <div>
                   <strong style={{ fontSize: 14, color: parsedData.rejected_count > 0 ? "#B45309" : "#15803D" }}>
-                    📊 {parsedData.summary}
+                    <Icon name="chart" /> {parsedData.summary}
                   </strong>
                   <div style={{ fontSize: 12, color: "#64748B", marginTop: 3 }}>
                     {parsedData.accepted_count} students ready to receive instant transactional invite emails with prefilled Stage 1 & Stage 2 onboarding.
@@ -638,7 +639,7 @@ export default function UploadAndInvitesEngine({
                               <span style={{ color: "#15803D", fontWeight: 700 }}>✓ Valid · Ready to invite</span>
                             ) : (
                               <div>
-                                <span style={{ color: "#DC2626", fontWeight: 800 }}>⚠️ Needs Fix</span>
+                                <span style={{ color: "#DC2626", fontWeight: 800 }}><Icon name="alert" gap />Needs Fix</span>
                                 <div style={{ color: "#B91C1C", fontSize: 11, marginTop: 2 }}>
                                   {row.errors.join(" • ")}
                                 </div>
@@ -885,7 +886,7 @@ export default function UploadAndInvitesEngine({
                             onClick={() => handleResendInvite(inv._id)}
                             disabled={resendingId === inv._id}
                           >
-                            {resendingId === inv._id ? "Sending..." : "🔄 Resend"}
+                            {resendingId === inv._id ? "Sending..." : <><Icon name="refresh" gap />Resend</>}
                           </button>
                         </td>
                       </tr>

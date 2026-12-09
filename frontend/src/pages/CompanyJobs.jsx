@@ -8,6 +8,7 @@ import EditableNameList from "../components/company/EditableNameList.jsx";
 import { OTHER, isOtherVal, otherTextOf, otherValue, multiHasOther, multiOtherText, multiToggleOther, multiSetOther } from "../utils/otherOption.js";
 
 import HeadOnly from "../components/company/HeadOnly.jsx";
+import Icon from "../components/Icon.jsx";
 const STAGE9 = getStage("9");
 const EXPERIENCE_IDS = new Set(["expmin", "expmax"]);
 const FRESHER_ONLY_IDS = new Set(["elgage", "elgbacklogs"]);
@@ -34,7 +35,7 @@ function isFresherJob(f) {
   return false;
 }
 
-export default function CompanyJobs() {
+export default function CompanyJobs({ embedded = false } = {}) {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const toast = useToast();
@@ -269,7 +270,8 @@ export default function CompanyJobs() {
   const inputStyle = { width: "100%", padding: "12px 14px", border: "1.5px solid #CBD5E1", borderRadius: 10, fontSize: 14, color: "var(--navy)", outline: "none", boxSizing: "border-box" };
 
   return (
-    <div style={{ minHeight: "100vh", background: "#FAF7F2", color: "var(--navy)" }}>
+    <div style={{ minHeight: embedded ? 0 : "100vh", background: embedded ? "transparent" : "#FAF7F2", color: "var(--navy)" }}>
+      {!embedded && (
       <header style={{ background: "var(--navy)", padding: "16px 48px", display: "flex", justifyContent: "space-between", alignItems: "center", position: "sticky", top: 0, zIndex: 100 }}>
         <div style={{ cursor: "pointer" }} onClick={() => navigate("/companies/jobs")}>
           <img src="/logo-white.png" alt="Talentera — The Era of Talent Begins Here" style={{ height: 36, width: "auto" }} />
@@ -304,11 +306,12 @@ export default function CompanyJobs() {
           )}
         </div>
       </header>
+      )}
 
-      <main style={{ maxWidth: 800, margin: "0 auto", padding: "32px 24px 80px" }}>
+      <main style={embedded ? { padding: "0 0 40px" } : { maxWidth: 800, margin: "0 auto", padding: "32px 24px 80px" }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-end", flexWrap: "wrap", gap: 16, marginBottom: 24 }}>
           <div>
-            <h1 style={{ fontFamily: "var(--font-display)", fontSize: 26, fontWeight: 800, marginBottom: 4 }}>Job Posts &amp; Requisitions</h1>
+            {!embedded && <h1 style={{ fontFamily: "var(--font-display)", fontSize: 26, fontWeight: 800, marginBottom: 4 }}>Job Posts &amp; Requisitions</h1>}
             <p style={{ fontSize: 13.5, color: "#64748B" }}>
               Create, publish, and manage job requisitions whenever you have active vacancies.
               Postings go live immediately once your company Account &amp; KYC is approved.
@@ -329,13 +332,13 @@ export default function CompanyJobs() {
                 gap: 8,
               }}
             >
-              <span>⏳</span> Wait for KYC approval to post jobs
+              Wait for KYC approval to post jobs
             </div>
           ) : canPostMoreJobs ? (
             <button
               type="button"
               onClick={() => (showForm ? cancelForm() : setShowForm(true))}
-              style={{ background: "var(--gold)", color: "var(--navy)", border: "none", padding: "12px 20px", borderRadius: 10, fontWeight: 800, fontSize: 13.5, cursor: "pointer" }}
+              className="cd-btn gold" style={{ padding: "12px 20px", fontSize: 13.5 }}
             >
               {showForm ? "Cancel" : "+ Post a new job"}
             </button>
@@ -364,7 +367,7 @@ export default function CompanyJobs() {
             }}
           >
             <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-              <span style={{ fontSize: 18 }}>⏳</span>
+              <span style={{ fontSize: 18 }}><Icon name="hourglass" /></span>
               <div>
                 <strong style={{ display: "block", marginBottom: 2, fontSize: 14 }}>
                   {kycStatus === "under_review" ? "KYC Under Review" : "Wait for KYC Approval"}
@@ -467,7 +470,7 @@ export default function CompanyJobs() {
                           }}
                           style={{ width: 16, height: 16, accentColor: "var(--navy)", cursor: "pointer" }}
                         />
-                        🎓 Hiring freshers
+                        Hiring freshers
                       </label>
                       <span style={{ fontSize: 12, color: isFresher ? "#166534" : "#64748B", fontWeight: isFresher ? 600 : 400 }}>
                         {isFresher
@@ -602,7 +605,7 @@ export default function CompanyJobs() {
                       />
                     )}
                     {fieldErrors[item.id] && (
-                      <div role="alert" style={{ color: "#DC2626", fontSize: 12, fontWeight: 600, marginTop: 6 }}>⚠ {fieldErrors[item.id]}</div>
+                      <div role="alert" style={{ color: "#DC2626", fontSize: 12, fontWeight: 600, marginTop: 6 }}><Icon name="alert" /> {fieldErrors[item.id]}</div>
                     )}
                   </div>
                   )}
@@ -619,7 +622,7 @@ export default function CompanyJobs() {
                   onClick={() => submitJob("draft")}
                   style={{ flex: "1 1 160px", padding: 14, background: "#fff", color: "var(--navy)", border: "1.5px solid var(--gold)", borderRadius: 10, fontWeight: 800, fontSize: 15, cursor: "pointer" }}
                 >
-                  💾 Save draft
+                  Save draft
                 </button>
               )}
               <button
@@ -627,7 +630,7 @@ export default function CompanyJobs() {
                 onClick={() => setShowPreview(true)}
                 style={{ flex: "1 1 160px", padding: 14, background: "#fff", color: "var(--navy)", border: "1.5px solid #CBD5E1", borderRadius: 10, fontWeight: 800, fontSize: 15, cursor: "pointer" }}
               >
-                👁 Preview
+                Preview
               </button>
               <button
                 type="submit"
@@ -696,17 +699,17 @@ export default function CompanyJobs() {
             let statusBg = job.isDraft ? "#EDE9FE" : isOpen ? "#DCFCE7" : "#F1F5F9";
             let statusColor = job.isDraft ? "#6D28D9" : isOpen ? "#166534" : "#64748B";
             if (isOpen && approvalStatus === "pending") {
-              statusLabel = "⏳ Waiting for approval";
+              statusLabel = "Waiting for approval";
               statusBg = "#FEF3C7";
               statusColor = "#92400E";
             } else if (isOpen && approvalStatus === "rejected") {
-              statusLabel = "✕ Rejected";
+              statusLabel = "Rejected";
               statusBg = "#FEE2E2";
               statusColor = "#B91C1C";
             }
 
             return (
-              <div key={job.jobId} style={{ background: "#fff", border: "1px solid #E5E7EB", borderRadius: 14, padding: "18px 20px", marginBottom: 14, display: "flex", justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}>
+              <div key={job.jobId} className="cm-surface cm-lift" style={{ background: "#fff", border: "1px solid #E5E7EB", borderRadius: 14, padding: "18px 20px", marginBottom: 14, display: "flex", justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}>
                 <div>
                   <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 4, flexWrap: "wrap" }}>
                     <strong style={{ fontSize: 15.5 }}>{f.roletitle || "Untitled role"}</strong>
@@ -748,7 +751,7 @@ export default function CompanyJobs() {
                       onClick={() => startEdit(job)}
                       style={{ padding: "8px 16px", borderRadius: 8, border: "1px solid var(--gold)", background: "#FFFBEB", color: "var(--navy)", fontWeight: 700, fontSize: 12.5, cursor: "pointer" }}
                     >
-                      {job.isDraft ? "✎ Continue editing draft" : "✎ Edit details"}
+                      {job.isDraft ? <><Icon name="pencil" gap />Continue editing draft</> : <><Icon name="pencil" gap />Edit details</>}
                     </button>
                   )}
                   {job.source === "posted" && !job.isDraft && (

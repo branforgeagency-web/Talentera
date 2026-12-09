@@ -1,0 +1,48 @@
+/* Creative "about N minutes" badge */
+.te-box {
+  --te-a: #f59e0b;
+  --te-b: #19c3c8;
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  max-width: 100%;
+  padding: 2px 4px 2px 0;
+  border-radius: 16px;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.35;
+  color: #7a4a05;
+  background: none;
+  border: 0;
+  box-shadow: none;
+  overflow: hidden;
+  isolation: isolate;
+}
+.te-dark { color: rgba(255, 255, 255, 0.92); background: none; border: 0; box-shadow: none; }
+
+.te-clock {
+  flex: none;
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: #fff;
+  box-shadow: 0 0 0 4px rgba(245, 158, 11, 0.22);
+  animation: tePulse 2.6s ease-in-out infinite;
+}
+.te-dark .te-clock { background: rgba(255, 255, 255, 0.95); box-shadow: 0 0 0 4px rgba(25, 195, 200, 0.3); }
+.te-ring { stroke: var(--te-b); }
+.te-hand { stroke: #0a1f3d; transform-origin: 12px 12px; }
+.te-hour { animation: teTick 60s linear infinite; }
+.te-min { stroke: var(--te-a); animation: teTick 8s linear infinite; }
+.te-pin { fill: #0a1f3d; }
+.te-text { min-width: 0; }
+
+@keyframes teTick { to { transform: rotate(360deg); } }
+@keyframes tePulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.06); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .te-clock, .te-hand { animation: none; }
+}

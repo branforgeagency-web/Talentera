@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from "react";
 import { safeJson } from "../../utils/safeJson.js";
 
+import Icon from "../Icon.jsx";
 export default function InterviewsKanban({ getAuthHeader, token, onSelectStudent, onSelectCandidate }) {
   const [kanban, setKanban] = useState({ applied: [], shortlisted: [], interview: [], rescheduled: [], cancelled: [], candidateNoShow: [], employerNoShow: [], onHold: [], offer: [], offerDeclined: [], joined: [], rejected: [] });
   const [loading, setLoading] = useState(true);
@@ -205,7 +206,7 @@ export default function InterviewsKanban({ getAuthHeader, token, onSelectStudent
                       {/* Company & Role Details */}
                       <div style={{ background: "#F8FAFC", borderRadius: 6, padding: "6px 8px", marginBottom: 6 }}>
                         <div style={{ fontSize: 11, fontWeight: 700, color: "#2563EB" }}>
-                          🏢 {card.company || "Employer"}
+                          <Icon name="building" /> {card.company || "Employer"}
                         </div>
                         <div style={{ fontSize: 10, color: "#475569" }}>
                           {card.role || "Medical Coder"}
@@ -215,23 +216,23 @@ export default function InterviewsKanban({ getAuthHeader, token, onSelectStudent
                       {/* Meta information (Interview slot / CTC / Notes) */}
                       {card.interviewSlot && (
                         <div style={{ fontSize: 10, color: "#B45309", fontWeight: 700, marginBottom: 4 }}>
-                          📅 {card.interviewSlot}
+                          <Icon name="calendar" /> {card.interviewSlot}
                         </div>
                       )}
                       {card.ctc && (
                         <div style={{ fontSize: 10, color: "#15803D", fontWeight: 800, marginBottom: 4 }}>
-                          💰 CTC: {card.ctc}
+                          <Icon name="money" gap />CTC: {card.ctc}
                         </div>
                       )}
 
                       {card.joiningDate && (
                         <div style={{ fontSize: 10, color: "#0F766E", fontWeight: 700, marginBottom: 4 }}>
-                          🗓 Joining: {new Date(card.joiningDate).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })}
+                          <Icon name="calendar" gap />Joining: {new Date(card.joiningDate).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })}
                         </div>
                       )}
                       {card.rescheduleCount > 0 && (
                         <div style={{ fontSize: 10, color: "#0369A1", fontWeight: 700, marginBottom: 4 }}>
-                          🔁 Rescheduled {card.rescheduleCount}×
+                          <Icon name="refresh" gap />Rescheduled {card.rescheduleCount}×
                         </div>
                       )}
                       {col.id !== "rejected" && card.outcomeNote && (

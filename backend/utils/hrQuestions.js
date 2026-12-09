@@ -53,6 +53,16 @@ const HR_CATEGORIES = [
 ];
 const DEFAULT_HR_CUTOFF = 60;
 
+const MAX_MANUAL = 5;
+/** The manual questions as a clean list. Accepts the saved `questions` object, a single string (older records) or an array of strings. */
+function manualsOf(src) {
+  let list = [];
+  if (Array.isArray(src)) list = src;
+  else if (src && typeof src === "object") list = Array.isArray(src.manualList) ? src.manualList : (src.manual ? [src.manual] : []);
+  else if (src) list = [src];
+  return list.map((x) => String((x && x.text) || x || "").trim().slice(0, 300)).filter(Boolean).slice(0, MAX_MANUAL);
+}
+
 /** Validate the HR form. Returns { ok, message, data }. data = { categories, manual, total, outOf, pct } */
 function scoreHrAssessment(body, manualQuestion) {
   const src = (body && body.categories) || {};
@@ -77,17 +87,20 @@ function scoreHrAssessment(body, manualQuestion) {
     }
     categories[c.id] = rec; total += rec.score; count += 1;
   }
-  let manual = null;
-  const mText = String(manualQuestion || "").trim();
-  if (mText) {
-    const m = (body && body.manual) || {};
+  // Any number (up to MAX_MANUAL) of manual questions the admin / HR added; each one is marked 0-10 like a category.
+  const texts = manualsOf(manualQuestion);
+  const given = Array.isArray(body && body.manuals) ? body.manuals : (body && body.manual ? [body.manual] : []);
+  const manuals = [];
+  for (let i = 0; i < texts.length; i += 1) {
+    const m = given[i] || {};
     const score = m.score === "" || m.score === undefined || m.score === null ? NaN : Number(m.score);
-    if (!Number.isFinite(score) || score < 0 || score > MARK_MAX) return { ok: false, message: `Give marks (0-${MARK_MAX}) for the manual question.` };
-    manual = { question: mText, score: Math.round(score * 10) / 10, remarks: String(m.remarks || "").trim().slice(0, 500) };
-    total += manual.score; count += 1;
+    if (!Number.isFinite(score) || score < 0 || score > MARK_MAX) return { ok: false, message: texts.length > 1 ? `Give marks (0-${MARK_MAX}) for manual question ${i + 1}.` : `Give marks (0-${MARK_MAX}) for the manual question.` };
+    const rec = { question: texts[i], score: Math.round(score * 10) / 10, remarks: String(m.remarks || "").trim().slice(0, 500) };
+    manuals.push(rec); total += rec.score; count += 1;
   }
+  const manual = manuals[0] || null; // first one, kept for older screens and saved records
   const outOf = count * MARK_MAX;
-  return { ok: true, data: { categories, manual, total: Math.round(total * 10) / 10, outOf, pct: Math.round((total / outOf) * 1000) / 10 } };
+  return { ok: true, data: { categories, manual, manuals, total: Math.round(total * 10) / 10, outOf, pct: Math.round((total / outOf) * 1000) / 10 } };
 }
 
 /** Auto-flags raised from the structured answers. */
@@ -102,4 +115,4 @@ function hrFlags(cat) {
   return f;
 }
 
-module.exports = { HR_QUESTION_BANK, MAX_QUESTIONS, MIN_RECOMMENDED, buildQuestionList, HR_CATEGORIES, MARK_MAX, DEFAULT_HR_CUTOFF, scoreHrAssessment, hrFlags };
+module.exports = { HR_QUESTION_BANK, MAX_QUESTIONS, MIN_RECOMMENDED, buildQuestionList, HR_CATEGORIES, MARK_MAX, DEFAULT_HR_CUTOFF, scoreHrAssessment, hrFlags, manualsOf, MAX_MANUAL };

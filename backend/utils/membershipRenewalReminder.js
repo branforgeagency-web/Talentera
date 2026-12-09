@@ -82,7 +82,7 @@ async function dispatchRenewalReminder(candidate, certInfo) {
       </div>
       <div style="background-color: #EFF6FF; border-left: 4px solid #3B82F6; padding: 12px 16px; margin: 16px 0; border-radius: 4px;">
         <p style="margin: 0; font-size: 13px; color: #1E40AF; line-height: 1.5;">
-          💡 <strong>Why timely renewal matters:</strong> Keeping your AAPC membership active preserves your verified credential badge on Talentera, maintains your active standing in employer searches, and safeguards your CEU compliance.
+          <strong>Why timely renewal matters:</strong> Keeping your AAPC membership active preserves your verified credential badge on Talentera, maintains your active standing in employer searches, and safeguards your CEU compliance.
         </p>
       </div>
       <p style="margin: 24px 0 16px; text-align: center;">
@@ -112,7 +112,7 @@ async function dispatchRenewalReminder(candidate, certInfo) {
   // 2. WhatsApp Notification (with automatic SMS fallback)
   let whatsappSent = false;
   if (mobile) {
-    const whatsappMessage = `Dear ${candidateName},\n\n🔔 *AAPC Membership Renewal Reminder*\nYour AAPC membership & certification (*${certCode}*${memberId ? ` · ID: ${memberId}` : ""}) is due for renewal in *1 month (${monthName} ${expiryYear})*.\n\nTo keep your credential active and maintain your verified badge on Talentera, please renew your membership on the official AAPC portal:\nhttps://www.aapc.com/membership/renew.aspx\n\nAfter renewing, update your certification expiry date in your Talentera dashboard.\n- Talentera Credential Verification Team`;
+    const whatsappMessage = `Dear ${candidateName},\n\n*AAPC Membership Renewal Reminder*\nYour AAPC membership & certification (*${certCode}*${memberId ? ` · ID: ${memberId}` : ""}) is due for renewal in *1 month (${monthName} ${expiryYear})*.\n\nTo keep your credential active and maintain your verified badge on Talentera, please renew your membership on the official AAPC portal:\nhttps://www.aapc.com/membership/renew.aspx\n\nAfter renewing, update your certification expiry date in your Talentera dashboard.\n- Talentera Credential Verification Team`;
 
     try {
       const waRes = await sendWhatsAppMessage({
@@ -133,7 +133,7 @@ async function dispatchRenewalReminder(candidate, certInfo) {
       await Notification.create({
         recipientType: "candidate",
         recipientId: String(candidate._id),
-        title: `AAPC Renewal Reminder 🔔 (${certCode})`,
+        title: `AAPC Renewal Reminder (${certCode})`,
         message: `Your ${certName} (${certCode}) is expiring in 1 month (${monthName} ${expiryYear}). Please renew your membership with AAPC to maintain your active verified standing.`,
         type: "certification_renewal_due",
         meta: {

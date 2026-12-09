@@ -16,7 +16,7 @@ import Step9Verified from "./Step9Verified.jsx";
 import FresherDashboard from "./FresherDashboard.jsx";
 import ExperiencedDashboard from "./ExperiencedDashboard.jsx";
 import { getCandidateType } from "../utils/candidateType.js";
-import ExperiencedPassportWizard from "../components/passport/ExperiencedPassportWizard.jsx";
+import "./CandidateTheme.css";
 
 const STAGE_COMPONENTS = {
   1: Stage1Aadhaar,
@@ -27,6 +27,10 @@ const STAGE_COMPONENTS = {
   6: Stage6LiveCharts,
   7: Stage7Resume,
 };
+
+// Initial Registration = the first three stages only. Career Readiness (4-6) and Resume (7) live in the dashboard.
+export const REG_STAGES = [1, 2, 3];
+const regComplete = (completed = []) => REG_STAGES.every((n) => completed.includes(n));
 
 export function isStageUnlocked(stageNum, completedStages = [], isSelfTrained = false) {
   if (stageNum <= 1) return true;
@@ -60,20 +64,25 @@ export default function CandidateWizard({ portal } = {}) {
         const completed = Array.isArray(candidateObj.completedStages) ? candidateObj.completedStages : [];
         const stageParam = Number(searchParams.get("stage"));
         const viewParam = searchParams.get("view");
+        const maxStage = REG_STAGES.length; // Both fresher and experienced complete the 3 initial registration stages first
+        const regDone = regComplete(completed);
 
-        if (viewParam === "verified") {
+        if (!regDone) {
+          // Only move on to the main dashboard after all 3 initial registration stages are completed
+          setShowDashboard(false);
+          setShowVerifiedPool(false);
+        } else if (viewParam === "verified") {
           setShowVerifiedPool(true);
           setShowDashboard(false);
-        } else if (viewParam === "dashboard" || candidateObj.isSubmitted) {
-          setShowDashboard(true);
-        } else if (completed.length >= 8) {
+        } else if (viewParam === "dashboard" || !(stageParam >= 1 && stageParam <= maxStage)) {
+          // Initial Registration finished: go straight to My Dashboard
           setShowDashboard(true);
         }
 
         // Determine the earliest incomplete stage in sequential order
         const isSelf = isStage6Optional(candidateObj);
         let firstIncompleteStage = 1;
-        for (let i = 1; i <= 7; i++) {
+        for (let i = 1; i <= maxStage; i++) {
           if (!completed.includes(i)) {
             firstIncompleteStage = i;
             break;
@@ -85,7 +94,7 @@ export default function CandidateWizard({ portal } = {}) {
 
         if (
           stageParam >= 1 &&
-          stageParam <= 7 &&
+          stageParam <= maxStage &&
           (isStageUnlocked(stageParam, completed, isSelf) || completed.includes(stageParam))
         ) {
           setActiveStageId(stageParam);
@@ -96,7 +105,7 @@ export default function CandidateWizard({ portal } = {}) {
           }
         } else if (
           savedActiveStage >= 1 &&
-          savedActiveStage <= 7 &&
+          savedActiveStage <= maxStage &&
           (isStageUnlocked(savedActiveStage, completed, isSelf) || completed.includes(savedActiveStage))
         ) {
           setActiveStageId(savedActiveStage);
@@ -113,7 +122,8 @@ export default function CandidateWizard({ portal } = {}) {
 
   useEffect(() => {
     const stageParam = Number(searchParams.get("stage"));
-    if (stageParam >= 1 && stageParam <= 7) {
+    const paramMax = REG_STAGES.length;
+    if (stageParam >= 1 && stageParam <= paramMax) {
       setActiveStageId(stageParam);
       try {
         localStorage.setItem("talentera_active_stage", String(stageParam));
@@ -176,8 +186,14 @@ export default function CandidateWizard({ portal } = {}) {
 
     const candidateObj = mergedProfile?.candidate || mergedProfile || {};
     const completed = Array.isArray(candidateObj.completedStages) ? candidateObj.completedStages : [];
-    // Experienced candidates have no Stage 4 (Assessment) - go straight to Stage 5
-    if (nextStage === 4 && isExperiencedCandidate(candidateObj)) nextStage = 5;
+    const maxStage = REG_STAGES.length;
+
+    // Initial Registration (stages 1-3) done: open My Dashboard directly (for both fresher & experienced)
+    if (regComplete(completed)) {
+      setShowVerifiedPool(false);
+      setShowDashboard(true);
+      return;
+    }
 
     if (completed.length >= 8) {
       setShowVerifiedPool(false);
@@ -195,7 +211,7 @@ export default function CandidateWizard({ portal } = {}) {
     }
 
     let nextIncomplete = 1;
-    for (let i = 1; i <= 7; i++) {
+    for (let i = 1; i <= maxStage; i++) {
       if (!completed.includes(i)) {
         nextIncomplete = i;
         break;
@@ -242,6 +258,12 @@ export default function CandidateWizard({ portal } = {}) {
   }
 
   function handleSaveExit() {
+    const cObj = profile?.candidate || profile || {};
+    const done = Array.isArray(cObj.completedStages) ? cObj.completedStages : [];
+    if (!regComplete(done)) {
+      toast("Please complete all 3 Initial Registration stages before entering the main dashboard.", "!");
+      return;
+    }
     toast("Progress saved. Returning to your dashboard...", "✓");
     setShowDashboard(true);
   }
@@ -285,25 +307,9 @@ export default function CandidateWizard({ portal } = {}) {
     );
   }
 
-  // Experienced candidates build their 8-stage Career Passport (own wizard, own backend routes).
-  if (candidateType === "experienced") {
-    const wantStage = Number(searchParams.get("stage")) || Number(activeStageId) || 1;
-    return (
-      <ExperiencedPassportWizard
-        key={`passport-${wantStage}`}
-        candidate={candidateObj}
-        initialStage={wantStage}
-        onChanged={(payload) => setProfile((prev) => ({ ...(prev || {}), ...payload, candidate: payload.candidate || prev?.candidate }))}
-        onBackToDashboard={Boolean(candidateObj?.isSubmitted || (candidateObj?.completedStages || []).length >= 1) ? () => setShowDashboard(true) : null}
-        onPublished={() => setShowDashboard(true)}
-      />
-    );
-  }
-
   const isSelfTrained = isStage6Optional(candidateObj);
   const skipStage4 = isExperiencedCandidate(candidateObj);
-  // Never land on the (removed) Assessment stage for an experienced candidate
-  const shownStageId = skipStage4 && activeStageId === 4 ? 5 : activeStageId;
+  const shownStageId = Math.min(Math.max(1, activeStageId), REG_STAGES.length);
   const activeStage = getStage(shownStageId, candidateObj) || WIZARD_STAGES[0];
   const stageKey = `stage${activeStage.num}`;
   const existingData = candidateObj?.[stageKey] || {};
@@ -311,7 +317,7 @@ export default function CandidateWizard({ portal } = {}) {
   const isDone = completedStages.includes(activeStage.num);
   const prevStage = WIZARD_STAGES.find((s) => s.num === activeStage.num - 1);
   const StageComponent = STAGE_COMPONENTS[activeStage.num];
-  const canViewDashboard = Boolean(candidateObj?.isSubmitted || completedStages.length >= 1);
+  const canViewDashboard = regComplete(completedStages);
 
   // Base score from the server + live Stage 6 preview delta (typed but not yet saved)
   const baseScore = profile?.score || profile?.earnedPoints || candidateObj?.score || 0;
@@ -344,8 +350,9 @@ export default function CandidateWizard({ portal } = {}) {
         onSaveExit={handleSaveExit}
         onViewDashboard={canViewDashboard ? () => setShowDashboard(true) : null}
         isSelfTrained={isSelfTrained}
-        hiddenStages={skipStage4 ? [4] : []}
-        bonusStages={isLiveChartExemptDomain(candidateObj) ? [6] : []}
+        hiddenStages={[4, 5, 6, 7]}
+        registration
+        bonusStages={[]}
         stageScores={profile?.stageScores || candidateObj?.stageScores || null}
         experienced={isExperiencedCandidate(candidateObj)}
         isVerified={isCandidateVerified}
@@ -356,24 +363,8 @@ export default function CandidateWizard({ portal } = {}) {
         <div style={{ flex: 1, minWidth: 0, padding: "20px 28px", overflowY: "auto", height: "100vh" }}>
           {canViewDashboard && (
             <div style={{ marginBottom: 14 }}>
-              <button
-                type="button"
-                onClick={() => setShowDashboard(true)}
-                style={{
-                  background: "#0A1F3D",
-                  color: "#FFFFFF",
-                  border: "none",
-                  borderRadius: 8,
-                  padding: "8px 16px",
-                  fontSize: 13,
-                  fontWeight: 700,
-                  cursor: "pointer",
-                  display: "inline-flex",
-                  alignItems: "center",
-                  gap: 6,
-                }}
-              >
-                ← Back to My Dashboard
+              <button type="button" onClick={() => setShowDashboard(true)} style={{ background: "#0A1F3D", color: "#fff", border: 0, borderRadius: 10, padding: "9px 16px", fontSize: 13, fontWeight: 700, cursor: "pointer" }}>
+                {"\u2190"} Back to My Dashboard
               </button>
             </div>
           )}

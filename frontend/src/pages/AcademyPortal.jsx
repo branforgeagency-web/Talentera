@@ -66,6 +66,7 @@ import {
   PieChart,
 } from "lucide-react";
 
+import Icon from "../components/Icon.jsx";
 // RCM Domain / Training Course options - kept in sync with the Bulk Upload &
 // Invite Engine's DEFAULT_COURSES list so "Domain" means the same thing
 // everywhere in the academy portal. "Other" lets an academy running a course
@@ -1405,7 +1406,7 @@ export default function AcademyPortal() {
                     fontSize: 20,
                   }}
                 >
-                  📍
+                  <Icon name="pin" />
                 </div>
                 <div>
                   <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
@@ -1479,10 +1480,10 @@ export default function AcademyPortal() {
                     outline: "none",
                   }}
                 >
-                  <option value="all">🏢 All Branches ({dashData?.kpis?.totalStudents || 0} Total Students)</option>
+                  <option value="all"> All Branches ({dashData?.kpis?.totalStudents || 0} Total Students)</option>
                   {dashData.availableBranches.map((br) => (
                     <option key={br} value={br}>
-                      📍 {br}
+ {br}
                     </option>
                   ))}
                 </select>
@@ -1725,7 +1726,7 @@ export default function AcademyPortal() {
                     ACADEMY PARTNER DASHBOARD
                   </div>
                   <h2 style={{ margin: "2px 0 4px", fontSize: 22, fontWeight: 800, color: "#06152A" }}>
-                    {clockNow.getHours() < 12 ? "Good morning" : clockNow.getHours() < 17 ? "Good afternoon" : clockNow.getHours() < 21 ? "Good evening" : "Good night"}, {academy.primaryAdmin || "Academy Admin"} 👋
+                    {clockNow.getHours() < 12 ? "Good morning" : clockNow.getHours() < 17 ? "Good afternoon" : clockNow.getHours() < 21 ? "Good evening" : "Good night"}, {academy.primaryAdmin || "Academy Admin"} <Icon name="hand" />
                   </h2>
                   <div style={{ fontSize: 12, color: "#64748B" }}>
                     Track your candidates from initial enrollment through verification, scoring, employer matching, and final placement.
@@ -2079,7 +2080,7 @@ export default function AcademyPortal() {
                                   {c.cert && c.cert !== "—" && (
                                     <div style={{ marginTop: 2 }}>
                                       <span style={{ background: "#FEF3C7", color: "#92400E", padding: "1px 6px", borderRadius: 4, fontSize: 10, fontWeight: 700 }}>
-                                        ★ {c.cert}
+                                        <Icon name="star" /> {c.cert}
                                       </span>
                                     </div>
                                   )}
@@ -3310,7 +3311,7 @@ export default function AcademyPortal() {
                                 <div style={{ fontWeight: 700, color: "#0F172A" }}>{b.coordinator.name}</div>
                                 <div style={{ fontSize: 11, color: "#64748B" }}>{b.coordinator.designation}</div>
                                 <div style={{ fontSize: 11, color: "#475569", marginTop: 4 }}>
-                                  ✉ {b.coordinator.email} {b.coordinator.mobile ? `• ☎ ${b.coordinator.mobile}` : ""}
+                                  <Icon name="mail" /> {b.coordinator.email} {b.coordinator.mobile ? `• ${b.coordinator.mobile}` : ""}
                                 </div>
                                 {b.coordinator.status === "invited" && (
                                   <button
@@ -3336,7 +3337,7 @@ export default function AcademyPortal() {
                               <div style={{ fontSize: 12, color: "#334155" }}>
                                 <div style={{ fontWeight: 700 }}>{b.coordinatorName || "Assigned Coordinator"}</div>
                                 <div style={{ fontSize: 11, color: "#64748B" }}>{b.coordinatorDesignation || "Placement Coordinator"}</div>
-                                <div style={{ fontSize: 11, color: "#475569", marginTop: 2 }}>✉ {b.coordinatorEmail}</div>
+                                <div style={{ fontSize: 11, color: "#475569", marginTop: 2 }}><Icon name="mail" /> {b.coordinatorEmail}</div>
                                 <button
                                   type="button"
                                   onClick={() => handleResendInvite(null, b.coordinatorEmail)}

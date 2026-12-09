@@ -1,10 +1,18 @@
+import Icon from "./Icon.jsx";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import api from "../api/client";
 import CompanyLogo from "./CompanyLogo.jsx";
 import { Card, Btn, Pill, StageBadge, Modal, fmtDate, fmtDay } from "./hiring/hiringUi.jsx";
+import { downloadDocx } from "./hiring/ExtraRounds.jsx";
 
-const STEPS = [["exam", "Assessment"], ["technical", "Technical"], ["hr", "HR round"], ["approval", "Approval"], ["offered", "Offer"]];
-const stepIndex = (stage) => Math.max(0, STEPS.findIndex(([k]) => k === (stage === "hold" ? "approval" : stage)));
+const STEP_LABEL = { exam: "Assessment", technical: "Technical", hr: "HR round", approval: "Approval", offered: "Offer" };
+// The company's own stage order (and which stages are switched on for this job); the old fixed order if the server did not send one.
+const stepsOf = (it) => [...(it && it.progress && it.progress.steps && it.progress.steps.length ? it.progress.steps : ["exam", "technical", "hr"]), "approval", "offered"].map((k) => [k, STEP_LABEL[k] || k]);
+const stepIndex = (it) => {
+  const steps = stepsOf(it);
+  const want = it.stage === "hold" ? "approval" : it.stage === "custom" ? ((it.progress && it.progress.at) || "hr") : it.stage;
+  return Math.max(0, steps.findIndex(([k]) => k === want));
+};
 const errMsg = (e, d) => e?.response?.data?.message || d;
 
 export default function CandidateHiringSection({ triggerToast, onChanged, profileType }) {
@@ -29,9 +37,20 @@ export default function CandidateHiringSection({ triggerToast, onChanged, profil
 
   useEffect(() => { load(); }, [load]);
 
+  const requestRetake = async (it) => {
+    const reason = window.prompt("Why would you like to retake? (optional, shared with the employer)", "");
+    if (reason === null) return;
+    try { await api.post(`/candidate/hiring/exams/${it.id}/retake-request`, { reason }); toast("Retake request sent. We will notify you when the employer replies."); load(); }
+    catch (e) { toast(errMsg(e, "Could not send your retake request."), "error"); }
+  };
+
   const viewLetter = async (id) => {
     const w = window.open("", "_blank");
-    try { const r = await api.get(`/candidate/hiring/offers/${id}/letter`); if (w) { w.document.write(r.data.html); w.document.close(); } }
+    try {
+      const r = await api.get(`/candidate/hiring/offers/${id}/letter`);
+      if (r.data.docx || r.data.pdf) { if (w) w.close(); downloadDocx(r.data.docx || r.data.pdf); }
+      else if (w) { w.document.write(r.data.html); w.document.close(); }
+    }
     catch { if (w) w.close(); }
   };
   const respond = async (id, accept) => {
@@ -111,7 +130,8 @@ export default function CandidateHiringSection({ triggerToast, onChanged, profil
           </div>
         </Card>
         {companyItems.map((it) => {
-        const idx = stepIndex(it.stage);
+        const STEPS = stepsOf(it);
+        const idx = stepIndex(it);
         const e = it.exam;
         const expired = e && e.expiresAt && new Date(e.expiresAt) < new Date() && !e.startedAt && !e.completedAt;
         const external = e && (e.source === "manual" || e.source === "integration" || String(e.source).startsWith("integration"));
@@ -168,6 +188,20 @@ export default function CandidateHiringSection({ triggerToast, onChanged, profil
               </div>
             )}
 
+            {it.retake && e && e.completedAt && !e.passed && (
+              <div style={{ background: "#FFFBEB", border: "1px solid #FDE68A", borderRadius: 10, padding: 12, marginBottom: 10, fontSize: 12.5, color: "#78350F" }}>
+                {it.retake.status === "pending" ? (
+                  <><strong>Retake requested.</strong> {it.company} will review it and let you know. You will get a notification either way.</>
+                ) : it.retake.canRequest ? (
+                  <>
+                    <div style={{ fontWeight: 800, marginBottom: 6 }}>Want another attempt?{it.retake.status === "rejected" ? " Your last request was declined." : ""}</div>
+                    <div style={{ marginBottom: 8 }}>Attempt {it.retake.attempt} of {it.retake.maxAttempts} used. {it.company} decides whether to allow a retake.</div>
+                    <Btn small kind="gold" onClick={() => requestRetake(it)}>Request a retake</Btn>
+                  </>
+                ) : <span>{it.retake.message}</span>}
+              </div>
+            )}
+
             {it.technical && (it.technical.decision || it.technical.avgScore !== null) && (it.technical.decision || it.technical.completedAt) && (
               <div style={{ fontSize: 13, marginBottom: 8 }}>
                 <strong>Technical round result: {it.technical.avgScore ?? 0}%</strong> (pass mark {it.technical.cutoffPct || 60}%){" "}
@@ -188,7 +222,7 @@ export default function CandidateHiringSection({ triggerToast, onChanged, profil
                 ]} />
                 <div style={{ fontSize: 11.5, color: "#64748B", marginTop: 6 }}>A confirmation with these details was also sent to your email.</div>
                 {it.technical.interviewCompletedAt ? (
-                  <div style={{ marginTop: 10 }}><Pill bg="#DCFCE7" color="#166534">✓ Completed Technical round</Pill><div style={{ fontSize: 12, color: "#475569", marginTop: 6 }}>The panel is reviewing your interview. Your result will appear here.</div></div>
+                  <div style={{ marginTop: 10 }}><Pill bg="#DCFCE7" color="#166534"><Icon n="check" /> Completed Technical round</Pill><div style={{ fontSize: 12, color: "#475569", marginTop: 6 }}>The panel is reviewing your interview. Your result will appear here.</div></div>
                 ) : it.technical.mode === "virtual" ? (
                   it.technical.meetingLink ? <div style={{ marginTop: 10 }}><a href={it.technical.meetingLink} target="_blank" rel="noreferrer" onClick={() => { api.post(`/candidate/hiring/technical/${it.id}/join`).then(load).catch(() => {}); }}><Btn kind="navy">Join video interview</Btn></a></div> : <div style={{ fontSize: 12.5, color: "#475569", marginTop: 8 }}>Your meeting link will appear here once the company shares it.</div>
                 ) : (
@@ -216,12 +250,27 @@ export default function CandidateHiringSection({ triggerToast, onChanged, profil
                 {it.hrStatus.interview.mode === "virtual" && it.hrStatus.interview.meetingLink && <div style={{ marginTop: 10 }}><a href={it.hrStatus.interview.meetingLink} target="_blank" rel="noreferrer"><Btn kind="navy">Join HR interview (camera on)</Btn></a></div>}
               </div>
             ) : <div style={{ fontSize: 12.5, color: "#475569" }}>HR round{it.hrStatus?.hrName ? ` with ${it.hrStatus.hrName}` : ""} - the HR team will share your interview date, time and mode shortly.</div>)}
+            {it.stage === "custom" && it.extraRound && (it.extraRound.interview ? (
+              <div style={{ background: "#F0FDFA", border: "1px solid #99F6E4", borderRadius: 10, padding: 12, marginBottom: 8 }}>
+                <div style={{ fontWeight: 800, color: "#0F766E" }}>{it.extraRound.name}</div>
+                {it.extraRound.description && <div style={{ fontSize: 12.5, color: "#475569", marginTop: 2 }}>{it.extraRound.description}</div>}
+                <InfoRows rows={[
+                  ["Date & time", fmtDate(it.extraRound.interview.scheduledAt)],
+                  ["Mode", it.extraRound.interview.modeLabel],
+                  it.extraRound.interview.mode === "online" ? ["Meeting link", it.extraRound.interview.meetingLink || "The company will share the link before the interview"] : null,
+                  it.extraRound.interview.mode === "phone" ? ["Phone", it.extraRound.interview.phone || "The team will call you on your registered number"] : null,
+                  it.extraRound.interview.mode === "offline" ? ["Venue", it.extraRound.interview.location] : null,
+                  ["Duration", `${it.extraRound.durationMin} minutes`],
+                ].filter(Boolean)} />
+                {it.extraRound.interview.mode === "online" && it.extraRound.interview.meetingLink && <div style={{ marginTop: 10 }}><a href={it.extraRound.interview.meetingLink} target="_blank" rel="noreferrer" style={{ fontWeight: 800, color: "#0F766E" }}>Join the meeting</a></div>}
+              </div>
+            ) : <div style={{ fontSize: 12.5, color: "#475569" }}>{it.extraRound.name} - the team will share your date, time and mode shortly.</div>)}
             {it.stage === "approval" && <div style={{ fontSize: 12.5, color: "#475569" }}>Your profile is with management for final approval.{it.hrStatus?.bgv?.label ? <div style={{ marginTop: 6 }}><strong>Background verification:</strong> {it.hrStatus.bgv.label}</div> : null}</div>}
             {it.stage === "hold" && <div style={{ fontSize: 12.5, color: "#854D0E" }}>Your application is on hold for now. You'll be notified as soon as there is an update.</div>}
 
             {it.offer && (
               <div style={{ background: "#F0FDF4", border: "1px solid #BBF7D0", borderRadius: 10, padding: 14, marginTop: 8 }}>
-                <div style={{ fontSize: 15, fontWeight: 800, color: "#166534" }}>🎉 Offer received</div>
+                <div style={{ fontSize: 15, fontWeight: 800, color: "#166534" }}><Icon n="sparkles" /> Offer received</div>
                 <div style={{ fontSize: 13, color: "#14532D", marginTop: 4 }}>{it.offer.role} · <strong>{it.offer.ctc} LPA</strong> · joining {fmtDay(it.offer.joinDate)} · probation {it.offer.probationMonths} month{it.offer.probationMonths === 1 ? "" : "s"}</div>
                 {it.offer.status === "sent" ? (
                   <div style={{ display: "flex", gap: 8, marginTop: 10 }}><Btn kind="navy" onClick={() => viewLetter(it.id)}>View offer letter</Btn><Btn kind="green" onClick={() => respond(it.id, true)}>Accept offer</Btn><Btn kind="red" onClick={() => respond(it.id, false)}>Decline</Btn></div>
@@ -230,7 +279,7 @@ export default function CandidateHiringSection({ triggerToast, onChanged, profil
             )}
 
             {it.stage === "rejected" && (
-              <div style={{ fontSize: 12.5, color: "#475569" }}>You were not moved forward{it.rejection?.round ? ` after the ${it.rejection.round === "exam" ? "assessment" : it.rejection.round} round` : ""}. {it.rejection?.futurePool ? "Your profile stays in the company's talent pool for future openings." : ""}</div>
+              <div style={{ fontSize: 12.5, color: "#475569" }}>You were not moved forward{it.rejection?.round ? ` after the ${it.rejection.round === "exam" ? "assessment" : it.rejection.round === "custom" ? (it.rejection.roundName || "interview") : it.rejection.round} round` : ""}. {it.rejection?.futurePool ? "Your profile stays in the company's talent pool for future openings." : ""}</div>
             )}
           </Card>
         );
@@ -504,7 +553,7 @@ function ExamRunner({ appId, onDone, toast }) {
     return (
       <div style={wrap}>
         <div style={{ maxWidth: 560, margin: "40px auto", background: "#fff", borderRadius: 14, padding: 28, textAlign: "center", border: "1px solid #E2E8F0" }}>
-          <div style={{ fontSize: 44 }}>{result.passed ? "🎯" : "📝"}</div>
+          <div style={{ fontSize: 44 }}>{result.passed ? <Icon n="target" size="1em" /> : <Icon n="fileText" size="1em" />}</div>
           <h2 style={{ margin: "8px 0", fontSize: 24, fontWeight: 800 }}>Your score: {result.score}%</h2>
           <Pill bg={result.passed ? "#DCFCE7" : "#FEE2E2"} color={result.passed ? "#166534" : "#B91C1C"}>{result.passed ? `Passed - pass mark ${result.cutoffPct}%` : `Below the ${result.cutoffPct}% pass mark`}</Pill>
           <div style={{ fontSize: 13, color: "#475569", margin: "14px 0" }}>{result.correct} of {result.total} correct. {result.passed ? "You've moved to the technical round - details will appear in Hiring Rounds." : "Thank you for taking it. The company keeps your profile for future openings."}</div>
@@ -527,7 +576,7 @@ function ExamRunner({ appId, onDone, toast }) {
     return (
       <div style={wrap}>
         <div style={{ maxWidth: 520, margin: "60px auto", background: "#fff", borderRadius: 14, padding: 28, textAlign: "center", border: "1px solid #E2E8F0" }}>
-          <div style={{ fontSize: 40 }}>📷</div>
+          <div style={{ fontSize: 40 }}><Icon n="camera" /></div>
           <h2 style={{ margin: "8px 0", fontSize: 20, fontWeight: 800 }}>Turn on your camera to start</h2>
           <div style={{ fontSize: 13.5, color: "#475569", lineHeight: 1.5, margin: "10px 0 18px" }}>This assessment is proctored. Your camera must stay on for the whole attempt and it is recorded for the employer. Allow camera access in your browser (the camera icon next to the address bar), then try again. Your timer has not started.</div>
           <div style={{ display: "flex", gap: 8, justifyContent: "center" }}>
@@ -569,21 +618,21 @@ function ExamRunner({ appId, onDone, toast }) {
         {cam === "on" && recStatus === "idle" && <div style={{ fontSize: 11.5, color: "#64748B", marginBottom: 8, display: "flex", alignItems: "center", gap: 6 }}><span>●</span> Camera &amp; Microphone proctoring active — this attempt is recorded and verified for the employer.</div>}
         {voiceAlert && (
           <div style={{ background: "#FEF2F2", border: "1px solid #F87171", color: "#991B1B", padding: "8px 12px", borderRadius: 8, fontSize: 12.5, marginBottom: 10, display: "flex", alignItems: "center", gap: 8 }}>
-            <span>🎙</span>
+            <span><Icon n="mic" /></span>
             <span><b>Background voice / sound detected:</b> Please maintain silence in your exam environment. Voice activity is logged and shared with the employer.</span>
           </div>
         )}
         {cam === "lost" && (
           <div style={{ position: "fixed", inset: 0, zIndex: 9500, background: "rgba(15,23,42,0.88)", display: "flex", alignItems: "center", justifyContent: "center", padding: 16 }}>
             <div style={{ background: "#fff", borderRadius: 14, padding: 26, maxWidth: 440, textAlign: "center" }}>
-              <div style={{ fontSize: 38 }}>📷</div>
+              <div style={{ fontSize: 38 }}><Icon n="camera" /></div>
               <h3 style={{ margin: "6px 0", fontSize: 19, fontWeight: 800 }}>Your camera was turned off</h3>
               <div style={{ fontSize: 13.5, color: "#475569", lineHeight: 1.5, margin: "8px 0 16px" }}>The camera must stay on during the assessment. Turn it back on to continue - the timer keeps running, and the interruption is recorded for the employer.</div>
               <Btn kind="gold" onClick={retryCamera}>Turn camera back on</Btn>
             </div>
           </div>
         )}
-        {warn > 0 && <div style={{ background: "#FEE2E2", border: "1px solid #FCA5A5", color: "#991B1B", padding: "8px 12px", borderRadius: 8, fontSize: 12.5, marginBottom: 10 }}>⚠ You left the assessment tab {warn} time{warn === 1 ? "" : "s"}. Every tab switch is recorded and shown to the employer.</div>}
+        {warn > 0 && <div style={{ background: "#FEE2E2", border: "1px solid #FCA5A5", color: "#991B1B", padding: "8px 12px", borderRadius: 8, fontSize: 12.5, marginBottom: 10 }}><Icon n="alert" /> You left the assessment tab {warn} time{warn === 1 ? "" : "s"}. Every tab switch is recorded and shown to the employer.</div>}
 
         <div style={{ background: "#fff", border: "1px solid #E2E8F0", borderRadius: 12, padding: 20 }}>
           <div style={{ fontSize: 11, fontWeight: 800, color: "#64748B", marginBottom: 6 }}>QUESTION {cur + 1} OF {exam.questions.length} · {q.topic}</div>

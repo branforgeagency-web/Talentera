@@ -60,3 +60,24 @@ describe("Offer letter", () => {
     expect(html).toContain("Acme &lt;b&gt;"); expect(html).toContain("ACM/OL/2027/AAAAAA");
   });
 });
+
+describe("offer letter templates", () => {
+  const { validateOfferProposal, buildOfferLetterHtml: build } = require("../utils/offerLetter");
+  const base = () => { const d = new Date(); d.setDate(d.getDate() + 20); const v = new Date(); v.setDate(v.getDate() + 10); return { designation: "Coder", department: "Coding", workLocation: "Chennai", proposedDoj: d.toISOString(), validTill: v.toISOString() }; };
+  test("the template defaults to classic and unknown names fall back", () => {
+    expect(validateOfferProposal(base()).data.template).toBe("classic");
+    expect(validateOfferProposal({ ...base(), template: "evil" }).data.template).toBe("classic");
+    expect(validateOfferProposal({ ...base(), template: "modern" }).data.template).toBe("modern");
+  });
+  test("extra terms are cleaned, limited and shown in the letter", () => {
+    const r = validateOfferProposal({ ...base(), extraTerms: "Joining bonus after 3 months\n\n  Relocation support  " });
+    expect(r.data.extraTerms).toEqual(["Joining bonus after 3 months", "Relocation support"]);
+    const html = build({ companyName: "Acme", candidateName: "Ravi", offer: { role: "Coder", ctc: 4, joinDate: new Date().toISOString(), extraTerms: r.data.extraTerms, template: "minimal" } });
+    expect(html).toContain("Joining bonus after 3 months");
+    expect(html).toContain("display:none");
+  });
+  test("extra terms are escaped", () => {
+    const html = build({ companyName: "Acme", candidateName: "Ravi", offer: { role: "Coder", ctc: 4, joinDate: new Date().toISOString(), extraTerms: ["<script>x</script>"] } });
+    expect(html).not.toContain("<script>x</script>");
+  });
+});
