@@ -4,6 +4,7 @@ import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { startOtpWidget } from "../utils/msg91Widget.js";
 import { safeJson } from "../utils/safeJson.js";
 
+import Icon from "../components/Icon.jsx";
 export default function AcademyLogin() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
@@ -203,7 +204,7 @@ export default function AcademyLogin() {
               marginBottom: 12,
             }}
           >
-            🎓 Academy Login
+            <Icon name="graduation" gap />Academy Login
           </div>
           <div style={{ cursor: "pointer" }} onClick={() => navigate("/")}>
             <img src="/logo-white.png" alt="Talentera — The Era of Talent Begins Here" style={{ height: 40, width: "auto" }} />

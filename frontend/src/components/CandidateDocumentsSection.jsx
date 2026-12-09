@@ -1,3 +1,4 @@
+import Icon from "./Icon.jsx";
 import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import api from '../api/client';
@@ -444,7 +445,7 @@ export default function CandidateDocumentsSection({ candidate, onVaultUpdated, o
           fontSize: 14,
           animation: 'fadeIn 0.2s ease',
         }}>
-          <span>✓</span> {toastMsg}
+          <span><Icon n="check" /></span> {toastMsg}
         </div>
       )}
 
@@ -533,7 +534,7 @@ export default function CandidateDocumentsSection({ candidate, onVaultUpdated, o
             Verified Single Source
           </div>
           <div style={{ fontSize: 26, fontWeight: 800, color: '#059669', marginTop: 4, display: 'flex', alignItems: 'center', gap: 6 }}>
-            <span>✓ {totalVerifiedCount}</span>
+            <span><Icon n="check" /> {totalVerifiedCount}</span>
           </div>
           <div style={{ fontSize: 11.5, color: '#059669', marginTop: 2, fontWeight: 600 }}>
             100% Employer Authenticated
@@ -699,7 +700,7 @@ export default function CandidateDocumentsSection({ candidate, onVaultUpdated, o
                 boxShadow: viewMode === 'list' ? '0 1px 2px rgba(0,0,0,0.1)' : 'none',
               }}
             >
-              ☰
+              <Icon n="menu" />
             </button>
           </div>
         </div>
@@ -783,7 +784,7 @@ export default function CandidateDocumentsSection({ candidate, onVaultUpdated, o
                         border: isVerified ? '1px solid #A7F3D0' : '1px solid #FDE68A',
                         whiteSpace: 'nowrap',
                       }}>
-                        {isVerified ? '✓ Verified' : 'Pending'}
+                        {isVerified ? <><Icon n="check" /> Verified</> : 'Pending'}
                       </span>
                     </div>
 
@@ -985,7 +986,7 @@ export default function CandidateDocumentsSection({ candidate, onVaultUpdated, o
                           background: isVerified ? '#ECFDF5' : '#FEF3C7',
                           color: isVerified ? '#059669' : '#D97706',
                         }}>
-                          {isVerified ? '✓ Verified' : 'Pending'}
+                          {isVerified ? <><Icon n="check" /> Verified</> : 'Pending'}
                         </span>
                       </td>
                       <td style={{ padding: '14px 18px', textAlign: 'right' }}>
@@ -1131,7 +1132,7 @@ export default function CandidateDocumentsSection({ candidate, onVaultUpdated, o
                 onClick={() => setShowUploadModal(false)}
                 style={{ background: 'transparent', border: 'none', fontSize: 18, cursor: 'pointer', color: '#94A3B8' }}
               >
-                ✕
+                <Icon n="x" />
               </button>
             </div>
 
@@ -1333,7 +1334,7 @@ export default function CandidateDocumentsSection({ candidate, onVaultUpdated, o
                 onClick={() => setPreviewDoc(null)}
                 style={{ background: 'transparent', border: 'none', color: '#FFFFFF', fontSize: 20, cursor: 'pointer' }}
               >
-                ✕
+                <Icon n="x" />
               </button>
             </div>
 
@@ -1376,7 +1377,7 @@ export default function CandidateDocumentsSection({ candidate, onVaultUpdated, o
                           textDecoration: 'none',
                         }}
                       >
-                        Open in New Window ↗
+                        Open in New Window <Icon n="arrowUpRight" />
                       </a>
                       <a
                         href={previewDoc.docUrl}
@@ -1405,7 +1406,7 @@ export default function CandidateDocumentsSection({ candidate, onVaultUpdated, o
                   padding: 20,
                 }}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 14 }}>
-                    <span style={{ fontSize: 18, color: '#059669' }}>✓</span>
+                    <span style={{ fontSize: 18, color: '#059669' }}><Icon n="check" /></span>
                     <span style={{ fontWeight: 800, color: '#0F1B3D', fontSize: 14 }}>
                       System-Verified Digital Credential
                     </span>
@@ -1442,7 +1443,7 @@ export default function CandidateDocumentsSection({ candidate, onVaultUpdated, o
                     )}
                     <div>
                       <div style={{ color: '#64748B', fontWeight: 600 }}>Status</div>
-                      <div style={{ color: '#059669', fontWeight: 700, marginTop: 2 }}>✓ Verified Single Source of Truth</div>
+                      <div style={{ color: '#059669', fontWeight: 700, marginTop: 2 }}><Icon n="check" /> Verified Single Source of Truth</div>
                     </div>
                   </div>
                 </div>

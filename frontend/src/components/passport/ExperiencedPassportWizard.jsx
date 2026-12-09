@@ -8,6 +8,7 @@ import { PASSPORT_MAX_POINTS } from "./passportUtils.js";
 import IdVerification, { useDigilockerPopupBridge } from "./IdVerification.jsx";
 import "./ExperiencedPassport.css";
 
+import Icon from "../Icon.jsx";
 const STAGE_COUNT = SCHEMA.length;
 const TAB_LABELS = ['Identity', 'Education', 'Employment', 'RCM', 'Performance', 'Certificates', 'Documents', 'Passport'];
 const OPTIONAL_STAGES = [5, 6]; // can be saved empty
@@ -67,11 +68,13 @@ function hydrate(stage, saved) {
 
 function isHidden(stageNum, secId, key, entry, all) {
   if (stageNum === 3 && secId === "current-career-status") {
+    if (["preferredWorkLocation", "preferredWorkLocation2", "preferredWorkLocation3"].includes(key)) return true; // already captured in Initial Registration Stage 1
     const st = entry.currentEmploymentStatus;
     if (key === "noticePeriod") return !EMPLOYED.includes(st);
     if (key === "noticePeriodDays") return !EMPLOYED.includes(st) || entry.noticePeriod !== "Yes";
     if (key === "currentCompany" || key === "currentDesignation") return ["Not Currently Working", "Career Break"].includes(st);
   }
+  if (stageNum === 7 && secId === "future-career-preferences" && key === "preferredLocation") return true; // already captured in Initial Registration Stage 1
   if (stageNum === 4 && secId === "technical-expertise" && /^secondary/.test(key)) {
     // Secondary domain is optional: its details show only when the candidate answers Yes
     // (or an older profile already has a secondary domain saved).
@@ -316,7 +319,7 @@ function conditionallyRequired(stageNum, secId, key, entry) {
   if (stageNum === 3 && secId === "current-career-status") return EMPLOYED.includes(entry.currentEmploymentStatus) && (["noticePeriod", "currentCompany", "currentDesignation"].includes(key) || (key === "noticePeriodDays" && entry.noticePeriod === "Yes"));
   if (stageNum === 3 && key === "lastWorkingDate") return entry.currentlyWorkingHere !== "Yes";
   if (stageNum === 5 && secId === "leadership-achievements") return entry.handledATeam === "Yes" && ["teamSize", "leadershipRole"].includes(key);
-  if (stageNum === 7 && secId === "future-career-preferences") return ["availabilityToJoin", "preferredLocation"].includes(key);
+  if (stageNum === 7 && secId === "future-career-preferences") return key === "availabilityToJoin";
   return false;
 }
 
@@ -353,7 +356,8 @@ function computeMissing(stageNum, data) {
   return out;
 }
 
-export default function ExperiencedPassportWizard({ candidate, initialStage, onChanged, onBackToDashboard, onPublished }) {
+export default function ExperiencedPassportWizard({ candidate, initialStage, onChanged, onBackToDashboard, onPublished, embedded = false, stageNums = null, tabLabels = null, onOpenResumes = null }) {
+  const tabs = embedded && stageNums ? stageNums : null; // embedded (Work Experience tab): only these stages are shown, as tabs
   useDigilockerPopupBridge(); // when this page is the DigiLocker popup redirect, tell the opener and close
   const [px, setPx] = useState(null);
   const [form, setForm] = useState({});
@@ -428,10 +432,42 @@ export default function ExperiencedPassportWizard({ candidate, initialStage, onC
       else if (days === 0) cs.noticePeriod = "No";
       else { cs.noticePeriod = "Yes"; cs.noticePeriodDays = String(days); }
     }
-    // documents already uploaded in Stage 1 are reused in Stage 7 instead of asking twice
+    // silently carry Initial Registration Stage 1 preferred cities so duplicate city fields stay hidden in Work Experience
+    if (!cs.preferredWorkLocation && Array.isArray(c.preferredCities) && c.preferredCities.length) {
+      cs.preferredWorkLocation = c.preferredCities[0] || "";
+      cs.preferredWorkLocation2 = c.preferredCities[1] || "";
+      cs.preferredWorkLocation3 = c.preferredCities[2] || "";
+    }
+    // prefill Stage 6 certifications from Initial Registration Stage 3 certifications if Stage 6 is empty
+    const certs6 = f[6]?.["add-certification"] || [];
+    if (!certs6.length && Array.isArray(candidate?.stage3?.certifications) && candidate.stage3.certifications.length) {
+      f[6]["add-certification"] = candidate.stage3.certifications.map((cert, i) => ({
+        id: cert.id || `reg_${i}`,
+        certificationCategory: cert.certificationCategory || cert.category || "Medical Coding",
+        certificationCode: cert.certificationCode || cert.code || "",
+        certificationName: cert.certificationName || cert.name || cert.title || "",
+        issuingOrganization: cert.issuingOrganization || cert.organization || cert.body || "",
+        certificationId: cert.certificationId || cert.credentialId || "",
+        issueDate: cert.issueDate || "",
+        expiryDate: cert.expiryDate || "",
+        noExpiry: cert.noExpiry || (cert.expiryDate ? "No" : "Yes"),
+        certificationStatus: cert.certificationStatus || cert.status || "Active",
+        specialization: cert.specialization || "",
+        certificateUpload: cert.certificateUpload || (cert.fileUrl ? { url: cert.fileUrl, name: cert.fileName || "Certificate" } : null),
+        credentialUrl: cert.credentialUrl || cert.url || "",
+      }));
+    }
+    // documents already uploaded in Stage 1 or Resume Studio are reused in Stage 7 instead of asking twice
     const s1d = f[1]["upload-your-documents"].documents || {};
     const cd = f[7]["career-documents"];
     if (!cd.latestResume && s1d.updatedResume) cd.latestResume = s1d.updatedResume;
+    if (!cd.latestResume && candidate?.stage7?.resumeUrl) {
+      cd.latestResume = { url: candidate.stage7.resumeUrl, name: candidate.stage7.resumeName || "Resume" };
+    }
+    const fp = f[7]["future-career-preferences"];
+    if (fp && !fp.preferredLocation && Array.isArray(c.preferredCities) && c.preferredCities.length) {
+      fp.preferredLocation = c.preferredCities.join(", ");
+    }
     if (!cd.offerLetter && s1d.currentOfferLetter) cd.offerLetter = s1d.currentOfferLetter;
     if (!cd.relievingLetter && s1d.previousRelievingLetter) cd.relievingLetter = s1d.previousRelievingLetter;
     if (!cd.experienceLetter && s1d.experienceLetters) cd.experienceLetter = s1d.experienceLetters;
@@ -450,7 +486,7 @@ export default function ExperiencedPassportWizard({ candidate, initialStage, onC
         while (first <= STAGE_COUNT && done.includes(first)) first += 1;
         const want = Number(initialStage);
         const target = want >= 1 && want <= STAGE_COUNT && (want === 1 || done.includes(want - 1) || done.includes(want)) ? want : Math.min(first, STAGE_COUNT);
-        setActive(target);
+        setActive(tabs ? (tabs.includes(want) ? want : tabs[0]) : target);
       })
       .catch((e) => alive && setLoadError(e?.response?.data?.message || "Could not load your Career Passport. Please refresh."));
     return () => { alive = false; };
@@ -458,16 +494,19 @@ export default function ExperiencedPassportWizard({ candidate, initialStage, onC
   }, []);
 
   const completed = px?.completed || [];
-  const unlocked = (n) => n === 1 || completed.includes(n) || completed.includes(n - 1);
-  const stage = SCHEMA[active - 1];
+  const isTabDone = (n) => (n === 9 ? [3, 4, 7].every((k) => completed.includes(k)) : completed.includes(n));
+  const unlocked = (n) => (tabs ? tabs.includes(n) : n === 1 || completed.includes(n) || completed.includes(n - 1));
+  const stage = active === 9
+    ? { num: 9, name: "Talentera Career Passport", purpose: "Summary of your Work Experience stages and uploaded documents.", sections: [] }
+    : SCHEMA[active - 1];
   const data = form[active] || {};
   const invalid = attempted ? computeMissing(active, data) : EMPTY_SET;
   const pct = Math.round((completed.length / STAGE_COUNT) * 100);
 
   const goto = (n) => {
-    if (!unlocked(n)) { setNotice(`Complete Stage ${n - 1} first.`); return; }
+    if (!unlocked(n)) { setNotice(tabs ? "That part is in your Career Passport registration. Edit it from My Profile." : `Complete Stage ${n - 1} first.`); return; }
     setErrors([]); setNotice(""); setAttempted(false); setActive(n);
-    topRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+    if (!tabs) topRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }); // embedded tabs stay where they are
   };
 
   const patch = (fn) => setForm((f) => { const next = { ...f, [active]: JSON.parse(JSON.stringify(f[active])) }; fn(next[active]); return next; });
@@ -600,7 +639,10 @@ export default function ExperiencedPassportWizard({ candidate, initialStage, onC
       setForm((f) => ({ ...f, [active]: hydrate(stage, res.data.stages?.[active]) }));
       if (onChanged) onChanged(res.data.candidate ? { candidate: res.data.candidate, ...res.data } : res.data);
       if (draft) setNotice("Draft saved.");
-      else goto(Math.min(STAGE_COUNT, active + 1));
+      else if (tabs) {
+        const nxt = tabs[tabs.indexOf(active) + 1];
+        if (nxt) goto(nxt); else setNotice("Saved.");
+      } else goto(Math.min(STAGE_COUNT, active + 1));
     } catch (err) {
       const d = err?.response?.data;
       setErrors(d?.errors?.length ? d.errors : [d?.message || "Could not save. Please try again."]);
@@ -870,7 +912,7 @@ export default function ExperiencedPassportWizard({ candidate, initialStage, onC
       <React.Fragment key={f.key}>
       {f.key === "payslip1Doc" && (
         <div style={{ gridColumn: "1 / -1", display: "flex", gap: 10, alignItems: "flex-start", background: "#F0FDF4", border: "1px solid #BBF7D0", borderRadius: 10, padding: "10px 14px", margin: "4px 0" }}>
-          <span aria-hidden="true" style={{ fontSize: 18, lineHeight: 1.2 }}>🔒</span>
+          <span aria-hidden="true" style={{ fontSize: 18, lineHeight: 1.2 }}><Icon name="lock" /></span>
           <div style={{ fontSize: 12.5, lineHeight: 1.55, color: "#166534" }}>
             <b>Your salary and PF documents stay private.</b> Payslips, bank statements and PF details are personal. They are stored securely, used only to verify your employment, and are never shown on your public profile or resume or to companies browsing candidates. Salary proof is optional and is not a condition for completing your passport.
             <div style={{ marginTop: 6, color: "#14532D" }}><b>Choose any one:</b> (1) last 3 months&apos; payslips, (2) last 3 months&apos; salary account bank statement, or (3) another salary proof if neither is available.</div>
@@ -983,7 +1025,7 @@ export default function ExperiencedPassportWizard({ candidate, initialStage, onC
 
     const cErr = (k) => Boolean(certErrors[k]) && !String(draftCert[k] || "").trim();
     const redBox = (k) => (cErr(k) ? { border: "1.5px solid #DC2626", background: "#FEF2F2" } : undefined);
-    const redMsg = (k, label) => (cErr(k) ? <div style={{ color: "#DC2626", fontSize: 12, fontWeight: 600, marginTop: 4 }}>⚠ {label} is required</div> : null);
+    const redMsg = (k, label) => (cErr(k) ? <div style={{ color: "#DC2626", fontSize: 12, fontWeight: 600, marginTop: 4 }}><Icon name="alert" /> {label} is required</div> : null);
 
     const handleSaveCert = () => {
       const labels = { certificationName: "Certification Name", certificationCategory: "Certification Category", issuingOrganization: "Issuing Organization", certificationStatus: "Certification Status" };
@@ -1133,7 +1175,7 @@ export default function ExperiencedPassportWizard({ candidate, initialStage, onC
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 14 }}>
             <div style={{ fontWeight: 800, fontSize: 14, color: "var(--navy, #0A2540)", display: "flex", alignItems: "center", gap: 8 }}>
               <span style={{ width: 26, height: 26, borderRadius: "50%", background: "#F5A623", color: "#051424", display: "grid", placeItems: "center", fontSize: 12, fontWeight: 900 }}>
-                {editingCertIdx !== null ? "✎" : "+"}
+                {editingCertIdx !== null ? <Icon name="pencil" /> : "+"}
               </span>
               <span>{editingCertIdx !== null ? `Editing Credential #${editingCertIdx + 1}` : "Enter Credential Details"}</span>
             </div>
@@ -1538,7 +1580,7 @@ export default function ExperiencedPassportWizard({ candidate, initialStage, onC
             <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, flexWrap: "wrap", padding: "12px 14px", background: "#F0FDF4", border: "1.5px solid #86EFAC", borderRadius: 10 }}>
               <span><b>Your uploaded resume</b> <span className="xp-note">· from Stage 1</span><br /><span style={{ fontSize: 13 }}>{s1Resume.name || "Resume file"}</span></span>
               <span style={{ display: "flex", gap: 8 }}>
-                <a href={s1Resume.url} target="_blank" rel="noreferrer" className="xp-btn xp-ghost" style={{ padding: "6px 14px", fontSize: 12.5, fontWeight: 700, textDecoration: "none" }}>👁 View</a>
+                <a href={s1Resume.url} target="_blank" rel="noreferrer" className="xp-btn xp-ghost" style={{ padding: "6px 14px", fontSize: 12.5, fontWeight: 700, textDecoration: "none" }}><Icon name="eye" gap />View</a>
                 <button type="button" className="xp-btn xp-ghost" style={{ padding: "6px 14px", fontSize: 12.5 }} onClick={() => goto(1)}>Replace in Stage 1</button>
               </span>
             </div>
@@ -1575,7 +1617,8 @@ export default function ExperiencedPassportWizard({ candidate, initialStage, onC
   };
 
   const renderSection = (sec) => {
-    if (active === 7 && sec.id === "career-documents") return null;
+    if (!embedded && active === 7 && sec.id === "career-documents") return null;
+    if (embedded && active === 7 && sec.id === "resume-builder") return null;
     if (active === 5 && sec.id === "performance-metrics" && ["Not Available", "Skip - prefer not to share"].includes(data["performance-share"]?.performanceDetailsStatus)) return null;
     if (active === 3 && sec.kind === "docs") return null; // documents are uploaded once, in Stage 1
     if (active === 7 && sec.id === "resume-builder") return renderResumeBuilder();
@@ -2010,19 +2053,25 @@ export default function ExperiencedPassportWizard({ candidate, initialStage, onC
       return (
         <div className="xp-card" key={sec.id}>
           <h4>{sec.title}</h4><p className="xp-desc">{sec.desc}</p>
-          <PassportSummary px={px} onEdit={goto} compact />
+          <PassportSummary px={px} onEdit={goto} compact stageNums={embedded ? [3, 4, 5, 6, 7] : null} />
           <h4 style={{ marginTop: 18 }}>Documents</h4>
-          <PassportDocuments px={px} onEdit={goto} />
+          <PassportDocuments px={px} onEdit={goto} minStage={embedded ? 3 : 1} />
         </div>
       );
     }
     if (sec.kind === "final") {
-      const allBefore = [1, 2, 3, 4, 5, 6, 7].every((n) => completed.includes(n));
+      const allBefore = embedded
+        ? [3, 4, 7].every((n) => completed.includes(n))
+        : [1, 2, 3, 4, 5, 6, 7].every((n) => completed.includes(n));
       return (
         <div className="xp-card" key={sec.id}>
           <h4>{sec.title}</h4><p className="xp-desc">{sec.desc}</p>
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-            <span className={"xp-pill " + (allBefore ? "ok" : "pending")}>{allBefore ? "Stages 1–7 complete" : "Finish stages 1–7 first"}</span>
+            <span className={"xp-pill " + (allBefore ? "ok" : "pending")}>
+              {embedded
+                ? (allBefore ? "Work Experience required stages complete" : "Finish Employment Timeline, RCM Domain & Preferences first")
+                : (allBefore ? "Stages 1–7 complete" : "Finish stages 1–7 first")}
+            </span>
             {px.published && <span className="xp-pill ok">Published</span>}
             <span className="xp-pill ok">Score {px.score}/100</span>
           </div>
@@ -2058,7 +2107,7 @@ export default function ExperiencedPassportWizard({ candidate, initialStage, onC
               >
                 <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
                   <span style={{ fontWeight: 800, fontSize: 14, color: "var(--navy, #0A2540)" }}>
-                    {active === 3 ? `🏢 Company #${idx + 1}` : active === 5 ? `📊 Performance Record #${idx + 1}` : sec.title.includes("Cert") ? `📜 Certification #${idx + 1}` : `Entry #${idx + 1}`}
+                    {active === 3 ? `Company #${idx + 1}` : active === 5 ? `Performance Record #${idx + 1}` : sec.title.includes("Cert") ? `Certification #${idx + 1}` : `Entry #${idx + 1}`}
                   </span>
                   {entry.companyName && (
                     <span style={{ fontSize: 13, fontWeight: 700, color: "#2563EB" }}>
@@ -2067,7 +2116,7 @@ export default function ExperiencedPassportWizard({ candidate, initialStage, onC
                   )}
                   {active === 3 && entryDur && entryDur !== "—" && (
                     <span style={{ background: "#ECFDF5", color: "#065F46", border: "1px solid #A7F3D0", padding: "2px 8px", borderRadius: "12px", fontSize: "11px", fontWeight: 700 }}>
-                      ⏱️ {entryDur}
+                      <Icon name="timer" /> {entryDur}
                     </span>
                   )}
                   {active === 3 && entry.currentlyWorkingHere === "Yes" && (
@@ -2152,9 +2201,69 @@ export default function ExperiencedPassportWizard({ candidate, initialStage, onC
   };
 
   const docGate = active === 1 && !docConsent;
+  const tabIdx = tabs ? tabs.indexOf(active) : -1;
   return (
-    <div className="xp-shell">
-      <aside className="xp-side">
+    <div className={"xp-shell" + (embedded ? " xp-embed" : "")}>
+      {embedded && tabs && tabs.length > 1 && (() => {
+        const doneN = tabs.filter((n) => isTabDone(n)).length;
+        const pctE = Math.round((doneN / tabs.length) * 100);
+        return (
+          <div className="xp-prog-wrap">
+            <div className="xp-prog-head">
+              <b>Work Experience Progress</b>
+              <span>{doneN} of {tabs.length} completed · <strong>{pctE}%</strong></span>
+            </div>
+
+            <div className="xp-prog-track" role="progressbar" aria-valuenow={pctE} aria-valuemin={0} aria-valuemax={100} aria-label="Work Experience completion progress">
+              <div className="xp-prog-fill" style={{ width: `${pctE}%` }} />
+            </div>
+
+            <nav className="xp-tabs" role="tablist">
+              <div className="xp-tabs-group">
+                {tabs.filter((n) => n !== 9 && n !== 8).map((n) => {
+                  const done = isTabDone(n);
+                  const isAct = active === n;
+                  return (
+                    <button
+                      key={n}
+                      type="button"
+                      role="tab"
+                      aria-selected={isAct}
+                      className={"xp-tab" + (isAct ? " active" : "") + (done ? " done" : "")}
+                      onClick={() => goto(n)}
+                    >
+                      {done && <i className="fa-solid fa-check xp-tab-check" aria-hidden="true" />}
+                      <span className="xp-tab-label">{(tabLabels && tabLabels[n]) || SCHEMA[n - 1]?.name}</span>
+                    </button>
+                  );
+                })}
+              </div>
+              {tabs.some((n) => n === 9 || n === 8) && (
+                <div className="xp-tabs-preview">
+                  {tabs.filter((n) => n === 9 || n === 8).map((n) => {
+                    const done = isTabDone(n);
+                    const isAct = active === n;
+                    return (
+                      <button
+                        key={n}
+                        type="button"
+                        role="tab"
+                        aria-selected={isAct}
+                        className={"xp-tab xp-tab-preview" + (isAct ? " active" : "") + (done ? " done" : "")}
+                        onClick={() => goto(n)}
+                      >
+                        <i className={"fa-solid " + (n === 9 ? "fa-eye" : "fa-clipboard-check") + " xp-tab-preview-ico"} aria-hidden="true" />
+                        <span className="xp-tab-label">{(tabLabels && tabLabels[n]) || SCHEMA[n - 1]?.name}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </nav>
+          </div>
+        );
+      })()}
+      {!embedded && <aside className="xp-side">
         <div className="xp-brand">Talent<span>era</span></div>
         <div className="xp-side-sub">Experienced Career Passport</div>
         <div className="xp-prog">
@@ -2164,14 +2273,26 @@ export default function ExperiencedPassportWizard({ candidate, initialStage, onC
         </div>
         {SCHEMA.map((s) => (
           <button key={s.num} type="button" className={"xp-nav" + (active === s.num ? " active" : "") + (completed.includes(s.num) ? " done" : "")} disabled={!unlocked(s.num)} onClick={() => goto(s.num)}>
-            <span className="xp-ico">{completed.includes(s.num) ? "✓" : s.icon}</span>
+            <span
+              className={"wiz-step" + (s.num > 1 ? " has-top" : "") + (s.num < SCHEMA.length ? " has-bot" : "")
+                + (s.num > 1 ? (completed.includes(s.num) ? " top-teal" : completed.includes(s.num - 1) ? " top-grad" : " top-grey") : "")
+                + (completed.includes(s.num) ? " bot-teal" : " bot-grey")}
+              aria-hidden="true"
+            >
+              <span className={"wiz-step-dot" + (completed.includes(s.num) ? " done" : active === s.num ? " active" : "")}>
+                {completed.includes(s.num) ? <i className="fa-solid fa-check" /> : <span className="wiz-step-core" />}
+              </span>
+            </span>
             <span>{s.num}. {s.name}<small>{px.stageScores?.[s.num] || 0}/{PASSPORT_MAX_POINTS[s.num]} pts{OPTIONAL_STAGES.includes(s.num) ? " · optional details" : ""}</small></span>
           </button>
         ))}
         {onBackToDashboard && <button type="button" className="xp-back" onClick={onBackToDashboard}>← Back to My Dashboard</button>}
-      </aside>
+      </aside>}
 
       <main className="xp-main" ref={topRef}>
+        {embedded ? (
+          <div className="xp-embed-head"><h3>{(tabLabels && tabLabels[stage.num]) || stage.name}</h3><p>{stage.purpose}</p></div>
+        ) : (
         <div className="xp-hero">
           <div><h2>Stage {stage.num} — {stage.name}</h2><p>{stage.purpose}</p>
             {stage.num === 1 && (
@@ -2195,6 +2316,7 @@ export default function ExperiencedPassportWizard({ candidate, initialStage, onC
           </div>
           <div className="xp-badge">{stage.num} of {STAGE_COUNT}</div>
         </div>
+        )}
 
         {errors.length > 0 && (
           <div className="xp-alert" role="alert">
@@ -2205,17 +2327,41 @@ export default function ExperiencedPassportWizard({ candidate, initialStage, onC
 
         {active === 5 && domains.length > 0 && <p className="xp-note" style={{ marginTop: -8 }}>Metrics are shown for: {domains.join(", ")}.</p>}
         <div style={docGate ? { opacity: 0.45, pointerEvents: "none", userSelect: "none", filter: "grayscale(.6)" } : undefined} aria-disabled={docGate ? "true" : undefined} inert={docGate ? "" : undefined}>
-          {stage.sections.map(renderSection)}
+          {active === 9 ? (
+            <div className="xp-card">
+              <h4>Talentera Career Passport Overview</h4>
+              <p className="xp-desc">Review your Work Experience stages, section status, and uploaded documents before publishing.</p>
+              <PassportSummary px={px} onEdit={goto} stageNums={[3, 4, 5, 6, 7]} />
+              <h4 style={{ marginTop: 22 }}>Work Experience Documents</h4>
+              <PassportDocuments px={px} onEdit={goto} minStage={3} />
+            </div>
+          ) : (
+            <>
+              {stage.sections.map(renderSection)}
+              {embedded && active === 7 && onOpenResumes && (
+                <div className="xp-card" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
+                  <div>
+                    <h4 style={{ marginBottom: 4 }}>Need to create or update your Resume?</h4>
+                    <p className="xp-desc" style={{ margin: 0 }}>Resume Builder &amp; templates live in the My Resumes tab so you only maintain one resume.</p>
+                  </div>
+                  <button type="button" className="xp-btn xp-ghost" onClick={onOpenResumes}>Open My Resumes →</button>
+                </div>
+              )}
+            </>
+          )}
         </div>
 
         <div className="xp-foot" style={docGate ? { opacity: 0.45, pointerEvents: "none" } : undefined}>
-          <button type="button" className="xp-btn xp-ghost" disabled={active === 1} onClick={() => goto(active - 1)}>← Previous</button>
+          <button type="button" className="xp-btn xp-ghost" disabled={tabs ? tabIdx <= 0 : active === 1} onClick={() => goto(tabs ? tabs[tabIdx - 1] : active - 1)}>← Previous</button>
           <div className="r">
             {active < STAGE_COUNT && <button type="button" className="xp-btn xp-ghost" disabled={!!busy} onClick={() => save(true)}>{busy === "draft" ? "Saving…" : "Save Draft"}</button>}
             {active < STAGE_COUNT && (
               <button type="button" className="xp-btn xp-primary" disabled={!!busy} onClick={() => save(false)}>
-                {busy === "save" ? "Saving…" : OPTIONAL_STAGES.includes(active) && !completed.includes(active) ? "Save & Continue →" : "Save & Continue →"}
+                {busy === "save" ? "Saving…" : embedded && tabs && tabIdx === tabs.length - 1 ? "Save" : "Save & Continue →"}
               </button>
+            )}
+            {active === 9 && (
+              <button type="button" className="xp-btn xp-primary" onClick={() => goto(8)}>Continue to Review Passport Status →</button>
             )}
           </div>
         </div>

@@ -1,3 +1,4 @@
+import Icon from "./Icon.jsx";
 import React, { useState, useEffect } from 'react';
 import api from '../api/client';
 
@@ -402,7 +403,7 @@ export default function CandidateReferralPortalSection({
                     display: 'inline-block',
                   }}
                 >
-                  {reward.id === 'donate' ? 'Any amount' : isAvailable ? `${reward.pts.toLocaleString()} pts · Available ✓` : `${reward.pts.toLocaleString()} pts · Need ${ptsNeeded.toLocaleString()}`}
+                  {reward.id === 'donate' ? 'Any amount' : isAvailable ? <>{`${reward.pts.toLocaleString()} pts · Available `}<Icon n="check" /></> : `${reward.pts.toLocaleString()} pts · Need ${ptsNeeded.toLocaleString()}`}
                 </div>
               </div>
             );
@@ -522,7 +523,7 @@ export default function CandidateReferralPortalSection({
           <div style={{ background: 'var(--white)', width: '100%', maxWidth: '480px', borderRadius: '16px', padding: '28px', position: 'relative', boxShadow: '0 20px 40px rgba(0,0,0,.3)' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
               <div style={{ fontSize: '18px', fontWeight: '800', color: 'var(--navy)' }}>Invite a Friend to Talentera</div>
-              <button onClick={() => setShowInviteModal(false)} style={{ background: 'none', border: 'none', fontSize: '20px', cursor: 'pointer', color: 'var(--gray-mute)' }}>✕</button>
+              <button onClick={() => setShowInviteModal(false)} style={{ background: 'none', border: 'none', fontSize: '20px', cursor: 'pointer', color: 'var(--gray-mute)' }}><Icon n="x" /></button>
             </div>
             <p style={{ fontSize: '12.5px', color: 'var(--gray-txt)', marginBottom: '16px' }}>
               Enter your peer or batch-mate's details. You will instantly get <b>+100 points</b> credited to your wallet!
@@ -586,7 +587,7 @@ export default function CandidateReferralPortalSection({
       {showQrModal && (
         <div style={{ position: 'fixed', inset: 0, background: 'rgba(15,27,61,.7)', zIndex: 100, display: 'grid', placeItems: 'center', padding: '20px' }}>
           <div style={{ background: 'var(--white)', width: '100%', maxWidth: '380px', borderRadius: '16px', padding: '28px', textAlign: 'center', position: 'relative' }}>
-            <button onClick={() => setShowQrModal(false)} style={{ position: 'absolute', top: '16px', right: '16px', background: 'none', border: 'none', fontSize: '20px', cursor: 'pointer', color: 'var(--gray-mute)' }}>✕</button>
+            <button onClick={() => setShowQrModal(false)} style={{ position: 'absolute', top: '16px', right: '16px', background: 'none', border: 'none', fontSize: '20px', cursor: 'pointer', color: 'var(--gray-mute)' }}><Icon n="x" /></button>
             <div style={{ fontSize: '18px', fontWeight: '800', color: 'var(--navy)', marginBottom: '6px' }}>Scan to Register</div>
             <p style={{ fontSize: '12px', color: 'var(--gray-mute)', marginBottom: '16px' }}>Show this QR code to friends to scan directly on their phone camera</p>
             <div style={{ background: '#F8FAFC', border: '2px dashed var(--gold)', borderRadius: '14px', padding: '24px', display: 'inline-block', margin: '0 auto 16px' }}>
@@ -615,7 +616,7 @@ export default function CandidateReferralPortalSection({
           <div style={{ background: 'var(--white)', width: '100%', maxWidth: '480px', borderRadius: '16px', padding: '28px', position: 'relative' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '14px' }}>
               <div style={{ fontSize: '18px', fontWeight: '800', color: 'var(--navy)' }}>Redeem Reward</div>
-              <button onClick={() => setShowRedeemModal(false)} style={{ background: 'none', border: 'none', fontSize: '20px', cursor: 'pointer', color: 'var(--gray-mute)' }}>✕</button>
+              <button onClick={() => setShowRedeemModal(false)} style={{ background: 'none', border: 'none', fontSize: '20px', cursor: 'pointer', color: 'var(--gray-mute)' }}><Icon n="x" /></button>
             </div>
             <div style={{ background: 'linear-gradient(135deg, var(--gold-pale), #FFF9E0)', border: '1.5px solid var(--gold)', borderRadius: '12px', padding: '16px', marginBottom: '18px', display: 'flex', alignItems: 'center', gap: '14px' }}>
               <div style={{ fontSize: '32px' }}>{selectedReward.icon}</div>
@@ -688,7 +689,7 @@ export default function CandidateReferralPortalSection({
       {showBonusesModal && (
         <div style={{ position: 'fixed', inset: 0, background: 'rgba(15,27,61,.7)', zIndex: 100, display: 'grid', placeItems: 'center', padding: '20px' }}>
           <div style={{ background: 'var(--white)', width: '100%', maxWidth: '520px', borderRadius: '16px', padding: '28px', position: 'relative' }}>
-            <button onClick={() => setShowBonusesModal(false)} style={{ position: 'absolute', top: '16px', right: '16px', background: 'none', border: 'none', fontSize: '20px', cursor: 'pointer', color: 'var(--gray-mute)' }}>✕</button>
+            <button onClick={() => setShowBonusesModal(false)} style={{ position: 'absolute', top: '16px', right: '16px', background: 'none', border: 'none', fontSize: '20px', cursor: 'pointer', color: 'var(--gray-mute)' }}><Icon n="x" /></button>
             <div style={{ fontSize: '18px', fontWeight: '800', color: 'var(--navy)', marginBottom: '10px' }}>Talentera Referral Milestones &amp; Bonuses</div>
             <div style={{ fontSize: '12.5px', color: 'var(--gray-txt)', lineHeight: 1.6, display: 'flex', flexDirection: 'column', gap: '10px' }}>
               <div style={{ background: '#F8FAFC', padding: '12px', borderRadius: '8px', borderLeft: '3px solid var(--gold)' }}>

@@ -1,3 +1,4 @@
+import Icon from "./Icon.jsx";
 import React, { useEffect, useMemo, useState } from 'react';
 import api from '../api/client';
 
@@ -92,7 +93,7 @@ export default function CompanyFullDetails() {
             {row('About', c.about)}
             <div style={{ marginTop: 12, padding: '8px 10px', borderRadius: 8, background: c.verified ? '#F0FDF4' : '#FFFBEB', border: `1px solid ${c.verified ? '#BBF7D0' : '#FDE68A'}`, fontSize: 12.5, color: c.verified ? '#166534' : '#92400E', fontWeight: 700 }}>
               {c.verified
-                ? `✓ Verified by Talentera${c.verifiedAt ? ' · ' + new Date(c.verifiedAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : ''}`
+                ? <><Icon n="check" /> {`Verified by Talentera${c.verifiedAt ? ' · ' + new Date(c.verifiedAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : ''}`}</>
                 : 'Details pending Talentera verification'}
               {c.verified && (c.verificationSources || []).length > 0 && (
                 <div style={{ fontWeight: 600, color: '#475569', marginTop: 3 }}>

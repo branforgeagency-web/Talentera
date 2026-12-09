@@ -5,6 +5,7 @@ import { useCompanyAuth } from "../context/CompanyAuthContext.jsx";
 import { useToast } from "../components/Toast.jsx";
 
 import HeadOnly from "../components/company/HeadOnly.jsx";
+import Icon from "../components/Icon.jsx";
 const PLAN_CARDS = [
   {
     id: "free",
@@ -226,7 +227,7 @@ export default function CompanyBilling() {
               textTransform: "uppercase",
             }}
           >
-            <span>💎</span> SUBSCRIPTION &amp; PLAN TIERS
+            <span><Icon name="gem" /></span> SUBSCRIPTION &amp; PLAN TIERS
           </div>
           <h1 style={{ fontFamily: "var(--font-display)", fontSize: 32, fontWeight: 800, color: "var(--navy)", margin: "0 0 10px" }}>
             Manage Your Company Plan
@@ -308,7 +309,7 @@ export default function CompanyBilling() {
             </div>
             <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
               <span style={{ fontSize: 18 }}>
-                {currentPlanId === "free" ? "🔒" : "⚡"}
+                {currentPlanId === "free" ? <Icon name="lock" /> : <Icon name="zap" />}
               </span>
               <span style={{ fontSize: 14, fontWeight: 800, color: currentPlanId === "free" ? "#94A3B8" : "#15803D" }}>
                 {currentPlanId === "free" ? "Search Locked (Free)" : "Direct Candidate Search Unlocked"}
@@ -514,7 +515,7 @@ export default function CompanyBilling() {
             }}
             onClick={(e) => e.stopPropagation()}
           >
-            <div style={{ fontSize: 24, marginBottom: 12 }}>🔄</div>
+            <div style={{ fontSize: 24, marginBottom: 12 }}><Icon name="refresh" /></div>
             <h3 style={{ fontSize: 20, fontWeight: 800, color: "var(--navy)", margin: "0 0 8px" }}>
               Confirm Plan Tier Change
             </h3>

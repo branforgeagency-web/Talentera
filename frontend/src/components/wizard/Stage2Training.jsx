@@ -1756,7 +1756,7 @@ export default function Stage2Training({ stage, existingData = {}, candidate = {
           <div className="s2-hero">
             <div className="s2-hero-icon"><i className="fa-solid fa-graduation-cap" /></div>
             <div className="s2-hero-badges">
-              <span className="s2-hero-chip">STAGE 02 OF 07 · ACTIVE</span>
+              <span className="s2-hero-chip">STAGE 02 OF 03 · ACTIVE</span>
               <span className="s2-hero-chip gold">+15 POINTS</span>
             </div>
             <h1 className="s2-hero-title" style={{ color: "#ffffff" }}>Foundation</h1>

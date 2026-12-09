@@ -49,7 +49,7 @@ async function sendRetakeApprovedEmail({ toEmail, candidateName, retakeUrl = `${
   const cleanName = candidateName || "Candidate";
   const assessmentTitle = assessmentType || "Talentera AAPC / RCM Proctored Assessment";
   const finalRetakeUrl = retakeUrl || `${require("./appUrl").appUrl()}/dashboard`;
-  const subject = `Your ${assessmentTitle} Retake Request has been Approved! 🎯`;
+  const subject = `Your ${assessmentTitle} Retake Request has been Approved!`;
 
   const htmlContent = `
     <!DOCTYPE html>

@@ -1,3 +1,4 @@
+import Icon from "./Icon.jsx";
 import React, { useState, useEffect, useMemo } from 'react';
 import api from '../api/client';
 
@@ -415,7 +416,7 @@ export default function CandidateAcademyReferralsSection({
                   </div>
                 </div>
                 <span style={{ background: ref.status === 'PAID' ? 'var(--green-soft)' : 'var(--amber-soft)', color: ref.status === 'PAID' ? 'var(--green)' : 'var(--amber)', padding: '5px 10px', borderRadius: '8px', fontSize: '10.5px', fontWeight: '800', textAlign: 'center' }}>
-                  {ref.status === 'PAID' ? '✓ PAID · Direct' : ref.status || 'Day-30 gate'}
+                  {ref.status === 'PAID' ? <><Icon n="check" /> PAID · Direct</> : ref.status || 'Day-30 gate'}
                 </span>
                 <span style={{ color: ref.status === 'PAID' ? 'var(--green)' : 'var(--navy)', fontWeight: '800', fontSize: '13.5px' }}>
                   +{ref.commission || '₹2,500'}
@@ -483,7 +484,7 @@ export default function CandidateAcademyReferralsSection({
       {activeAcademyModal && (
         <div style={{ position: 'fixed', inset: 0, background: 'rgba(15,27,61,.7)', zIndex: 100, display: 'grid', placeItems: 'center', padding: '20px' }}>
           <div style={{ background: 'var(--white)', width: '100%', maxWidth: '520px', borderRadius: '16px', padding: '28px', position: 'relative' }}>
-            <button onClick={() => setActiveAcademyModal(null)} style={{ position: 'absolute', top: '16px', right: '16px', background: 'none', border: 'none', fontSize: '20px', cursor: 'pointer', color: 'var(--gray-mute)' }}>✕</button>
+            <button onClick={() => setActiveAcademyModal(null)} style={{ position: 'absolute', top: '16px', right: '16px', background: 'none', border: 'none', fontSize: '20px', cursor: 'pointer', color: 'var(--gray-mute)' }}><Icon n="x" /></button>
             <div style={{ fontSize: '18px', fontWeight: '800', color: 'var(--navy)', marginBottom: '4px' }}>Refer to {activeAcademyModal.name}</div>
             <div style={{ fontSize: '12px', color: 'var(--green)', fontWeight: '700', marginBottom: '16px' }}>
               Academy Bonus: {activeAcademyModal.bonus} direct · Talentera adds 500 loyalty pts
@@ -538,7 +539,7 @@ export default function CandidateAcademyReferralsSection({
           <div style={{ background: 'var(--white)', width: '100%', maxWidth: '520px', borderRadius: '16px', padding: '28px', position: 'relative' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
               <div style={{ fontSize: '18px', fontWeight: '800', color: 'var(--navy)' }}>Refer a Student to Academy</div>
-              <button onClick={() => setShowDirectForm(false)} style={{ background: 'none', border: 'none', fontSize: '20px', cursor: 'pointer', color: 'var(--gray-mute)' }}>✕</button>
+              <button onClick={() => setShowDirectForm(false)} style={{ background: 'none', border: 'none', fontSize: '20px', cursor: 'pointer', color: 'var(--gray-mute)' }}><Icon n="x" /></button>
             </div>
             <p style={{ fontSize: '12px', color: 'var(--gray-txt)', marginBottom: '16px' }}>
               Submit a friend or student lead. Our academy counseling team will reach out within 24 hours.

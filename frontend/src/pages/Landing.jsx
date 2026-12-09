@@ -4,6 +4,7 @@ import LiquidNavCapsule from "../components/LiquidNavCapsule";
 import ReactiveVariableHeadline from "../components/ReactiveVariableHeadline";
 import Footer from "../components/Footer.jsx";
 
+import Icon from "../components/Icon.jsx";
 // Smooth count-up easing hook
 function useAnimatedCount(target, isVisible, duration = 1600) {
   const [count, setCount] = useState(0);
@@ -84,7 +85,7 @@ export default function Landing() {
       shift: "US Night Shift",
       salary: "₹4.8L - ₹6.5L / yr",
       matchPercent: 96,
-      urgency: "🔥 High Demand",
+      urgency: "High Demand",
       skills: ["ICD-10-CM", "CPT-4", "ED Coding", "AAPC CPC"],
       reasons: ["AAPC CPC Verified Credential", "96% Proctored Chart Audit", "Epic EHR Certified"]
     },
@@ -101,7 +102,7 @@ export default function Landing() {
       shift: "US Night Shift",
       salary: "₹3.8L - ₹5.2L / yr",
       matchPercent: 92,
-      urgency: "⚡ Fast Track",
+      urgency: "Fast Track",
       skills: ["AR Calling", "Payer Rules", "Denial Resolution", "Communication"],
       reasons: ["AI Voice Readiness 94%", "A/R Aging Resolution Certified", "US Payer Portal Ready"]
     },
@@ -118,7 +119,7 @@ export default function Landing() {
       shift: "Flexible Shift",
       salary: "₹4.5L - ₹6.0L / yr",
       matchPercent: 95,
-      urgency: "⚡ Immediate Joiner",
+      urgency: "Immediate Joiner",
       skills: ["Charge Entry", "Claims", "Payment Posting", "AthenaHealth"],
       reasons: ["Zero Claims Error History", "Clearinghouse EDI 837/835", "98% Clean Claim Rate"]
     },
@@ -135,7 +136,7 @@ export default function Landing() {
       shift: "Day Shift (India)",
       salary: "₹6.5L - ₹8.8L / yr",
       matchPercent: 91,
-      urgency: "🏆 Premium Role",
+      urgency: "Premium Role",
       skills: ["Inpatient DRG", "AHIMA CCS", "Clinical Audit", "3M 360"],
       reasons: ["AHIMA CCS Active Standing", "98% IP Audit Accuracy", "Surgical Coding Depth"]
     },
@@ -152,7 +153,7 @@ export default function Landing() {
       shift: "Flexible Shift",
       salary: "₹4.2L - ₹5.8L / yr",
       matchPercent: 94,
-      urgency: "🏠 Remote Friendly",
+      urgency: "Remote Friendly",
       skills: ["HCC / RAF", "AAPC CRC", "MEAT Criteria", "Risk Adjustment"],
       reasons: ["CRC Verified Credential", "Risk Score Optimization", "100% Home Office Ready"]
     },
@@ -169,7 +170,7 @@ export default function Landing() {
       shift: "US Shift",
       salary: "₹5.5L - ₹7.5L / yr",
       matchPercent: 89,
-      urgency: "🔥 High Package",
+      urgency: "High Package",
       skills: ["Surgical Coding", "Anesthesia CPT", "ASA Modifiers", "Cerner"],
       reasons: ["ASA Crosswalk Mastery", "Op-Note Interpretation", "Proctored Test Verified"]
     }
@@ -1005,7 +1006,7 @@ export default function Landing() {
           </div>
           <div className="hero-ticker-stats">
             <span className="hero-ticker-stat-item">
-              <span style={{ color: "#F59E0B" }}>⚡</span> 94.2% Placement Rate
+              <span style={{ color: "#F59E0B" }}><Icon name="zap" /></span> 94.2% Placement Rate
             </span>
             <span className="hero-ticker-stat-item">
               <i className="fa-solid fa-shield-halved" style={{ color: "#082553", fontSize: 13 }} /> Aadhaar Verified
@@ -1385,13 +1386,13 @@ export default function Landing() {
               }}
             >
               <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
-                <span style={{ color: "#D97706" }}>⚡</span> 140+ Active Openings
+                <span style={{ color: "#D97706" }}><Icon name="zap" /></span> 140+ Active Openings
               </span>
               <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
-                <span style={{ color: "#16A34A" }}>🎯</span> 96% Match Accuracy
+                <span style={{ color: "#16A34A" }}><Icon name="target" /></span> 96% Match Accuracy
               </span>
               <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
-                <span style={{ color: "#0284C7" }}>🛡</span> Verified Employer Network
+                <span style={{ color: "#0284C7" }}><Icon name="shield" /></span> Verified Employer Network
               </span>
             </div>
           </div>

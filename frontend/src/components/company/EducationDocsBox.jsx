@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 import companyApi from "../../api/companyClient";
 
+import Icon from "../Icon.jsx";
 function getAssetUrl(url) {
   if (!url) return "";
   if (url.startsWith("http") || url.startsWith("blob:") || url.startsWith("data:")) return url;
@@ -34,7 +35,7 @@ export default function EducationDocsBox({ info, loading = false }) {
       <div style={box}>
         <div style={head}>EDUCATIONAL DOCUMENTS</div>
         <div style={{ fontSize: 12.5, color: "#92400E", background: "#FEF3C7", borderRadius: 8, padding: "8px 10px" }}>
-          🔒 Locked{info.count ? ` · ${info.count} document${info.count === 1 ? "" : "s"} on file` : ""}. Visible once you shortlist this candidate or when they reach the HR round.
+          <Icon name="lock" gap />Locked{info.count ? ` · ${info.count} document${info.count === 1 ? "" : "s"} on file` : ""}. Visible once you shortlist this candidate or when they reach the HR round.
         </div>
       </div>
     );

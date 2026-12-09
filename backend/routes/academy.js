@@ -3543,7 +3543,7 @@ router.post("/placements/dispute", requireAcademyAuth, async (req, res) => {
     const { placementId, candidateName, company, issueType, description } = req.body;
     await Notification.create({
       recipientType: "admin",
-      title: "Placement Dispute Raised ⚠️",
+      title: "Placement Dispute Raised",
       message: `Academy raised dispute for ${candidateName} (${company}): ${issueType} - ${description}`,
       type: "dispute",
       meta: { placementId, issueType, description, academyId: req.academyId },
@@ -3691,7 +3691,7 @@ router.put("/students/:id/grant-retake", requireAcademyAuth, async (req, res) =>
       await Notification.create({
         recipientType: "candidate",
         recipientId: String(candidate._id),
-        title: "Retake Approved ✅",
+        title: "Retake Approved",
         message: `Your academy (${academy?.name || "your academy"}) granted you a retake of the Talentera Assessment (Stage 4) so you can raise your score above the ${TALENTERA_PASS_PERCENTAGE}% pass mark. Log back in to attempt it again.`,
         type: "retake_approved",
         meta: { source: "academy", senderName: academy?.name || "Your Academy", action: "grant_retake", actionType: "stage_4", actionLabel: "Retake Now" },

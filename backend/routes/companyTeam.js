@@ -6,6 +6,8 @@ const { requireCompanyAuth, requireCompanyHead } = require("../middleware/auth")
 const { sendTransactionalEmail, wrapEmailTemplate } = require("../utils/email");
 const { sendTransactionalSms } = require("../utils/sms");
 const logger = require("../utils/logger");
+const { releasePendingInterviews } = require("../utils/panelRelease");
+const { memberCode } = require("../utils/ids");
 
 const router = express.Router();
 
@@ -137,7 +139,7 @@ router.get("/", async (req, res) => {
   try {
     const users = await CompanyUser.find({ companyId: req.companyId }).sort({ branch: 1, createdAt: 1 }).lean();
     res.json({
-      users: users.map(({ passwordHash, ...u }) => u),
+      users: users.map(({ passwordHash, inbox, ...u }) => ({ ...u, memberCode: memberCode(u._id) })),
       limits: { perBranch: MAX_LOGINS_PER_BRANCH, total: MAX_LOGINS_TOTAL },
     });
   } catch (err) {
@@ -159,6 +161,8 @@ router.post("/", async (req, res) => {
     const responsibility = String(req.body.responsibility || "").trim().slice(0, 200);
     const rounds = (Array.isArray(req.body.rounds) ? req.body.rounds : []).filter((r) => ["technical", "hr"].includes(r));
     const interviewLimit = Math.max(0, Math.min(500, parseInt(req.body.interviewLimit, 10) || 0));
+    const expertise = String(req.body.expertise || "").trim().slice(0, 200);
+    const availability = String(req.body.availability || "").trim().slice(0, 200);
 
     if (!name) return res.status(400).json({ message: "Enter the person's name." });
     if (!emailRe.test(email)) return res.status(400).json({ message: "Enter a valid email address." });
@@ -194,6 +198,8 @@ router.post("/", async (req, res) => {
       responsibility: role === "panel_member" ? responsibility : "",
       rounds: role === "panel_member" ? rounds : [],
       interviewLimit: role === "panel_member" ? interviewLimit : 0,
+      expertise: role === "panel_member" ? expertise : "",
+      availability: role === "panel_member" ? availability : "",
       passwordHash: await bcrypt.hash(password, 10),
       createdByName: (head && (head.contactName || head.companyName)) || "Head admin",
     });
@@ -255,6 +261,9 @@ router.put("/:id", async (req, res) => {
     if (req.body.responsibility !== undefined) user.responsibility = String(req.body.responsibility).trim().slice(0, 200);
     if (req.body.rounds !== undefined) user.rounds = (Array.isArray(req.body.rounds) ? req.body.rounds : []).filter((r) => ["technical", "hr"].includes(r));
     if (req.body.interviewLimit !== undefined) user.interviewLimit = Math.max(0, Math.min(500, parseInt(req.body.interviewLimit, 10) || 0));
+    const wasActive = user.active !== false;
+    if (req.body.expertise !== undefined) user.expertise = String(req.body.expertise).trim().slice(0, 200);
+    if (req.body.availability !== undefined) user.availability = String(req.body.availability).trim().slice(0, 200);
     if (req.body.active !== undefined) user.active = !!req.body.active;
     if (req.body.isBackupAdmin !== undefined) {
       const on = !!req.body.isBackupAdmin;
@@ -274,6 +283,11 @@ router.put("/:id", async (req, res) => {
 
     await user.save();
 
+    let released = 0;
+    if (user.role === "panel_member" && wasActive && user.active === false) {
+      try { released = await releasePendingInterviews(req.companyId, user, "Company admin", "login switched off"); } catch (e) { logger.warn(`Release interviews failed: ${e.message}`); }
+    }
+
     if (passwordChanged) {
       const head = await Company.findById(req.companyId).select("companyName").lean();
       dispatchPasswordReset({
@@ -292,7 +306,7 @@ router.put("/:id", async (req, res) => {
       user,
       message: passwordChanged
         ? "Password updated. Notification email and SMS dispatched to user."
-        : "Login updated.",
+        : released ? `Login updated. ${released} pending interview${released === 1 ? "" : "s"} taken off ${user.name} - re-allocate them in Panel allocation.` : "Login updated.",
     });
   } catch (err) {
     logger.error(`Update company team login error: ${err.message}`);
@@ -303,9 +317,14 @@ router.put("/:id", async (req, res) => {
 // DELETE /api/company/team/:id - remove a login (access ends immediately)
 router.delete("/:id", async (req, res) => {
   try {
+    const target = await CompanyUser.findOne({ _id: req.params.id, companyId: req.companyId });
     const result = await CompanyUser.deleteOne({ _id: req.params.id, companyId: req.companyId });
     if (!result.deletedCount) return res.status(404).json({ message: "Login not found." });
-    res.json({ message: "Login removed." });
+    let released = 0;
+    if (target && target.role === "panel_member") {
+      try { released = await releasePendingInterviews(req.companyId, target, "Company admin", "login removed"); } catch (e) { logger.warn(`Release interviews failed: ${e.message}`); }
+    }
+    res.json({ message: released ? `Login removed. ${released} pending interview${released === 1 ? "" : "s"} need a new interviewer.` : "Login removed." });
   } catch (err) {
     logger.error(`Delete company team login error: ${err.message}`);
     res.status(500).json({ message: "Failed to remove the login." });

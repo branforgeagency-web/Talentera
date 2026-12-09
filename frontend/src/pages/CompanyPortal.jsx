@@ -40,7 +40,7 @@ function getAssetUrl(url) {
   return `${base}${url.startsWith("/") ? url : "/" + url}`;
 }
 
-export default function CompanyPortal() {
+export default function CompanyPortal({ embedded = false } = {}) {
   const navigate = useNavigate();
   const { company, logout, refreshCompany } = useCompanyAuth();
 
@@ -250,7 +250,7 @@ export default function CompanyPortal() {
   const pipelineLabel = (c) => {
     const p = c?.pipeline;
     if (!p) return "";
-    const byStage = { exam: "In exam round", technical: "Technical round", hr: "HR round", approval: "Final approval", offered: "Offer sent", hold: "On hold", rejected: "Not selected" };
+    const byStage = { exam: "In exam round", technical: "Technical round", hr: "HR round", custom: "Extra interview round", approval: "Final approval", offered: "Offer sent", hold: "On hold", rejected: "Not selected" };
     const byStatus = { applied: "Applied", shortlisted: "Shortlisted", interviewing: "Interviewing", hired: "Offer", on_hold: "On hold", rejected: "Not selected" };
     return byStage[p.stage] || byStatus[p.status] || "In pipeline";
   };
@@ -303,8 +303,9 @@ export default function CompanyPortal() {
   };
 
   return (
-    <div style={{ minHeight: "100vh", background: "#F4F6FA" }}>
+    <div style={{ minHeight: embedded ? 0 : "100vh", background: embedded ? "transparent" : "#F4F6FA" }}>
       {/* ====== STICKY NAVBAR ====== */}
+      {!embedded && (
       <nav style={{ background: "var(--navy)", padding: "14px 36px", color: "#fff", position: "sticky", top: 0, zIndex: 100, display: "flex", justifyContent: "space-between", alignItems: "center", borderBottom: "1px solid var(--border-dark)" }}>
         <div style={{ display: "flex", alignItems: "center", cursor: "pointer", gap: 16 }} onClick={() => navigate("/companies/directory")}>
           <img src="/logo-white.png" alt="Talentera" style={{ height: 38, width: "auto" }} />
@@ -379,9 +380,10 @@ export default function CompanyPortal() {
           )}
         </div>
       </nav>
+      )}
 
       {/* ====== SEARCH & CANDIDATE DIRECTORY SECTION ====== */}
-      <div id="directory" className="container" style={{ padding: "30px 0 60px" }}>
+      <div id="directory" className="container" style={{ padding: embedded ? "0 0 40px" : "30px 0 60px" }}>
         {/* Verification Status Banner */}
         {!isVerifiedCompany ? (
           <div
@@ -514,7 +516,7 @@ export default function CompanyPortal() {
 
         <div className="cp-directory-grid" style={{ gap: 24 }}>
           {/* FILTER SIDEBAR */}
-          <aside style={{ background: "#fff", borderRadius: 12, padding: 22, border: "1px solid var(--border-light)", alignSelf: "start", position: "sticky", top: 80, maxHeight: "calc(100vh - 100px)", overflowY: "auto" }}>
+          <aside className="cm-surface" style={{ background: "#fff", borderRadius: 12, padding: 22, border: "1px solid var(--border-light)", alignSelf: "start", position: "sticky", top: 80, maxHeight: "calc(100vh - 100px)", overflowY: "auto" }}>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 20 }}>
               <h3 style={{ fontFamily: "var(--font-display)", fontSize: 17, fontWeight: 700, margin: 0 }}>Filter Talent</h3>
               <button
@@ -834,6 +836,7 @@ export default function CompanyPortal() {
                   <div
                     key={c.id}
                     onClick={() => setSelectedCandidate(c)}
+                    className="cm-surface cm-lift"
                     style={{
                       background: "#fff",
                       borderRadius: 12,

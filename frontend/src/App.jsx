@@ -13,6 +13,7 @@ import CompanyPortal from "./pages/CompanyPortal.jsx";
 import CompanyDashboardSetup from "./pages/CompanyDashboardSetup.jsx";
 import CompanyApplicants from "./pages/CompanyApplicants.jsx";
 import CompanyHiring from "./pages/CompanyHiring.jsx";
+import CompanyMain from "./pages/CompanyMain.jsx";
 import CompanyJobs from "./pages/CompanyJobs.jsx";
 import CompanyBilling from "./pages/CompanyBilling.jsx";
 import Jobs from "./pages/Jobs.jsx";
@@ -66,6 +67,14 @@ export default function App() {
         element={
           <CompanyRequireAuth headOnly>
             <CompanyDashboardSetup />
+          </CompanyRequireAuth>
+        }
+      />
+      <Route
+        path="/companies/home"
+        element={
+          <CompanyRequireAuth>
+            <CompanyMain />
           </CompanyRequireAuth>
         }
       />

@@ -7,6 +7,7 @@ import { buildJobSearchParams } from "../utils/jobFilters.js";
 import { WIZARD_STAGES, STAGE_POINTS, EXPERIENCED_STAGE_POINTS, isExperiencedCandidate } from "../data/wizardStages.js";
 import CompanyLogo from "../components/CompanyLogo.jsx";
 
+import Icon from "../components/Icon.jsx";
 // Job search is unlocked once a candidate's verification score is 75% or above.
 // Mirrored (and actually enforced) server-side in
 // backend/routes/candidate.js JOB_SEARCH_MIN_SCORE / POST /apply/:jobId.
@@ -39,12 +40,12 @@ const STATUS_CONFIG = {
     message: "The employer reviewed your profile and updated your status to Rejected.",
   },
   shortlisted: {
-    label: "★ Shortlisted",
+    label: "Shortlisted",
     badgeLabel: "Shortlisted",
     bg: "#DBEAFE",
     color: "#1D4ED8",
     border: "#93C5FD",
-    icon: "★",
+    icon: <Icon name="star" />,
     message: "Great news! The employer shortlisted your profile for this role.",
   },
   interviewing: {

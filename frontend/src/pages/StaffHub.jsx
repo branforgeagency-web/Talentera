@@ -9,6 +9,7 @@ import "../styles/staffHub.css";
 
 import CandidateResumeSection from "../components/CandidateResumeSection.jsx";
 import { normalizeAddresses } from "../components/company/AddressListField.jsx";
+import SvgIcon from "../components/Icon.jsx";
 function isPdfUrl(url = "", fileName = "") {
   const lowerUrl = String(url || "").toLowerCase();
   const lowerName = String(fileName || "").toLowerCase();
@@ -3428,7 +3429,7 @@ export default function StaffHub() {
                       className={`sf-chip-btn ${candidateQuickFilter === "pending_audit" ? "active" : ""}`}
                       onClick={() => setCandidateQuickFilter("pending_audit")}
                     >
-                      ⏳ Awaiting Audit ({pendingAuditTotal})
+                      <SvgIcon name="hourglass" gap />Awaiting Audit ({pendingAuditTotal})
                     </button>
                     <button
                       type="button"
@@ -3442,7 +3443,7 @@ export default function StaffHub() {
                       className={`sf-chip-btn ${candidateQuickFilter === "high_score" ? "active" : ""}`}
                       onClick={() => setCandidateQuickFilter("high_score")}
                     >
-                      ⭐ High Scorers (≥75%)
+                      <SvgIcon name="star" gap />High Scorers (≥75%)
                     </button>
                   </div>
                 </div>
@@ -4275,7 +4276,7 @@ export default function StaffHub() {
                       className={`sf-chip-btn ${companyQuickFilter === "pending" ? "active" : ""}`}
                       onClick={() => setCompanyQuickFilter("pending")}
                     >
-                      ⏳ Pending Docs ({pendingCount})
+                      <SvgIcon name="hourglass" gap />Pending Docs ({pendingCount})
                     </button>
                     <button
                       type="button"
@@ -7557,7 +7558,7 @@ export default function StaffHub() {
                 <div style={{ background: "#fff", borderRadius: 16, border: "1px solid var(--border-light, #E2E8F0)", overflow: "hidden" }}>
                   {retakeRequestsLoading ? (
                     <div style={{ padding: "60px 20px", textAlign: "center", color: "#64748B" }}>
-                      <div style={{ fontSize: 28, marginBottom: 10 }}>⏳</div>
+                      <div style={{ fontSize: 28, marginBottom: 10 }}><SvgIcon name="hourglass" /></div>
                       <div style={{ fontWeight: 600, fontSize: 14 }}>Loading retake requests...</div>
                     </div>
                   ) : filteredRequests.length === 0 ? (
@@ -10987,7 +10988,7 @@ export default function StaffHub() {
                         {selectedCandidate.aadhaarVerified || selectedCandidate.stage1?.aadhaarVerified ? (
                           <span style={{ color: "#15803D", fontWeight: 800 }}><i className="fa-solid fa-shield-check" style={{ marginRight: 5 }}></i> Aadhaar Verified (Official UIDAI)</span>
                         ) : (
-                          <span style={{ color: "#B45309", fontWeight: 700 }}>⏳ Verification Pending</span>
+                          <span style={{ color: "#B45309", fontWeight: 700 }}><SvgIcon name="hourglass" gap />Verification Pending</span>
                         )}
                       </div>
                     </div>
@@ -11056,7 +11057,7 @@ export default function StaffHub() {
                                 <div className="staff-meta-value">
                                   {s2.relievingLetterUrl ? (
                                     <a href={s2.relievingLetterUrl} target="_blank" rel="noreferrer" style={{ color: "#2563EB", fontWeight: 800 }}>
-                                      📎 {s2.relievingLetterName || "View document"}
+                                      <SvgIcon name="paperclip" /> {s2.relievingLetterName || "View document"}
                                     </a>
                                   ) : "Not uploaded"}
                                 </div>
@@ -11066,7 +11067,7 @@ export default function StaffHub() {
                                 <div className="staff-meta-value">
                                   {s2.payslipUrl ? (
                                     <a href={s2.payslipUrl} target="_blank" rel="noreferrer" style={{ color: "#2563EB", fontWeight: 800 }}>
-                                      📎 {s2.payslipName || "View document"}
+                                      <SvgIcon name="paperclip" /> {s2.payslipName || "View document"}
                                     </a>
                                   ) : "Not uploaded"}
                                 </div>
@@ -11490,10 +11491,10 @@ export default function StaffHub() {
                           color: s6.employeeVerified ? "#166534" : s6.employeeVerificationStatus === "rejected" ? "#991B1B" : "#854D0E",
                         }}>
                           {s6.employeeVerified
-                            ? `✅ Verified${s6.employeeVerifiedBy ? ` by ${s6.employeeVerifiedBy}` : ""} — full credit applied to this candidate's score.`
+                            ? `Verified${s6.employeeVerifiedBy ? ` by ${s6.employeeVerifiedBy}` : ""} — full credit applied to this candidate's score.`
                             : s6.employeeVerificationStatus === "rejected"
-                            ? `⚠️ Rejected: ${s6.employeeRejectionReason || "no reason recorded"}`
-                            : "⏳ Pending verification — currently scored at partial (60%) credit."}
+                            ? `Rejected: ${s6.employeeRejectionReason || "no reason recorded"}`
+                            : <><SvgIcon name="hourglass" gap />Pending verification — currently scored at partial (60%) credit.</>}
                         </div>
 
                         <div style={{ display: "flex", gap: 10, marginTop: 14 }}>
@@ -11625,7 +11626,7 @@ export default function StaffHub() {
 
                 const statusStyles = {
                   applied: { bg: "#EFF6FF", color: "#1D4ED8", border: "#BFDBFE", label: "APPLIED" },
-                  shortlisted: { bg: "#F5F3FF", color: "#6D28D9", border: "#DDD6FE", label: "SHORTLISTED ⭐" },
+                  shortlisted: { bg: "#F5F3FF", color: "#6D28D9", border: "#DDD6FE", label: "SHORTLISTED " },
                   interviewing: { bg: "#F0FDFA", color: "#0F766E", border: "#99F6E4", label: "INTERVIEWING" },
                   offered: { bg: "#FFFBEB", color: "#B45309", border: "#FDE68A", label: "OFFER EXTENDED" },
                   hired: { bg: "#F0FDF4", color: "#15803D", border: "#BBF7D0", label: "HIRED" },
@@ -12881,7 +12882,7 @@ export default function StaffHub() {
                         : selectedAcademy.kycStatus === "verified"
                         ? "✓ Verified"
                         : selectedAcademy.kycStatus === "rejected"
-                        ? "⚠ Revision"
+                        ? "Revision"
                         : "○ Pending"
                     }`,
                   },
@@ -13341,7 +13342,7 @@ export default function StaffHub() {
                           <div key={idx} style={{ background: "#F8FAFC", border: "1px solid #E2E8F0", borderRadius: 12, padding: 16 }}>
                             {c.category && <span style={{ fontSize: 10, fontWeight: 800, padding: "2px 6px", borderRadius: 4, background: "#EDE9FE", color: "#6D28D9" }}>{c.category}</span>}
                             <h4 style={{ margin: "8px 0 4px", fontSize: 14, fontWeight: 800, color: "var(--navy)" }}>{c.title}</h4>
-                            <div style={{ fontSize: 12, color: "#64748B" }}>⏱ {c.duration || "Duration not set"}{c.totalHrs ? ` · ${c.totalHrs} hrs` : ""}{c.enrolled ? ` · ${c.enrolled} enrolled` : ""}</div>
+                            <div style={{ fontSize: 12, color: "#64748B" }}><SvgIcon name="timer" /> {c.duration || "Duration not set"}{c.totalHrs ? ` · ${c.totalHrs} hrs` : ""}{c.enrolled ? ` · ${c.enrolled} enrolled` : ""}</div>
                             {c.syllabus && c.syllabus.length > 0 && (
                               <div style={{ marginTop: 8, fontSize: 11, color: "#475569" }}>
                                 Modules: {c.syllabus.join(", ")}

@@ -25,7 +25,7 @@ function genPassword() {
   return out + "#7";
 }
 
-export default function CompanyTeam() {
+export default function CompanyTeam({ embedded = false } = {}) {
   const navigate = useNavigate();
   const { company, logout } = useCompanyAuth();
   const [users, setUsers] = useState([]);
@@ -34,7 +34,7 @@ export default function CompanyTeam() {
   const [msg, setMsg] = useState({ type: "", text: "" });
   const [saving, setSaving] = useState(false);
   const [lastCreated, setLastCreated] = useState(null);
-  const emptyForm = { name: "", email: "", mobile: "", designation: "", branch: "", role: "recruiter", password: "", responsibility: "", rounds: [], interviewLimit: "" };
+  const emptyForm = { name: "", email: "", mobile: "", designation: "", branch: "", role: "recruiter", password: "", responsibility: "", rounds: [], interviewLimit: "", expertise: "", availability: "" };
   const [form, setForm] = useState(emptyForm);
 
   async function load() {
@@ -112,7 +112,8 @@ export default function CompanyTeam() {
   const navLink = { color: "rgba(255,255,255,0.85)", fontSize: 13, fontWeight: 700, textDecoration: "none" };
 
   return (
-    <div style={{ minHeight: "100vh", background: "#FAF7F2", color: "var(--navy)" }}>
+    <div style={{ minHeight: embedded ? 0 : "100vh", background: embedded ? "transparent" : "#FAF7F2", color: "var(--navy)" }}>
+      {!embedded && (
       <header style={{ background: "var(--navy)", padding: "16px 48px", display: "flex", justifyContent: "space-between", alignItems: "center", position: "sticky", top: 0, zIndex: 100, flexWrap: "wrap", gap: 12 }}>
         <div style={{ cursor: "pointer" }} onClick={() => navigate("/companies/jobs")}>
           <img src="/logo-white.png" alt="Talentera" style={{ height: 36, width: "auto" }} />
@@ -132,8 +133,9 @@ export default function CompanyTeam() {
           )}
         </div>
       </header>
+      )}
 
-      <main style={{ maxWidth: 980, margin: "0 auto", padding: "32px 24px 80px" }}>
+      <main style={embedded ? { padding: "0 0 40px" } : { maxWidth: 980, margin: "0 auto", padding: "32px 24px 80px" }}>
         <h1 style={{ fontFamily: "var(--font-display)", fontSize: 26, fontWeight: 800, marginBottom: 4 }}>Team Logins</h1>
         <p style={{ color: "#64748B", fontSize: 14, marginBottom: 22, maxWidth: 720 }}>
           You are the head admin of {company?.companyName || "this company"}. Create separate logins for each branch (up to {limits.perBranch} per branch) and choose what each person can do. They sign in at the normal company login page with the email and password you set here.
@@ -188,6 +190,14 @@ export default function CompanyTeam() {
                       <label key={k}><input type="checkbox" checked={form.rounds.includes(k)} onChange={(e) => setForm({ ...form, rounds: e.target.checked ? [...form.rounds, k] : form.rounds.filter((x) => x !== k) })} /> {l}</label>
                     ))}
                   </div>
+                </div>
+                <div>
+                  <label style={labelStyle}>EXPERTISE</label>
+                  <input style={inputStyle} value={form.expertise} onChange={(e) => setForm({ ...form, expertise: e.target.value })} placeholder="e.g. Inpatient coding, audit" />
+                </div>
+                <div>
+                  <label style={labelStyle}>AVAILABILITY</label>
+                  <input style={inputStyle} value={form.availability} onChange={(e) => setForm({ ...form, availability: e.target.value })} placeholder="e.g. Mon-Fri, 10am-6pm" />
                 </div>
                 <div>
                   <label style={labelStyle}>MAX CANDIDATES TO INTERVIEW</label>
@@ -252,6 +262,7 @@ export default function CompanyTeam() {
                           </label>
                         </div>
                         <div style={{ color: "#64748B", marginTop: 4 }}>{(u.rounds || []).length ? "Appears for: " + u.rounds.join(" + ") + " round" : "No round ticked: appears for every round"}{u.responsibility ? ` · ${u.responsibility}` : ""}</div>
+                        <div style={{ color: "#64748B", marginTop: 2 }}>ID {u.memberCode || "—"}{u.expertise ? ` · Expertise: ${u.expertise}` : ""}{u.availability ? ` · Available: ${u.availability}` : ""}</div>
                       </div>
                     )}
                     <div style={{ fontSize: 11, color: "#94A3B8", marginTop: 2 }}>{u.lastLoginAt ? `Last login ${new Date(u.lastLoginAt).toLocaleString()}` : "Never logged in"}</div>

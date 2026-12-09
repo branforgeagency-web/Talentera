@@ -297,12 +297,12 @@ export const STAGE_POINTS = {
 };
 
 export const EXPERIENCED_STAGE_POINTS = {
-  1: 15,
-  2: 25,
-  3: 20,
+  1: 20,
+  2: 33,
+  3: 27,
   4: 0,
-  5: 15,
-  6: 25,
+  5: 20,
+  6: 0,
   7: 0,
   8: 0,
 };
@@ -373,7 +373,7 @@ export function getWizardStages(candidate) {
   const stage6Optional = isStage6Optional(candidate);
   return RAW_WIZARD_STAGES.map((s) => {
     const isStage6Optional = s.num === 6 && stage6Optional;
-    const hidden = s.num === 4 && experienced;
+    const hidden = (s.num === 4 || s.num === 6) && experienced;
     const isSkippable = SKIPPABLE_STAGE_NUMS.includes(s.num) || isStage6Optional || hidden;
     const pts = experienced ? (EXPERIENCED_STAGE_POINTS[s.num] ?? s.pts) : s.pts;
     return {

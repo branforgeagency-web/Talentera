@@ -1,4 +1,6 @@
+import Icon from "../components/Icon.jsx";
 import React, { useState, useEffect, useRef, useCallback } from 'react';
+import WorkLocationField from '../components/WorkLocationField.jsx';
 import EmploymentFeedback from '../components/EmploymentFeedback.jsx';
 import ExperienceTracker from "../components/ExperienceTracker.jsx";
 import { useNavigate, useLocation } from 'react-router-dom';
@@ -22,11 +24,15 @@ import CompanyFullDetails from '../components/CompanyFullDetails.jsx';
 import AcademyDirectory from '../components/AcademyDirectory.jsx';
 import ChapterWebinars from '../components/ChapterWebinars.jsx';
 import { isSelfTrainedCandidate } from '../data/wizardStages';
+import CareerReadiness from '../components/careerReadiness/CareerReadiness.jsx';
+import { CAREER_READINESS_LABEL_EXPERIENCED, experiencedJobAccess } from '../utils/careerReadiness.js';
 import PassportSummary from '../components/passport/PassportSummary.jsx';
+import ExperiencedPassportWizard from '../components/passport/ExperiencedPassportWizard.jsx';
 import SCHEMA_PASSPORT from '../data/experiencedSchema.json';
 import { PASSPORT_MAX_POINTS } from '../components/passport/passportUtils.js';
 import './CandidateDashboard.css';
-import ProfileSwitcher from '../components/ProfileSwitcher.jsx';
+import './CandidateModern.css';
+import './CandidateTheme.css';
 
 // Points are earned only for what the candidate has actually done - being marked "completed",
 // or having chosen a path, is not evidence on its own. Keep these rules in sync with
@@ -317,6 +323,13 @@ export default function ExperiencedDashboard({ profile: propProfile, onEditStage
   const [academyTestsPending, setAcademyTestsPending] = useState(0);
   const [showAcademyProfile, setShowAcademyProfile] = useState(false);
   const [passportData, setPassportData] = useState(null);
+  const [workExpStage, setWorkExpStage] = useState(3); // which Work Experience tab opens first
+  // Resume "Edit" links: Work Experience tab for employment / skills / certifications / preferences, Initial Registration for education/identity
+  const handleEditResumeSection = (key) => {
+    const inWorkExp = { workExperience: 3, toolsUsed: 4, skills: 4, certifications: 6, preferences: 7 };
+    if (inWorkExp[key]) { setWorkExpStage(inWorkExp[key]); setActiveTab('workexp'); return; }
+    handleOpenStagesWizard({ education: 2, videoPitch: 2, scorecard: 1 }[key] || 1);
+  };
   useEffect(() => {
     api.get('/candidate/passport').then((r) => setPassportData(r.data)).catch(() => {});
   }, []);
@@ -329,14 +342,23 @@ export default function ExperiencedDashboard({ profile: propProfile, onEditStage
       });
   }, []);
   const { logout } = useAuth();
-  const [activeTab, setActiveTab] = useState('dashboard');
+  const [activeTab, setActiveTab] = useState(() => {
+    const q = new URLSearchParams(routeLocation.search).get('tab');
+    return routeLocation.state?.openTab || q || 'dashboard';
+  });
+  useEffect(() => {
+    const q = new URLSearchParams(routeLocation.search).get('tab');
+    const target = routeLocation.state?.openTab || q;
+    if (target) setActiveTab(target);
+    if (routeLocation.state?.workExpStage) setWorkExpStage(routeLocation.state.workExpStage);
+  }, [routeLocation.search, routeLocation.state]);
   const [companyFilter, setCompanyFilter] = useState('all');
   const [companyDetailApp, setCompanyDetailApp] = useState(null); // application shown in the My Companies detail popup
   const PROFILE_GROUP = ['dashboard', 'profile', 'documents', 'resumes', 'companydetails', 'academydirectory', 'ceuwebinars'];
   // Which hiring round the company has this candidate in (from the company's Hiring Rounds pipeline)
   const roundLabel = (app) => {
     const st = app?.hiringSummary?.stage;
-    return ({ exam: 'Round 1 · Exam', technical: 'Round 2 · Technical', hr: 'Round 3 · HR', approval: 'Final approval', offered: 'Offer sent', hold: 'On hold' })[st] || '';
+    return ({ exam: 'Round 1 · Exam', technical: 'Round 2 · Technical', hr: 'Round 3 · HR', custom: 'Interview round', approval: 'Final approval', offered: 'Offer sent', hold: 'On hold' })[st] || '';
   };
   const [respondingOffer, setRespondingOffer] = useState(false);
   const respondToOffer = async (app, accept) => {
@@ -417,8 +439,13 @@ export default function ExperiencedDashboard({ profile: propProfile, onEditStage
     navigate('/');
   };
 
-  // Helper to open the Candidate 7 Stages Dashboard / Wizard at any specific stage
+  // Helper to open Initial Registration (Stages 1-3) or route experienced sections into Work Experience
   const handleOpenStagesWizard = (stageNum = 1) => {
+    if (stageNum >= 4) {
+      setWorkExpStage(stageNum === 9 ? 9 : stageNum >= 8 ? 8 : stageNum === 7 ? 7 : stageNum === 6 ? 6 : stageNum === 5 ? 5 : 4);
+      setActiveTab('workexp');
+      return;
+    }
     try {
       localStorage.setItem('talentera_active_stage', String(stageNum));
     } catch (e) {}
@@ -663,9 +690,9 @@ export default function ExperiencedDashboard({ profile: propProfile, onEditStage
     );
   const removedStageNums = new Set();
   if (!isExperiencedProfile(profile) && stage6NotApplicable) removedStageNums.add(6);
-  const totalStageCount = isExperiencedProfile(profile) ? 8 : 7 - removedStageNums.size;
-  const wizardStageTotal = isExperiencedProfile(profile) ? 8 : 6; // stages shown in the wizard sidebar
-  const coreStagesCompleted = completedStages.filter((n) => n <= (isExperiencedProfile(profile) ? 8 : 7) && !removedStageNums.has(n)).length;
+  const totalStageCount = 3;
+  const wizardStageTotal = 3; // initial registration stages before entering the dashboard
+  const coreStagesCompleted = completedStages.filter((n) => n >= 1 && n <= 3).length;
   const stagesLeft = Math.max(0, totalStageCount - coreStagesCompleted);
   const candidateName = profile?.stage1?.fullName || profile?.stage1?.fullname || profile?.fullname || (profile?.email ? profile.email.split('@')[0] : 'Candidate');
   const candidateEmail = profile?.email || '';
@@ -685,6 +712,9 @@ export default function ExperiencedDashboard({ profile: propProfile, onEditStage
   const chartsCoded = profile?.stage6?.totalCharts || 0;
   const pendingInvites = invites.filter((i) => i.status !== 'confirmed');
   const pxStages = (passportData && passportData.stages) || {};
+  // Jobs unlock once Employment Timeline + RCM Domain are saved in Work Experience (waits for the passport to load).
+  const jobAccess = experiencedJobAccess(passportData?.completed);
+  const jobsLocked = Boolean(passportData) && !jobAccess.complete;
   const pxCerts = pxStages[6]?.['add-certification'] || [];
   const pxFilled = (v) => v !== undefined && v !== null && String(v).trim() !== '' && !(Array.isArray(v) && v.length === 0);
   const pxHas = (stageNum, sectionId, keys) => {
@@ -891,16 +921,15 @@ export default function ExperiencedDashboard({ profile: propProfile, onEditStage
         </div>
 
         <div className="top-actions">
-          <ProfileSwitcher />
-          {/* 7 Stages Verification Dashboard Topbar Action */}
+          {/* Initial Registration Action */}
           <button
             type="button"
             onClick={() => handleOpenStagesWizard(1)}
             className="btn-open-stages-topbar"
-            title="Open Candidate 7 Stages Verification Wizard"
+            title="Open Initial Registration Stages (1-3)"
           >
             <span className="stages-icon-pulse"><i className="fa-solid fa-bolt" /></span>
-            <span>{wizardStageTotal} Stages Dashboard</span>
+            <span>Initial Registration</span>
             <span className="stages-count-pill">{coreStagesCompleted}/{totalStageCount} Done</span>
           </button>
 
@@ -992,16 +1021,16 @@ export default function ExperiencedDashboard({ profile: propProfile, onEditStage
       <div className="layout">
         {/* SIDEBAR */}
         <aside className="sidebar" ref={sidebarRef}>
-          {/* Quick Launch 7 Stages Wizard Banner */}
+          {/* Quick Launch Initial Registration Banner */}
           <div
             className="sb-stage-wizard-banner"
             onClick={() => handleOpenStagesWizard(1)}
-            title="Click to open Candidate 7 Stages Verification Dashboard"
+            title="Click to open Initial Registration Stages (1-3)"
           >
             <div className="sb-swb-top">
               <div className="sb-swb-icon-wrap"><i className="fa-solid fa-bolt" /></div>
               <div className="sb-swb-text">
-                <div className="sb-swb-title">{wizardStageTotal} Stages Dashboard</div>
+                <div className="sb-swb-title">Initial Registration</div>
                 <div className="sb-swb-sub">{coreStagesCompleted}/{totalStageCount} Completed · {profileScore} pts</div>
               </div>
             </div>
@@ -1009,7 +1038,7 @@ export default function ExperiencedDashboard({ profile: propProfile, onEditStage
               <div className="sb-swb-bar-fill" style={{ width: `${Math.round((coreStagesCompleted / totalStageCount) * 100)}%` }}></div>
             </div>
             <div className="sb-swb-action">
-              <span>{stagesLeft === 0 ? `Review / Edit ${totalStageCount} Stages` : `Complete ${totalStageCount} Stages`}</span>
+              <span>{stagesLeft === 0 ? 'Review Initial Stages (1–3)' : 'Complete Initial 3 Stages'}</span>
               <span className="sb-swb-arrow">→</span>
             </div>
           </div>
@@ -1021,6 +1050,16 @@ export default function ExperiencedDashboard({ profile: propProfile, onEditStage
                 <span className="ico"><i className="fa-solid fa-user" /></span>
                 <span>My Profile</span>
                 <span className="badge green">{profileScore}/100</span>
+              </div>
+              <div data-tab="readiness" className={'sb-item ' + (activeTab === 'readiness' ? 'active' : '')} onClick={() => setActiveTab('readiness')} title="Employment Timeline and RCM Domain unlock job details and applications">
+                <span className="ico"><i className="fa-solid fa-rocket" /></span>
+                <span>{CAREER_READINESS_LABEL_EXPERIENCED}</span>
+                {passportData && <span className={'badge ' + (jobAccess.complete ? 'green' : 'gold')}>{jobAccess.completed}/{jobAccess.total}</span>}
+              </div>
+              <div data-tab="workexp" className={'sb-item ' + (activeTab === 'workexp' ? 'active' : '')} onClick={() => setActiveTab('workexp')} title="Employment timeline, RCM expertise, performance and Career Passport">
+                <span className="ico"><i className="fa-solid fa-briefcase" /></span>
+                <span>Work Experience</span>
+                <span className="badge gold">{[3, 4, 5, 6, 7, 8].filter((n) => (passportData?.completed || []).includes(n)).length}/6</span>
               </div>
             </div>
           </div>
@@ -1123,25 +1162,25 @@ export default function ExperiencedDashboard({ profile: propProfile, onEditStage
               <span className="wh-chip"><i className="fa-solid fa-location-dot" style={{ marginRight: 5 }} />{profile?.stage1?.city || 'Location not set'}</span>
             </div>
 
-            {/* Prominent Hero Action Buttons to Open {wizardStageTotal} Stages Dashboard */}
+            {/* Prominent Hero Action Buttons */}
             <div style={{ marginTop: '18px', display: 'flex', gap: '10px', flexWrap: 'wrap', alignItems: 'center' }}>
               <button
                 type="button"
-                onClick={() => handleOpenStagesWizard(1)}
+                onClick={() => setActiveTab('workexp')}
                 className="btn-open-stages-hero"
-                title="Launch the Candidate 7 Stages Verification Dashboard"
+                title="Open your Work Experience & Career Passport dashboard"
               >
-                <span><i className="fa-solid fa-bolt" style={{ marginRight: 6 }} />Open {wizardStageTotal} Stages Dashboard</span>
-                <span className="hero-btn-pill">{coreStagesCompleted}/{totalStageCount} Done</span>
+                <span><i className="fa-solid fa-briefcase" style={{ marginRight: 6 }} />Work Experience Dashboard</span>
+                <span className="hero-btn-pill">{[3, 4, 5, 6, 7, 8].filter((n) => (passportData?.completed || []).includes(n)).length}/6 Done</span>
                 <span style={{ fontSize: '15px' }}>→</span>
               </button>
               <button
                 type="button"
-                onClick={() => setActiveTab('profile')}
+                onClick={() => handleOpenStagesWizard(1)}
                 className="btn-view-profile-hero"
-                title="View individual stage completion breakdowns"
+                title="Review or edit Initial Registration Stages (1-3)"
               >
-                <><i className="fa-solid fa-user" style={{ marginRight: 6 }} />View Stage Breakdown</>
+                <><i className="fa-solid fa-bolt" style={{ marginRight: 6 }} />Initial Registration ({coreStagesCompleted}/{totalStageCount})</>
               </button>
             </div>
           </div>
@@ -1177,7 +1216,7 @@ export default function ExperiencedDashboard({ profile: propProfile, onEditStage
       <div className="quick-stats">
         <div className="qs-card" onClick={() => setActiveTab("companies")}><div className="qs-ico blue"><i className="fa-solid fa-building" /></div><div><div className="qs-val">{companiesAttendedCount}</div><div className="qs-lbl">Companies Attended</div><div className="qs-trend">{applications.length > 0 ? `${applications.length} total applications` : 'No applications yet'}</div></div></div>
         <div className="qs-card" onClick={() => setActiveTab("companies")}><div className="qs-ico green"><i className="fa-solid fa-check" /></div><div><div className="qs-val">{offersReceivedCount}</div><div className="qs-lbl">Offers Received</div><div className="qs-trend">{bestOfferCtc > 0 ? `↑ Best ₹${bestOfferCtc} LPA` : 'No offers yet'}</div></div></div>
-        {!(stage6NotApplicable && chartsCoded === 0) && <div className="qs-card" onClick={() => handleOpenStagesWizard(6)}><div className="qs-ico gold"><i className="fa-solid fa-laptop" /></div><div><div className="qs-val">{chartsCoded}</div><div className="qs-lbl">Charts Coded</div><div className="qs-trend">{chartsCoded > 0 ? (profile?.stage6?.tier || 'Logged') : 'Open Stage 06'}</div></div></div>}
+        {!(stage6NotApplicable && chartsCoded === 0) && <div className="qs-card" onClick={() => setActiveTab('readiness')}><div className="qs-ico gold"><i className="fa-solid fa-laptop" /></div><div><div className="qs-val">{chartsCoded}</div><div className="qs-lbl">Charts Coded</div><div className="qs-trend">{chartsCoded > 0 ? (profile?.stage6?.tier || 'Logged') : 'Open Live Chart'}</div></div></div>}
         <div className="qs-card" onClick={() => setActiveTab("profile")}><div className="qs-ico purple"><i className="fa-solid fa-award" /></div><div><div className="qs-val">{badgesEarnedCount}</div><div className="qs-lbl">Badges Earned</div><div className="qs-trend">{badgesEarnedCount > 0 ? `of ${visibleBadgeCriteria.length} available` : 'Complete stages to earn'}</div></div></div>
       </div>
 
@@ -1214,20 +1253,20 @@ export default function ExperiencedDashboard({ profile: propProfile, onEditStage
 <div className="page active" id="page-profile">
       <div className="page-head" style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', flexWrap: 'wrap', gap: '14px' }}>
         <div>
-          <div className="page-eyebrow">Verified Profile · Auto-updates when you improve any stage</div>
+          <div className="page-eyebrow">Verified Profile · Auto-updates when you improve any section</div>
           <h1 className="page-title">My Profile</h1>
-          <p className="page-sub">Everything companies see about you — pulled live from your 7 verification stages. Click any stage to edit directly in the 7 stages wizard.</p>
+          <p className="page-sub">Everything companies see about you — pulled from your 3 initial registration stages and Work Experience sections.</p>
         </div>
         <button
           type="button"
-          onClick={() => handleOpenStagesWizard(1)}
+          onClick={() => setActiveTab('workexp')}
           className="btn-open-stages-hero"
           style={{ background: 'var(--grad-navy-dark)', color: '#FFFFFF', border: '1.5px solid var(--gold)', boxShadow: '0 4px 14px rgba(10, 37, 64, 0.3)' }}
-          title="Open Candidate 7 Stages Verification Wizard"
+          title="Open Work Experience Dashboard"
         >
-          <span style={{ color: 'var(--gold-lite)' }}><i className="fa-solid fa-bolt" /></span>
-          <span>Open {wizardStageTotal} Stages Dashboard</span>
-          <span className="hero-btn-pill">{coreStagesCompleted}/{totalStageCount} Completed</span>
+          <span style={{ color: 'var(--gold-lite)' }}><i className="fa-solid fa-briefcase" /></span>
+          <span>Open Work Experience</span>
+          <span className="hero-btn-pill">{coreStagesCompleted}/{totalStageCount} Reg Done</span>
         </button>
       </div>
 
@@ -1381,37 +1420,37 @@ export default function ExperiencedDashboard({ profile: propProfile, onEditStage
           </div>
         </div>
 
-        {/* Unlock remaining badges banner */}
+        {/* Work Experience & Career Passport banner */}
         <div className="card" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '18px 24px', background: 'var(--grad-hero)', color: '#FFFFFF', borderRadius: '16px', marginTop: '20px', border: '1.5px solid rgba(245, 166, 35, 0.45)', flexWrap: 'wrap', gap: '14px' }}>
           <div>
-            <div style={{ fontWeight: 800, fontSize: '15.5px' }}><><i className="fa-solid fa-rocket" style={{ marginRight: 8 }} />Unlock All 8 Verification Badges</></div>
-            <div style={{ fontSize: '12.5px', color: 'rgba(255, 255, 255, 0.85)', marginTop: '4px' }}>Complete or improve your scores in the candidate 7 stages verification dashboard.</div>
+            <div style={{ fontWeight: 800, fontSize: '15.5px' }}><><i className="fa-solid fa-rocket" style={{ marginRight: 8 }} />Complete Your Work Experience Passport</></div>
+            <div style={{ fontSize: '12.5px', color: 'rgba(255, 255, 255, 0.85)', marginTop: '4px' }}>Update your employment timeline, RCM expertise, achievements, credentials and career preferences inside Work Experience.</div>
           </div>
           <button
             type="button"
-            onClick={() => handleOpenStagesWizard(1)}
+            onClick={() => setActiveTab('workexp')}
             className="btn-open-stages-hero"
           >
-            <><i className="fa-solid fa-bolt" style={{ marginRight: 6 }} />Open {wizardStageTotal} Stages Dashboard</>
+            <><i className="fa-solid fa-briefcase" style={{ marginRight: 6 }} />Open Work Experience</>
           </button>
         </div>
       </div>
 
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', margin: '24px 0 14px' }}>
-        <h3 style={{"fontSize":"16px","fontWeight":"800","color":"var(--navy)","margin":0}}>Your Career Passport</h3>
+        <h3 style={{"fontSize":"16px","fontWeight":"800","color":"var(--navy)","margin":0}}>Work Experience Summary</h3>
         <button
           type="button"
-          onClick={() => handleOpenStagesWizard(1)}
+          onClick={() => setActiveTab('workexp')}
           style={{ fontSize: '12.5px', fontWeight: 800, color: 'var(--navy)', background: 'var(--grad-gold-soft)', border: '1px solid var(--gold)', padding: '5px 12px', borderRadius: '8px', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: '5px' }}
         >
-          <span><i className="fa-solid fa-bolt" style={{ marginRight: 6 }} />Open Career Passport</span>
+          <span><i className="fa-solid fa-briefcase" style={{ marginRight: 6 }} />Open Work Experience</span>
           <span>→</span>
         </button>
       </div>
 
       {passportData
-        ? <PassportSummary px={passportData} onEdit={handleOpenStagesWizard} />
-        : <div className="xp-note">Loading your Career Passport…</div>}
+        ? <PassportSummary px={passportData} stageNums={[3, 4, 5, 6, 7]} onEdit={(n) => { setWorkExpStage(n); setActiveTab('workexp'); }} />
+        : <div className="xp-note">Loading your Work Experience summary…</div>}
     </div>
 )}
 
@@ -1426,10 +1465,51 @@ export default function ExperiencedDashboard({ profile: propProfile, onEditStage
             </div>
           )}
 
+          {activeTab === 'readiness' && (
+            <CareerReadiness
+              candidate={profile}
+              onOpenRegistration={() => handleOpenStagesWizard(1)}
+              onOpenWorkExperience={(n) => { if (n) setWorkExpStage(n); setActiveTab('workexp'); }}
+              passportCompleted={passportData?.completed}
+              onOpenJobs={() => setActiveTab('jobs')}
+              onExit={() => setActiveTab('dashboard')}
+            />
+          )}
+
+          {activeTab === 'workexp' && (
+            <div className="page active" id="page-workexp">
+              <div className="page-head">
+                <div className="page-eyebrow">Experienced candidates</div>
+                <h1 className="page-title">Work Experience</h1>
+                <p className="page-sub">Your employment timeline, RCM domain expertise, performance, credentials and career preferences — all in one place.</p>
+              </div>
+              <ExperiencedPassportWizard
+                key={workExpStage}
+                embedded
+                initialStage={workExpStage}
+                candidate={profile}
+                stageNums={[3, 4, 5, 6, 7, 9, 8]}
+                tabLabels={{
+                  3: 'Employment Timeline',
+                  4: 'RCM Domain & Technical Expertise',
+                  5: 'Performance, Leadership & Achievements',
+                  6: 'Certifications & Professional Credentials',
+                  7: 'Career Document and Future Preference',
+                  9: 'Talentera Career Passport',
+                  8: 'Review Passport Status',
+                }}
+                onOpenResumes={() => setActiveTab('resumes')}
+                onPublished={(d) => setPassportData(d)}
+                onChanged={(d) => { if (d && d.stages) setPassportData((prev) => ({ ...(prev || {}), ...d })); }}
+              />
+            </div>
+          )}
+
           {activeTab === 'resumes' && (
             <div className="page active" id="page-resumes" style={{ padding: 0 }}>
               <CandidateResumeSection
                 candidate={profile}
+                onEditSection={handleEditResumeSection}
                 onSaved={(savedData) => {
                   setProfile((prev) => ({
                     ...(prev || {}),
@@ -1481,7 +1561,7 @@ export default function ExperiencedDashboard({ profile: propProfile, onEditStage
             applied: { cls: 'applied', label: 'Applied', cta: 'View' },
             shortlisted: { cls: 'shortlisted', label: 'Shortlisted', cta: null },
             interviewing: { cls: 'interviewed', label: 'Interviewing', cta: null },
-            hired: { cls: 'selected', label: app.hiringSummary?.offerStatus === 'accepted' ? 'OFFER ACCEPTED ✓' : app.hiringSummary?.offerStatus === 'declined' ? 'OFFER DECLINED' : 'OFFER', cta: app.hiringSummary?.offerStatus === 'sent' ? 'Accept →' : 'View offer' },
+            hired: { cls: 'selected', label: app.hiringSummary?.offerStatus === 'accepted' ? <>OFFER ACCEPTED <Icon n="check" /></> : app.hiringSummary?.offerStatus === 'declined' ? 'OFFER DECLINED' : 'OFFER', cta: app.hiringSummary?.offerStatus === 'sent' ? 'Accept →' : 'View offer' },
             on_hold: { cls: 'hold', label: 'On Hold', cta: null },
             rejected: { cls: 'rejected', label: 'Not Selected', cta: 'Feedback' },
           };
@@ -1533,7 +1613,7 @@ export default function ExperiencedDashboard({ profile: propProfile, onEditStage
                       <div style={{ display: 'flex', gap: 6, marginBottom: 16, flexWrap: 'wrap' }}>
                         {steps.map(([key, label], i) => (
                           <div key={key} style={{ flex: '1 1 110px', textAlign: 'center', padding: '8px 6px', borderRadius: 8, fontSize: 12, fontWeight: 800, background: i <= idx ? '#0F1B3D' : '#F1F5F9', color: i <= idx ? '#fff' : '#64748B' }}>
-                            {i < idx ? '✓ ' : ''}{label}
+                            {i < idx ? <><Icon n="check" /> </> : ''}{label}
                           </div>
                         ))}
                       </div>
@@ -1552,7 +1632,7 @@ export default function ExperiencedDashboard({ profile: propProfile, onEditStage
                           </div>
                         ) : (
                           <div style={{ marginTop: 8, fontSize: 13, fontWeight: 800, color: a.hiringSummary.offer.status === 'accepted' ? '#166534' : '#B91C1C' }}>
-                            {a.hiringSummary.offer.status === 'accepted' ? '✓ You accepted this offer. The company has been notified and will share joining details.' : 'You declined this offer.'}
+                            {a.hiringSummary.offer.status === 'accepted' ? <><Icon n="check" /> You accepted this offer. The company has been notified and will share joining details.</> : 'You declined this offer.'}
                           </div>
                         )}
                       </div>
@@ -1682,6 +1762,10 @@ export default function ExperiencedDashboard({ profile: propProfile, onEditStage
                 showAll={jobsShowAll}
                 candidate={profile}
                 applications={applications}
+                locked={jobsLocked}
+                lockedMessage={`Pay, full job details and applications unlock once you save your ${jobAccess.missing.join(' and ')} in Work Experience.`}
+                lockedCta="Open Work Experience"
+                onUnlock={() => { const next = jobAccess.items.find((i) => !i.done); if (next) setWorkExpStage(next.stage); setActiveTab('workexp'); }}
                 onApplied={(job) => {
                   fetchDashboardData();
                 }}
@@ -1744,7 +1828,7 @@ export default function ExperiencedDashboard({ profile: propProfile, onEditStage
           </div>
           <div>
             <label style={{"display":"block","fontSize":"11.5px","fontWeight":"800","color":"var(--navy)","marginBottom":"6px","letterSpacing":".5px"}}><><i className="fa-solid fa-location-dot" style={{ marginRight: 6 }} />Work Location *</></label>
-            <input type="text" value={employmentForm.location} onChange={(e) => setEmploymentForm({ ...employmentForm, location: e.target.value })} placeholder="e.g. Hyderabad · Onsite" style={{"width":"100%","padding":"11px 14px","border":"1.5px solid var(--border)","borderRadius":"9px","fontSize":"13.5px","background":"var(--white)"}}/>
+            <WorkLocationField value={employmentForm.location} onChange={(loc) => setEmploymentForm({ ...employmentForm, location: loc })} />
           </div>
         </div>
 
@@ -2080,7 +2164,7 @@ export default function ExperiencedDashboard({ profile: propProfile, onEditStage
 
             <div className="modal-footer">
               <div className="hint">Points update automatically the moment you complete or improve a stage — no re-verification needed.</div>
-              <button className="cta" onClick={() => { setShowScoreBreakdownModal(false); handleOpenStagesWizard(1); }}><><i className="fa-solid fa-bolt" style={{ marginRight: 6 }} />Improve My Score</></button>
+              <button className="cta" onClick={() => { setShowScoreBreakdownModal(false); setActiveTab('workexp'); }}><><i className="fa-solid fa-bolt" style={{ marginRight: 6 }} />Improve My Score</></button>
             </div>
           </div>
         </div>

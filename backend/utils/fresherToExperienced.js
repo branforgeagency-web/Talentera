@@ -51,6 +51,42 @@ function qualificationLevel(...texts) {
   return "";
 }
 
+const EMP_TYPES = ["Full-time", "Part-time", "Contract", "Internship", "Consultant", "Other"];
+function employmentTypeOf(v) {
+  const t = s(v).toLowerCase().replace(/[\s_]+/g, "-");
+  if (!t) return "Full-time";
+  return EMP_TYPES.find((o) => o.toLowerCase() === t) || "Other";
+}
+/** Employment History records (candidate.stage8.employmentHistory) -> Career Passport Employment Timeline entries. */
+function historyToEntries(history) {
+  return (Array.isArray(history) ? history : [])
+    .filter((j) => j && s(j.companyName))
+    .map((j) => {
+      const left = Boolean(s(j.endDate)) || j.status === "past";
+      return {
+        id: s(j.id) || undefined,
+        companyName: s(j.companyName),
+        companyLocation: s(j.location),
+        designation: s(j.role),
+        department: s(j.specialty),
+        employmentType: employmentTypeOf(j.employmentType),
+        dateOfJoining: toIsoDate(j.joiningDate),
+        currentlyWorkingHere: left ? "No" : "Yes",
+        lastWorkingDate: left ? toIsoDate(j.endDate) : "",
+        pfUanNumber: s(j.uan),
+        projectName: s(j.project),
+      };
+    });
+}
+const timelineKey = (e) => `${s(e.companyName).toLowerCase()}|${s(e.dateOfJoining)}`;
+/** existing entries first, then any incoming job not already there (same company + joining date); current job first. */
+function mergeTimeline(existing, incoming) {
+  const out = (Array.isArray(existing) ? existing : []).slice();
+  const seen = new Set(out.map(timelineKey));
+  (incoming || []).forEach((e) => { if (!seen.has(timelineKey(e))) { seen.add(timelineKey(e)); out.push(e); } });
+  return out.sort((a, b) => (b.currentlyWorkingHere === "Yes") - (a.currentlyWorkingHere === "Yes") || s(b.dateOfJoining).localeCompare(s(a.dateOfJoining)));
+}
+
 const CAREER_CATEGORIES = ["Medical Coding", "Medical Billing", "AR", "Denial Management", "Payment Posting", "Charge Entry", "HCC / Risk Adjustment", "Prior Authorization", "Eligibility Verification", "Credentialing", "QA / Audit", "Training"];
 function careerCategory(...texts) {
   const t = texts.map(s).join(" ").toLowerCase();
@@ -145,7 +181,7 @@ function buildPrefill(candidate, placements = []) {
   }
 
   // ---- Stage 3: employment (hired through Talentera / academy placement)
-  const timeline = placements.filter((p) => p.status === "confirmed").map((p) => ({
+  const placedEntries = placements.filter((p) => p.status === "confirmed").map((p) => ({
     companyName: s(p.companyName),
     companyLocation: s(p.city),
     designation: s(p.role),
@@ -153,6 +189,8 @@ function buildPrefill(candidate, placements = []) {
     dateOfJoining: toIsoDate(p.placedDate),
     currentlyWorkingHere: "Yes",
   })).filter((e) => e.companyName);
+  // ...plus every job the candidate added in Employment History
+  const timeline = mergeTimeline(placedEntries, historyToEntries(candidate.stage8 && candidate.stage8.employmentHistory));
   if (timeline.length) out[3]["current-previous-employment-entry"] = timeline;
 
   // ---- Stage 6: certifications
@@ -207,6 +245,33 @@ function applyFresherPrefill(candidate, placements = []) {
   return filled;
 }
 
+/**
+ * Copies the jobs in Employment History into the Work Experience tab's Employment Timeline as DRAFT entries
+ * (and the current employer into Current Career Status). Existing entries and answers are never overwritten;
+ * nothing is marked complete. Returns how many jobs were added.
+ */
+function mergeEmploymentIntoPassport(candidate) {
+  const entries = historyToEntries(candidate && candidate.stage8 && candidate.stage8.employmentHistory);
+  if (!entries.length) return 0;
+  const px = candidate.experienced || { stages: {}, completed: [], uploads: [] };
+  const stages = { ...(px.stages || {}) };
+  const st3 = { ...(stages[3] || {}) };
+  const current = Array.isArray(st3["current-previous-employment-entry"]) ? st3["current-previous-employment-entry"] : [];
+  const merged = mergeTimeline(current, entries);
+  const added = merged.length - current.length;
+  st3["current-previous-employment-entry"] = merged;
+  const active = entries.find((e) => e.currentlyWorkingHere === "Yes");
+  const cs = { ...(st3["current-career-status"] || {}) };
+  if (!s(cs.currentEmploymentStatus)) cs.currentEmploymentStatus = active ? "Currently Employed" : "Not Currently Working";
+  if (active && !s(cs.currentCompany)) cs.currentCompany = active.companyName;
+  if (active && !s(cs.currentDesignation)) cs.currentDesignation = active.designation;
+  st3["current-career-status"] = cs;
+  stages[3] = st3;
+  candidate.experienced = { ...px, stages, completed: px.completed || [], uploads: px.uploads || [], employmentPrefilled: true };
+  candidate.markModified("experienced");
+  return added;
+}
+
 async function loadPlacements(candidate) {
   try {
     return await PlacementConfirmation.find({ candidateId: candidate._id }).sort({ placedDate: -1 }).lean();
@@ -242,8 +307,44 @@ function stash(candidate, type) {
 }
 
 /**
+ * Syncs Initial Registration (Stages 1, 2, 3) from `candidate.stage1/2/3` into `candidate.experienced`
+ * without overwriting fields the user has already edited inside Work Experience.
+ * Also ensures Passport stages 1 and 2 are marked complete once Initial Registration stages 1 & 2 are done.
+ */
+function syncInitialRegToExperienced(candidate, placements = []) {
+  if (!candidate) return 0;
+  const filled = applyFresherPrefill(candidate, placements);
+  const px = candidate.experienced || { stages: {}, completed: [], uploads: [] };
+  const done = new Set(Array.isArray(px.completed) ? px.completed : []);
+  const regDone = Array.isArray(candidate.completedStages) ? candidate.completedStages : [];
+  if (regDone.includes(1) || candidate.stage1?.aadhaarVerified || candidate.stage1?.aadhaarStatus === "VERIFIED") {
+    done.add(1);
+    px.stages = px.stages || {};
+    px.stages[1] = px.stages[1] || {};
+    px.stages[1]["personal-contact"] = px.stages[1]["personal-contact"] || {};
+    if (candidate.stage1?.aadhaarVerified || candidate.stage1?.aadhaarStatus === "VERIFIED") {
+      px.stages[1]["personal-contact"].isGovtIdVerified = "Yes";
+    }
+    if (candidate.stage1?.maskedAadhaar) {
+      px.stages[1]["personal-contact"].maskedGovtId = candidate.stage1.maskedAadhaar;
+      px.stages[1]["upload-your-documents"] = px.stages[1]["upload-your-documents"] || {};
+      px.stages[1]["upload-your-documents"].aadhaarNumber = candidate.stage1.maskedAadhaar;
+    }
+  }
+  if (regDone.includes(2) || candidate.stage2?.domain || candidate.stage2?.currentCompany) {
+    done.add(2);
+  }
+  px.completed = [...done].sort((a, b) => a - b);
+  candidate.experienced = px;
+  candidate.markModified("experienced");
+  return filled;
+}
+
+/**
  * Adds a second profile (fresher <-> experienced) to the SAME account. The profile being left is stashed in
  * `profiles[type]`, the new one becomes active. Adding Experienced to a Fresher is pre-filled from the fresher data.
+ * Initial Registration (stages 1-3, Aadhaar, documentVault) is carried forward so the candidate stays inside
+ * the main dashboard and fills experienced-only data inside the Work Experience tab.
  * Returns { added, prefilledFields }.
  */
 async function addProfile(candidate, type) {
@@ -251,13 +352,25 @@ async function addProfile(candidate, type) {
   const types = typesOf(candidate);
   if (types.includes(type)) return { added: false, prefilledFields: 0 };
   const current = activeType(candidate);
+  const placements = type === "experienced" ? await loadPlacements(candidate) : [];
   let prefilledFields = 0;
-  if (type === "experienced") prefilledFields = applyFresherPrefill(candidate, await loadPlacements(candidate)); // reads live fresher data
+  if (type === "experienced") prefilledFields = applyFresherPrefill(candidate, placements); // reads live fresher data
+  const carriedInitial = type === "experienced" ? {
+    stage1: candidate.stage1 ? JSON.parse(JSON.stringify(candidate.stage1)) : {},
+    stage2: candidate.stage2 ? JSON.parse(JSON.stringify(candidate.stage2)) : {},
+    stage3: candidate.stage3 ? JSON.parse(JSON.stringify(candidate.stage3)) : {},
+    stage7: candidate.stage7 ? JSON.parse(JSON.stringify(candidate.stage7)) : {},
+    documentVault: Array.isArray(candidate.documentVault) ? JSON.parse(JSON.stringify(candidate.documentVault)) : [],
+    completedStages: (Array.isArray(candidate.completedStages) ? candidate.completedStages : []).filter((n) => [1, 2, 3].includes(n)),
+  } : null;
   stash(candidate, current);
   candidate.candidateTypes = [...types, type];
   candidate.candidateType = type;
-  loadLive(candidate, null);
-  if (type === "experienced") require("./experiencedPassport").syncLegacy(candidate); // mirror the pre-filled draft into the live fields
+  loadLive(candidate, carriedInitial);
+  if (type === "experienced") {
+    syncInitialRegToExperienced(candidate, placements);
+    require("./experiencedPassport").syncLegacy(candidate);
+  }
   return { added: true, prefilledFields };
 }
 
@@ -274,4 +387,4 @@ function switchProfile(candidate, type) {
   return true;
 }
 
-module.exports = { buildPrefill, applyFresherPrefill, addProfile, switchProfile, loadPlacements, toIsoDate, activeType, typesOf };
+module.exports = { buildPrefill, applyFresherPrefill, mergeEmploymentIntoPassport, historyToEntries, mergeTimeline, syncInitialRegToExperienced, addProfile, switchProfile, loadPlacements, toIsoDate, activeType, typesOf };

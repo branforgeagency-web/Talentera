@@ -5,6 +5,72 @@ import { Card, Btn, Pill } from "./hiringUi.jsx";
 
 const REC = { advance: ["Recommends next round", "#DCFCE7", "#166534"], hold: ["Hold", "#FEF3C7", "#92400E"], reject: ["Reject", "#FEE2E2", "#B91C1C"] };
 
+function AllocateByCount({ members, candidates, run }) {
+  const [job, setJob] = useState("");
+  const [round, setRound] = useState("technical");
+  const [memberId, setMemberId] = useState("");
+  const [count, setCount] = useState("");
+  const jobs = [...new Map(candidates.filter((c) => c.jobId).map((c) => [c.jobId, c.jobTitle || c.jobId])).entries()];
+  const inRound = candidates.filter((c) => c.stage === round && (!job || c.jobId === job));
+  const free = inRound.filter((c) => !(c.assignedMemberIds || []).length);
+  const eligible = members.filter((m) => m.active && (!m.rounds.length || m.rounds.includes(round)));
+  const total = candidates.length;
+  const done = candidates.filter((c) => (c.assignedMemberIds || []).length).length;
+  const n = Math.max(0, Math.min(Number(count) || 0, free.length));
+  const field = { padding: "7px 10px", borderRadius: 8, border: "1px solid #CBD5E1", fontSize: 13 };
+  const go = () => run(async () => {
+    await companyApi.post("/company/hiring/members/assign", { appIds: free.slice(0, n).map((c) => c.id), memberId });
+  });
+  return (
+    <Card title="Allocate by count">
+      <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+        <select value={job} onChange={(e) => setJob(e.target.value)} style={field}><option value="">All job openings</option>{jobs.map(([id, t]) => <option key={id} value={id}>{t}</option>)}</select>
+        <select value={round} onChange={(e) => setRound(e.target.value)} style={field}><option value="technical">Technical round</option><option value="hr">HR round</option></select>
+        <select value={memberId} onChange={(e) => setMemberId(e.target.value)} style={field}><option value="">Select panel member</option>{eligible.map((m) => <option key={m.id} value={m.id}>{m.name} ({m.assigned}/{m.interviewLimit || "∞"})</option>)}</select>
+        <input type="number" min="1" max={free.length} value={count} onChange={(e) => setCount(e.target.value)} placeholder={`Count (max ${free.length})`} style={{ ...field, width: 150 }} />
+        <Btn disabled={!memberId || n < 1} onClick={go}>Allocate {n || ""} candidate{n === 1 ? "" : "s"}</Btn>
+      </div>
+      <div style={{ fontSize: 12, color: "#64748B", marginTop: 8 }}>{free.length} unallocated of {inRound.length} available in this round. For an equal split across all members use Auto-allocate below; to move work off an absent member use "Move pending interviews".</div>
+      <div style={{ marginTop: 12 }}>
+        <div style={{ fontSize: 12.5, fontWeight: 700 }}>{done} / {total} candidates allocated</div>
+        <div style={{ height: 8, background: "#E2E8F0", borderRadius: 99, overflow: "hidden", marginTop: 4 }}><div style={{ width: `${total ? Math.round((done / total) * 100) : 0}%`, height: "100%", background: "#16A34A" }} /></div>
+        <div style={{ display: "flex", gap: 14, flexWrap: "wrap", marginTop: 8, fontSize: 12.5, color: "#475569" }}>{members.map((m) => <span key={m.id}>{m.name}: <b>{m.assigned}</b></span>)}</div>
+      </div>
+    </Card>
+  );
+}
+
+function AllocationHistory({ refreshKey }) {
+  const [rows, setRows] = useState(null);
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    if (!open) return undefined;
+    let live = true;
+    companyApi.get("/company/hiring/members/allocation-history").then((r) => { if (live) setRows(r.data?.events || []); }).catch(() => { if (live) setRows([]); });
+    return () => { live = false; };
+  }, [open, refreshKey]);
+  return (
+    <Card title="Allocation history" right={<Btn small kind="ghost" onClick={() => setOpen((v) => !v)}>{open ? "Hide" : "Show"}</Btn>}>
+      {!open ? <div style={{ fontSize: 12.5, color: "#64748B" }}>Every allocation, co-interviewer, reassignment and release, with who did it and when.</div> : rows === null ? <div style={{ fontSize: 13 }}>Loading…</div> : !rows.length ? <div style={{ fontSize: 13, color: "#64748B" }}>No allocations yet.</div> : (
+        <div style={{ overflowX: "auto" }}>
+          <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 12.5 }}>
+            <thead><tr style={{ textAlign: "left", color: "#64748B", fontSize: 11 }}><th style={{ padding: 6 }}>WHEN</th><th style={{ padding: 6 }}>CANDIDATE</th><th style={{ padding: 6 }}>EVENT</th><th style={{ padding: 6 }}>DETAIL</th><th style={{ padding: 6 }}>BY</th></tr></thead>
+            <tbody>{rows.map((e, i) => (
+              <tr key={`${e.applicationId}-${i}`} style={{ borderTop: "1px solid #E2E8F0" }}>
+                <td style={{ padding: 6, whiteSpace: "nowrap" }}>{new Date(e.at).toLocaleString()}</td>
+                <td style={{ padding: 6 }}><strong>{e.candidate}</strong><div style={{ fontSize: 10.5, color: "#64748B" }}>{e.candidateCode}</div></td>
+                <td style={{ padding: 6 }}>{e.action}</td>
+                <td style={{ padding: 6 }}>{e.detail}</td>
+                <td style={{ padding: 6 }}>{e.by}</td>
+              </tr>
+            ))}</tbody>
+          </table>
+        </div>
+      )}
+    </Card>
+  );
+}
+
 // Admin view: who the panel members are, how many interviews each has, who is allocated to whom, and what they recommended.
 export default function PanelAllocation() {
   const [data, setData] = useState({ members: [], candidates: [] });
@@ -47,13 +113,16 @@ export default function PanelAllocation() {
               <div key={m.id} style={{ border: "1px solid #E2E8F0", borderRadius: 10, padding: 10, opacity: m.active ? 1 : 0.5 }}>
                 <div style={{ fontWeight: 800, fontSize: 13.5 }}>{m.name}</div>
                 <div style={{ fontSize: 12, color: "#64748B" }}>{m.responsibility || "No responsibility set"}</div>
-                <div style={{ fontSize: 12, color: "#64748B" }}>{m.rounds.length ? m.rounds.join(" + ") : "any round"}</div>
+                <div style={{ fontSize: 12, color: "#64748B" }}>{m.rounds.length ? m.rounds.join(" + ") : "any round"} · {m.memberCode}</div>
+                {(m.expertise || m.availability) && <div style={{ fontSize: 11.5, color: "#64748B" }}>{m.expertise ? `Expertise: ${m.expertise}` : ""}{m.expertise && m.availability ? " · " : ""}{m.availability ? `Available: ${m.availability}` : ""}</div>}
                 <div style={{ marginTop: 6 }}><Pill bg={m.interviewLimit && m.assigned >= m.interviewLimit ? "#FEE2E2" : "#DBEAFE"} color={m.interviewLimit && m.assigned >= m.interviewLimit ? "#B91C1C" : "#1D4ED8"}>{m.assigned} / {m.interviewLimit || "∞"} interviews</Pill></div>
               </div>
             ))}
           </div>
         )}
       </Card>
+      <AllocateByCount members={members} candidates={candidates} run={run} />
+      <AllocationHistory refreshKey={data} />
       {members.length > 1 && (
         <Card title="Move pending interviews (absent or overloaded member)">
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center", fontSize: 13 }}>

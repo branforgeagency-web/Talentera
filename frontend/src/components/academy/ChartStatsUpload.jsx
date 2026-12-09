@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 import { safeJson } from "../../utils/safeJson.js";
 
+import Icon from "../Icon.jsx";
 // Bulk uploads Stage 6 "Live Charts" stats (specialty, charts coded, accuracy %,
 // min/chart, last coded date) for many of an academy's own students in one CSV,
 // instead of each student re-typing numbers the academy's own training records
@@ -113,10 +114,10 @@ export default function ChartStatsUpload({ getAuthHeader, onUploadSuccess }) {
   };
 
   const STATUS_STYLE = {
-    ready: { bg: "#ECFDF5", border: "#A7F3D0", color: "#047857", label: "✅ Ready" },
-    already_completed: { bg: "#FFF7ED", border: "#FED7AA", color: "#C2410C", label: "⏭️ Already completed — skipped" },
-    not_applicable: { bg: "#F1F5F9", border: "#CBD5E1", color: "#475569", label: "➖ Not required (Billing / AR role)" },
-    not_found: { bg: "#FEF2F2", border: "#FECACA", color: "#B91C1C", label: "❓ Not found" },
+    ready: { bg: "#ECFDF5", border: "#A7F3D0", color: "#047857", label: "Ready" },
+    already_completed: { bg: "#FFF7ED", border: "#FED7AA", color: "#C2410C", label: "Already completed — skipped" },
+    not_applicable: { bg: "#F1F5F9", border: "#CBD5E1", color: "#475569", label: "Not required (Billing / AR role)" },
+    not_found: { bg: "#FEF2F2", border: "#FECACA", color: "#B91C1C", label: "Not found" },
   };
 
   const readyCount = previewData ? previewData.preview_candidates.filter((c) => c.status === "ready").length : 0;
@@ -139,7 +140,7 @@ export default function ChartStatsUpload({ getAuthHeader, onUploadSuccess }) {
       {confirmResult && (
         <div style={{ background: "#ECFDF5", border: "1px solid #A7F3D0", borderRadius: 10, padding: 16, marginBottom: 16 }}>
           <div style={{ fontSize: 15, fontWeight: 800, color: "#047857", marginBottom: 6 }}>
-            ✅ {confirmResult.message}
+            <Icon name="check-circle" /> {confirmResult.message}
           </div>
           {confirmResult.updated?.length > 0 && (
             <div style={{ fontSize: 12.5, color: "#065F46", marginBottom: confirmResult.skipped?.length ? 8 : 0 }}>
@@ -167,7 +168,7 @@ export default function ChartStatsUpload({ getAuthHeader, onUploadSuccess }) {
               onClick={downloadSampleCsv}
               style={{ background: "#F1F5F9", border: "1px solid #CBD5E1", borderRadius: 6, padding: "6px 12px", fontSize: 12, fontWeight: 700, color: "#334155", cursor: "pointer" }}
             >
-              ⬇️ Download sample CSV template
+              <Icon name="download" gap />Download sample CSV template
             </button>
           </div>
           <div
@@ -183,7 +184,7 @@ export default function ChartStatsUpload({ getAuthHeader, onUploadSuccess }) {
               transition: "all 0.15s ease",
             }}
           >
-            <div style={{ fontSize: 32, marginBottom: 8 }}>📊</div>
+            <div style={{ fontSize: 32, marginBottom: 8 }}><Icon name="chart" /></div>
             <div style={{ fontSize: 14, fontWeight: 700, color: "#06152A", marginBottom: 4 }}>
               {parsing ? "Parsing CSV..." : "Drag & drop your chart-stats CSV here"}
             </div>

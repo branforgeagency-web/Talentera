@@ -9,6 +9,7 @@ import EducationDocsBox from "../components/company/EducationDocsBox.jsx";
 import CandidateResumeSection from "../components/CandidateResumeSection.jsx";
 
 import HeadOnly from "../components/company/HeadOnly.jsx";
+import Icon from "../components/Icon.jsx";
 const STATUS_OPTIONS = ["applied", "shortlisted", "interviewing", "hired", "on_hold", "rejected"];
 const statusLabel = (s) => (s === "on_hold" ? "On Hold (Selected)" : s === "all" ? "all" : String(s).charAt(0).toUpperCase() + String(s).slice(1));
 
@@ -305,7 +306,7 @@ export default function CompanyApplicants() {
 
           {!isKycVerified && !loading && (
             <div style={{ background: "#FEF3C7", border: "1px solid #FCD34D", color: "#92400E", padding: "10px 14px", borderRadius: 10, fontSize: 12.5, maxWidth: 340 }}>
-              🔒 Complete Account &amp; KYC verification to see full candidate contact details.{" "}
+              <Icon name="lock" gap />Complete Account &amp; KYC verification to see full candidate contact details.{" "}
               <HeadOnly><Link to="/companies/dashboard" style={{ color: "#92400E", fontWeight: 800 }}>Verify now →</Link></HeadOnly>
             </div>
           )}
@@ -487,7 +488,7 @@ export default function CompanyApplicants() {
                       {c.email} · {c.mobile}
                     </div>
                     <div style={{ fontSize: 12, color: "#94A3B8" }}>
-                      Job ID {app.jobId} · Applied {app.createdAt ? new Date(app.createdAt).toLocaleDateString() : ""} · Verification score: {c.score != null ? c.score : (!canViewScoresAndCerts ? "🔒 Locked (Free Plan)" : "—")}
+                      Job ID {app.jobId} · Applied {app.createdAt ? new Date(app.createdAt).toLocaleDateString() : ""} · Verification score: {c.score != null ? c.score : (!canViewScoresAndCerts ? <><Icon name="lock" gap />Locked (Free Plan)</> : "—")}
                     </div>
                     {app.coverNote && (
                       <div style={{ marginTop: 8, fontSize: 12.5, color: "#334155", background: "#F8FAFC", padding: "8px 10px", borderRadius: 8 }}>
@@ -735,7 +736,7 @@ function ApplicantDetailModal({ application, canViewScoresAndCerts = true, updat
             <div style={{ background: "#EFF6FF", border: "1.5px solid #3B82F6", borderRadius: 12, padding: "14px 18px", marginBottom: 20, display: "flex", justifyContent: "space-between", alignItems: "center", gap: 14, flexWrap: "wrap" }}>
               <div>
                 <div style={{ fontSize: 13, fontWeight: 800, color: "#1E40AF" }}>
-                  🔒 CANDIDATE ASSESSMENT SCORES & AUDITS GATED (FREE TIER)
+                  <Icon name="lock" gap />CANDIDATE ASSESSMENT SCORES & AUDITS GATED (FREE TIER)
                 </div>
                 <div style={{ fontSize: 12, color: "#1D4ED8", marginTop: 2 }}>
                   Upgrade to Growth Tier (₹4,999/mo) to unlock complete proctored test scorecards, live chart accuracy breakdowns, and AAPC/AHIMA verification.
@@ -746,7 +747,7 @@ function ApplicantDetailModal({ application, canViewScoresAndCerts = true, updat
 
           {!application.isKycVerified && (
             <div style={{ background: "#FEF3C7", border: "1px solid #FCD34D", color: "#92400E", padding: "10px 14px", borderRadius: 10, fontSize: 12.5, marginBottom: 20 }}>
-              🔒 Contact details are masked until your company completes Account &amp; KYC verification.
+              <Icon name="lock" gap />Contact details are masked until your company completes Account &amp; KYC verification.
             </div>
           )}
 
@@ -783,14 +784,14 @@ function ApplicantDetailModal({ application, canViewScoresAndCerts = true, updat
           {!certification.skipped && (
             <Section title="Certifications">
               <Row label="Certification" value={certification.name} />
-              <Row label="Certificate ID" value={isScoresLocked ? "🔒 Locked (Free Tier)" : certification.certId} />
-              <Row label="Verified" value={isScoresLocked ? "🔒 Locked (Free Tier)" : (certification.verified ? "Yes ✓" : "Self-reported")} />
+              <Row label="Certificate ID" value={isScoresLocked ? "Locked (Free Tier)" : certification.certId} />
+              <Row label="Verified" value={isScoresLocked ? "Locked (Free Tier)" : (certification.verified ? "Yes ✓" : "Self-reported")} />
             </Section>
           )}
 
           {isScoresLocked ? (
             <Section title="Assessment Score">
-              <Row label="Proctored Assessment Score" value="🔒 Locked (Free Tier)" />
+              <Row label="Proctored Assessment Score" value="Locked (Free Tier)" />
               <Row label="Scorecard" value="Upgrade to Growth Tier to unlock" />
             </Section>
           ) : (assessment.score !== undefined || assessment.foundationScore !== undefined) ? (
@@ -801,7 +802,7 @@ function ApplicantDetailModal({ application, canViewScoresAndCerts = true, updat
                 label="Attempts &amp; Retakes"
                 value={`${(assessment.attempts?.length || assessment.totalAttempts || 1)} attempt${(assessment.attempts?.length || assessment.totalAttempts || 1) === 1 ? "" : "s"} (${assessment.retakeCount ?? Math.max(0, (assessment.attempts?.length || 1) - 1)} retake${(assessment.retakeCount ?? Math.max(0, (assessment.attempts?.length || 1) - 1)) === 1 ? "" : "s"} taken)`}
               />
-              <Row label="Medal Tier" value={assessment.medal && !String(assessment.medal).toLowerCase().includes("practice") ? `${assessment.medal === "Gold" ? "🥇 Gold" : assessment.medal === "Silver" ? "🥈 Silver" : assessment.medal === "Bronze" ? "🥉 Bronze" : assessment.medal} (${assessment.medal})` : (assessment.foundationScore >= 85 ? "🥇 Gold" : assessment.foundationScore >= 70 ? "🥈 Silver" : assessment.foundationScore >= 50 ? "🥉 Bronze" : `Assessment (${assessment.foundationScore ?? assessment.score ?? 0}%)`)} />
+              <Row label="Medal Tier" value={assessment.medal && !String(assessment.medal).toLowerCase().includes("practice") ? `${assessment.medal === "Gold" ? "Gold" : assessment.medal === "Silver" ? "Silver" : assessment.medal === "Bronze" ? "Bronze" : assessment.medal} (${assessment.medal})` : (assessment.foundationScore >= 85 ? "Gold" : assessment.foundationScore >= 70 ? "Silver" : assessment.foundationScore >= 50 ? "Bronze" : `Assessment (${assessment.foundationScore ?? assessment.score ?? 0}%)`)} />
               <Row label="Percentile" value={assessment.percentile ? `Top ${100 - assessment.percentile}% (${assessment.percentile}th percentile)` : "68th percentile"} />
               <Row label="Passed / Verified" value={(assessment.passed ?? (assessment.foundationScore >= 70)) ? "Yes ✓" : "No"} />
 
@@ -866,7 +867,7 @@ function ApplicantDetailModal({ application, canViewScoresAndCerts = true, updat
                   </div>
                   {assessment.sectionScores.map((sec, sIdx) => (
                     <div key={sIdx} style={{ display: "flex", justifyContent: "space-between", fontSize: 12, padding: "3px 0" }}>
-                      <span>{sec.icon || "📊"} {sec.sectionName}</span>
+                      <span>{sec.icon || <Icon name="chart" />} {sec.sectionName}</span>
                       <b style={{ color: sec.score >= 70 ? "#15803D" : "#B45309" }}>{sec.score}%</b>
                     </div>
                   ))}
@@ -907,7 +908,7 @@ function ApplicantDetailModal({ application, canViewScoresAndCerts = true, updat
                 View Talentera resume →
               </button>
             </div>
-            {!application.isKycVerified && !resumeInfo.url && <div style={{ fontSize: 12, color: "#92400E", marginTop: 4 }}>🔒 Uploaded resume file is shown after Account &amp; KYC verification.</div>}
+            {!application.isKycVerified && !resumeInfo.url && <div style={{ fontSize: 12, color: "#92400E", marginTop: 4 }}><Icon name="lock" gap />Uploaded resume file is shown after Account &amp; KYC verification.</div>}
           </Section>
 
           <div style={{ marginTop: 4, marginBottom: 18 }}>
@@ -968,7 +969,7 @@ function ApplicantDetailModal({ application, canViewScoresAndCerts = true, updat
           {Array.isArray(c.documentVault) && c.documentVault.length > 0 && (
             <Section title={`Document Vault & Verified Attachments (${c.documentVault.length})`}>
               {isScoresLocked ? (
-                <Row label="Document Vault" value="🔒 Locked (Upgrade to Growth to view certificates)" />
+                <Row label="Document Vault" value="Locked (Upgrade to Growth to view certificates)" />
               ) : (
                 <div style={{ display: "flex", flexDirection: "column", gap: 8, marginTop: 8 }}>
                   {c.documentVault.map((doc, idx) => (
@@ -1021,7 +1022,7 @@ function ApplicantDetailModal({ application, canViewScoresAndCerts = true, updat
 
           {isScoresLocked ? (
             <Section title="Live chart audit">
-              <Row label="Live Chart Accuracy" value="🔒 Locked (Free Tier)" />
+              <Row label="Live Chart Accuracy" value="Locked (Free Tier)" />
               <Row label="Audit Breakdown" value="Upgrade to Growth Tier to unlock" />
             </Section>
           ) : !(Number(liveCharts.realChartCount ?? liveCharts.totalCharts ?? liveCharts.liveChartsAudited) > 0) ? (
@@ -1033,7 +1034,7 @@ function ApplicantDetailModal({ application, canViewScoresAndCerts = true, updat
           ) : (
             <Section title="Live chart audit">
               {liveCharts.tier && (
-                <Row label="Live Chart Tier" value={`${liveCharts.tier === "Platinum" ? "🏆 Platinum" : liveCharts.tier === "Gold" ? "🥇 Gold" : liveCharts.tier === "Silver" ? "🥈 Silver" : "🥉 Bronze"} (${liveCharts.tier})`} />
+                <Row label="Live Chart Tier" value={`${liveCharts.tier === "Platinum" ? "Platinum" : liveCharts.tier === "Gold" ? "Gold" : liveCharts.tier === "Silver" ? "Silver" : "Bronze"} (${liveCharts.tier})`} />
               )}
               <Row label="Total charts coded" value={liveCharts.totalCharts ?? liveCharts.liveChartsAudited} />
               {(liveCharts.overallAccuracy ?? liveCharts.accuracyScore) != null && (
@@ -1072,7 +1073,7 @@ function ApplicantDetailModal({ application, canViewScoresAndCerts = true, updat
           </Section>
 
           <Section title="Verification">
-            <Row label="Score" value={isScoresLocked ? "🔒 Locked (Free Tier)" : (c.score !== undefined ? `${c.score} / 100` : null)} />
+            <Row label="Score" value={isScoresLocked ? "Locked (Free Tier)" : (c.score !== undefined ? `${c.score} / 100` : null)} />
             <Row label="Completed stages" value={(c.completedStages || []).length ? c.completedStages.join(", ") : "None yet"} />
           </Section>
 
@@ -1127,7 +1128,7 @@ function ApplicantDetailModal({ application, canViewScoresAndCerts = true, updat
                   {c.mobile && <div style={{ marginTop: 4 }}>Phone: <a href={`tel:${String(c.mobile).replace(/\s/g, "")}`} style={{ color: "#2563EB", fontWeight: 700 }}>{c.mobile}</a></div>}
                 </>
               ) : (
-                <div style={{ color: "#92400E" }}>🔒 Contact details unlock after Account &amp; KYC verification.</div>
+                <div style={{ color: "#92400E" }}><Icon name="lock" gap />Contact details unlock after Account &amp; KYC verification.</div>
               )}
             </div>
           )}

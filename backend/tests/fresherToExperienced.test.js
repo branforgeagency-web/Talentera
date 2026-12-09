@@ -63,7 +63,7 @@ describe("two profiles on one account", () => {
     expect(c.profiles.fresher.stage4.score).toBe(90);
     expect(c.profiles.fresher.completedStages).toEqual([1, 2, 3]);
     expect(c.stage4).toBeNull();            // fresher-only data is not visible on the experienced profile
-    expect(c.completedStages).toEqual([]);
+    expect(c.completedStages).toEqual([1, 2, 3]); // Initial Registration (stages 1-3) carries over to the experienced profile
     expect(c.stage1.experience).toBe("Experienced"); // live fields mirror the pre-filled passport
     expect(c.experienced.stages[1]["personal-contact"].fullName).toBe("Ananya Sharma");
   });
@@ -87,5 +87,90 @@ describe("two profiles on one account", () => {
     const c = mk();
     expect((await addProfile(c, "fresher")).added).toBe(false);
     expect(() => switchProfile(c, "experienced")).toThrow();
+  });
+});
+
+describe("Employment History -> Work Experience timeline", () => {
+  const { mergeEmploymentIntoPassport } = require("../utils/fresherToExperienced");
+  const withHistory = () => ({
+    markModified() {},
+    stage8: { employmentHistory: [
+      { id: "emp-2", companyName: "Omega Healthcare", role: "Senior Medical Coder", specialty: "Coding", location: "Chennai", joiningDate: "2026-02-01", endDate: null, employmentType: "Full Time", uan: "1012", project: "UHC", status: "active" },
+      { id: "emp-1", companyName: "Cotiviti", role: "Medical Coder", joiningDate: "2025-01-01", endDate: "2025-12-31", status: "past" },
+    ] },
+  });
+  test("copies jobs as draft timeline entries and fills the current employer", () => {
+    const c = withHistory();
+    expect(mergeEmploymentIntoPassport(c)).toBe(2);
+    const st3 = c.experienced.stages[3];
+    const tl = st3["current-previous-employment-entry"];
+    expect(tl[0]).toMatchObject({ companyName: "Omega Healthcare", designation: "Senior Medical Coder", employmentType: "Full-time", dateOfJoining: "2026-02-01", currentlyWorkingHere: "Yes", pfUanNumber: "1012", companyLocation: "Chennai" });
+    expect(tl[1]).toMatchObject({ companyName: "Cotiviti", currentlyWorkingHere: "No", lastWorkingDate: "2025-12-31" });
+    expect(st3["current-career-status"]).toMatchObject({ currentEmploymentStatus: "Currently Employed", currentCompany: "Omega Healthcare", currentDesignation: "Senior Medical Coder" });
+    expect(c.experienced.completed).toEqual([]);
+  });
+  test("is idempotent and never overwrites what the candidate already entered", () => {
+    const c = withHistory();
+    c.experienced = { stages: { 3: { "current-previous-employment-entry": [{ companyName: "Omega Healthcare", dateOfJoining: "2026-02-01", designation: "Typed By Me", currentlyWorkingHere: "Yes" }], "current-career-status": { currentCompany: "Typed Co" } } }, completed: [], uploads: [] };
+    expect(mergeEmploymentIntoPassport(c)).toBe(1);
+    expect(mergeEmploymentIntoPassport(c)).toBe(0);
+    const tl = c.experienced.stages[3]["current-previous-employment-entry"];
+    expect(tl.find((e) => e.companyName === "Omega Healthcare").designation).toBe("Typed By Me");
+    expect(c.experienced.stages[3]["current-career-status"].currentCompany).toBe("Typed Co");
+  });
+  test("marks the timeline as prefilled once, so a backfill never re-adds removed jobs", () => {
+    const { mergeEmploymentIntoPassport } = require("../utils/fresherToExperienced");
+    const c = { stage8: { employmentHistory: [{ id: "e1", companyName: "Omega Healthcare", role: "Medical Coder", joiningDate: "2025-02-10", status: "active" }] }, markModified() {} };
+    expect(mergeEmploymentIntoPassport(c)).toBe(1);
+    expect(c.experienced.employmentPrefilled).toBe(true);
+    c.experienced.stages[3]["current-previous-employment-entry"] = [];
+    expect(c.experienced.employmentPrefilled).toBe(true);
+  });
+
+  test("no history -> nothing added and no flag", () => {
+    const { mergeEmploymentIntoPassport } = require("../utils/fresherToExperienced");
+    const c = { stage8: { employmentHistory: [] }, markModified() {} };
+    expect(mergeEmploymentIntoPassport(c)).toBe(0);
+    expect(c.experienced).toBeUndefined();
+  });
+
+  test("no history -> nothing added", () => {
+    expect(mergeEmploymentIntoPassport({ markModified() {}, stage8: {} })).toBe(0);
+  });
+});
+
+describe("direct experienced registration (stages 1-3 saved on an experienced account)", () => {
+  const { syncInitialRegToExperienced } = require("../utils/fresherToExperienced");
+  const direct = () => ({
+    ...fresher(), candidateType: "experienced", candidateTypes: ["experienced"],
+    completedStages: [1, 2, 3],
+  });
+
+  test("registration answers flow into the Career Passport and stages 1 & 2 are marked done", () => {
+    const c = direct();
+    c.stage1.aadhaarVerified = true;
+    c.stage1.maskedAadhaar = "XXXX XXXX 1234";
+    c.stage2.domain = "Medical Coding";
+    syncInitialRegToExperienced(c);
+    expect(c.experienced.completed).toEqual([1, 2]);
+    expect(c.experienced.stages[1]["personal-contact"]).toMatchObject({ fullName: "Ananya Sharma", email: "a@b.com", isGovtIdVerified: "Yes", maskedGovtId: "XXXX XXXX 1234" });
+    expect(c.experienced.stages[2].education).toMatchObject({ yearOfPassing: "2020" });
+  });
+
+  test("Employment Timeline and RCM Domain stay open: registration never completes them", () => {
+    const c = direct();
+    syncInitialRegToExperienced(c);
+    expect(c.experienced.completed).not.toContain(3);
+    expect(c.experienced.completed).not.toContain(4);
+  });
+
+  test("running the sync again keeps what the candidate typed in Work Experience", () => {
+    const c = direct();
+    syncInitialRegToExperienced(c);
+    c.experienced.stages[3] = { "current-career-status": { currentDesignation: "Senior Coder" } };
+    c.experienced.completed.push(3);
+    syncInitialRegToExperienced(c);
+    expect(c.experienced.stages[3]["current-career-status"].currentDesignation).toBe("Senior Coder");
+    expect(c.experienced.completed).toEqual([1, 2, 3]);
   });
 });

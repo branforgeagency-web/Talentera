@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
-import { FilesetResolver, FaceLandmarker } from "@mediapipe/tasks-vision";
+import { FilesetResolver, FaceLandmarker, ObjectDetector } from "@mediapipe/tasks-vision";
 import Vapi from "@vapi-ai/web";
 import api from "../api/client";
 import { useToast } from "./Toast.jsx";
@@ -245,6 +245,9 @@ export default function ClaudeMockInterviewBot({ candidateData, onCompleted }) {
   const [isMalpracticeActive, setIsMalpracticeActive] = useState(false);
   const [proctorViolationsCount, setProctorViolationsCount] = useState(0);
   const [attentionWarningsCount, setAttentionWarningsCount] = useState(0);
+  const [strikes, setStrikes] = useState(0); // serious violations (extra person / background movement) counted by the server
+  const [strikeLimit, setStrikeLimit] = useState(5);
+  const reportedIssueRef = useRef({ group: null, at: 0 });
   const [yawRatioVal, setYawRatioVal] = useState(1.0);
   const [pitchRatioVal, setPitchRatioVal] = useState(1.0);
   const [gazePosture, setGazePosture] = useState("centered"); // "centered" | "turned_left" | "turned_right" | "looking_up" | "looking_down" | "away" | "multiple_faces" | "bg_movement"
@@ -444,6 +447,9 @@ export default function ClaudeMockInterviewBot({ candidateData, onCompleted }) {
 
     let isRunning = true;
     let faceLandmarkerInstance = null;
+    let objectDetector = null; // MediaPipe "person" detector: catches bodies whose faces are turned away
+    let lastBodyCheck = 0;
+    let bodyHits = 0;
     let lastVideoTime = -1;
 
     async function initMediaPipe() {
@@ -484,6 +490,19 @@ export default function ClaudeMockInterviewBot({ candidateData, onCompleted }) {
         }
         faceLandmarkerInstance = landmarker;
         landmarkerRef.current = landmarker;
+        // Optional second model (person / body detection). If it cannot load, face + movement checks still run.
+        try {
+          const odOptions = (delegate) => ({
+            baseOptions: { modelAssetPath: "https://storage.googleapis.com/mediapipe-models/object_detector/efficientdet_lite0/float16/1/efficientdet_lite0.tflite", delegate },
+            runningMode: "VIDEO", scoreThreshold: 0.55, maxResults: 6, categoryAllowlist: ["person"],
+          });
+          try { objectDetector = await ObjectDetector.createFromOptions(filesetResolver, odOptions("GPU")); }
+          catch (gpuErr) { objectDetector = await ObjectDetector.createFromOptions(filesetResolver, odOptions("CPU")); }
+          if (!isRunning) { try { objectDetector.close?.(); } catch (e) { /* best effort */ } objectDetector = null; }
+        } catch (odErr) {
+          console.warn("Person detector unavailable, continuing with face + movement checks:", odErr);
+          objectDetector = null;
+        }
         startDetectionLoop();
       } catch (err) {
         console.error("Failed to initialize MediaPipe FaceLandmarker:", err);
@@ -502,7 +521,22 @@ export default function ClaudeMockInterviewBot({ candidateData, onCompleted }) {
               const result = faceLandmarkerInstance.detectForVideo(video, startTimeMs);
               const faceLandmarksList = result.faceLandmarks || [];
               const faceCount = faceLandmarksList.length;
-              setFaceCountVal(faceCount);
+
+              // Body check (about every 0.6 s): two or more people in the frame even if only one face is visible.
+              if (objectDetector && startTimeMs - lastBodyCheck > 600) {
+                lastBodyCheck = startTimeMs;
+                try {
+                  const od = objectDetector.detectForVideo(video, startTimeMs);
+                  const frameArea = (video.videoWidth || 640) * (video.videoHeight || 480);
+                  const people = (od.detections || []).filter((d) => {
+                    const box = d.boundingBox;
+                    return d.categories?.[0]?.categoryName === "person" && (!box || box.width * box.height > frameArea * 0.01);
+                  }).length;
+                  bodyHits = people > 1 ? bodyHits + 1 : 0;
+                } catch (odRunErr) { bodyHits = 0; }
+              }
+              const extraBody = bodyHits >= 2;
+              setFaceCountVal(extraBody ? Math.max(2, faceCount) : faceCount);
 
               let detectedIssue = null;
               let posture = "centered";
@@ -552,6 +586,12 @@ export default function ClaudeMockInterviewBot({ candidateData, onCompleted }) {
                   posture = detectedIssue;
                   alertText = "Keep your gaze centered on the interview";
                 }
+              }
+
+              if (extraBody && detectedIssue !== "multiple_faces") {
+                detectedIssue = "person_body";
+                alertText = "Another person detected in the frame! Only 1 person is allowed in the interview";
+                posture = "multiple_faces";
               }
 
               // 2. STRICT BACKGROUND STILLNESS RULE: No movement allowed in the background
@@ -644,6 +684,35 @@ export default function ClaudeMockInterviewBot({ candidateData, onCompleted }) {
       animFrameRef.current = requestAnimationFrame(processFrame);
     }
 
+    // One server event per violation episode (and again every 20 s while it continues), not one per frame.
+    function reportViolation(issue) {
+      const group = issue === "multiple_faces" || issue === "person_body" ? "persons" : issue;
+      const prev = reportedIssueRef.current;
+      const now = Date.now();
+      if (prev.group === group && now - prev.at < 20000) return;
+      reportedIssueRef.current = { group, at: now };
+      api.post("/candidate/ai-interview/proctor-event", { type: issue })
+        .then((res) => {
+          const d = res.data || {};
+          if (typeof d.strikes === "number") setStrikes(d.strikes);
+          if (d.limit) setStrikeLimit(d.limit);
+          if (d.terminate) endForViolations(d);
+        })
+        .catch(() => { /* best effort - the on-screen warning still shows */ });
+    }
+
+    function endForViolations(d) {
+      isRunning = false;
+      if (d.session) setSession(d.session);
+      clearInactivityTimer();
+      try { vapiRef.current?.stop(); } catch (e) { /* best effort */ }
+      try { window.speechSynthesis?.cancel(); } catch (e) { /* best effort */ }
+      stopCandidateCamera();
+      setStep("report");
+      if (typeof d.result?.overallScore === "number" && onCompleted) onCompleted({ score: d.result.overallScore });
+      toast("Interview ended: another person or background movement was detected too many times.", "!");
+    }
+
     function handleDetectionResult({ issue, alertText, posture, landmarks }) {
       setGazePosture(posture);
       setFacialLandmarks(landmarks);
@@ -655,6 +724,8 @@ export default function ClaudeMockInterviewBot({ candidateData, onCompleted }) {
         const requiredFrames =
           issue === "multiple_faces"
             ? 3
+            : issue === "person_body"
+            ? 12
             : issue === "background_movement"
             ? 18
             : issue === "no_face"
@@ -664,6 +735,8 @@ export default function ClaudeMockInterviewBot({ candidateData, onCompleted }) {
           setIsMalpracticeActive(true);
           setProctorStatus(issue);
           setProctorAlertMsg(alertText);
+
+          reportViolation(issue);
 
           const now = Date.now();
           if (now - lastToastTimeRef.current > 4000) {
@@ -677,6 +750,7 @@ export default function ClaudeMockInterviewBot({ candidateData, onCompleted }) {
         proctorConsecutiveNormalsRef.current += 1;
         if (proctorConsecutiveNormalsRef.current >= 2) {
           proctorConsecutiveAnomaliesRef.current = 0;
+          reportedIssueRef.current = { group: null, at: 0 };
           setIsMalpracticeActive(false);
           setProctorStatus("ok");
           setProctorAlertMsg("");
@@ -725,6 +799,9 @@ export default function ClaudeMockInterviewBot({ candidateData, onCompleted }) {
         try {
           faceLandmarkerInstance.close?.();
         } catch (e) { /* best effort */ }
+      }
+      if (objectDetector) {
+        try { objectDetector.close?.(); } catch (e) { /* best effort */ }
       }
       document.removeEventListener("visibilitychange", handleVisibilityChange);
       window.removeEventListener("blur", handleWindowBlur);
@@ -1355,6 +1432,9 @@ export default function ClaudeMockInterviewBot({ candidateData, onCompleted }) {
   }
 
   const result = session?.result;
+  const seriousViolation = isMalpracticeActive && ["multiple_faces", "person_body", "background_movement"].includes(proctorStatus);
+  const plogs = session?.proctorLogs || {};
+  const plogTotal = (plogs.multiplePersons || 0) + (plogs.backgroundMovement || 0) + (plogs.faceMissing || 0) + (plogs.lookingAway || 0) + (plogs.tabSwitches || 0);
   const totalQuestions = session?.questions?.length || 5;
   const currentQIndex = session?.currentQuestionIndex ?? 0;
   const currentQNumber = Math.min(currentQIndex + 1, totalQuestions);
@@ -1639,6 +1719,16 @@ export default function ClaudeMockInterviewBot({ candidateData, onCompleted }) {
                   </div>
                 )}
 
+                {/* Pause overlay: another person in the frame or movement behind the candidate */}
+                {seriousViolation && (
+                  <div style={{ position: "absolute", inset: 0, zIndex: 30, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 8, background: "rgba(10, 18, 36, 0.72)", color: "#FFFFFF", textAlign: "center", padding: 24 }}>
+                    <i className="fa-solid fa-user-slash" style={{ fontSize: 34, color: "#F87171" }}></i>
+                    <div style={{ fontSize: 18, fontWeight: 900 }}>Interview paused</div>
+                    <div style={{ fontSize: 13.5, maxWidth: 440, lineHeight: 1.55, color: "#E2E8F0" }}>{proctorAlertMsg || "Only you should be in the frame, and the background must stay still."}</div>
+                    <div style={{ fontSize: 12, fontWeight: 800, color: "#FCA5A5" }}>Violation {Math.max(1, strikes)} of {strikeLimit} - the interview ends at {strikeLimit}</div>
+                  </div>
+                )}
+
                 {/* Top-Left Live Proctoring Indicator */}
                 {cameraReady && (
                   <div style={{ position: "absolute", top: 14, left: 14, zIndex: 20, display: "flex", alignItems: "center", gap: 6, background: "rgba(220, 38, 38, 0.95)", color: "#FFFFFF", fontSize: 11, fontWeight: 900, padding: "5px 12px", borderRadius: 999, boxShadow: "0 4px 12px rgba(0,0,0,0.3)", border: "1px solid rgba(255,255,255,0.2)", letterSpacing: "0.04em" }}>
@@ -1774,6 +1864,7 @@ export default function ClaudeMockInterviewBot({ candidateData, onCompleted }) {
                   <span style={{ fontSize: 14 }}></span>
                   <span>
                     Warnings: <strong style={{ color: attentionWarningsCount > 0 ? "#F87171" : "#34D399" }}>{attentionWarningsCount}</strong>
+                    {strikes > 0 && <> &middot; Violations: <strong style={{ color: "#F87171" }}>{strikes}/{strikeLimit}</strong></>}
                   </span>
                 </div>
 
@@ -1781,7 +1872,7 @@ export default function ClaudeMockInterviewBot({ candidateData, onCompleted }) {
                 <button
                   type="button"
                   onClick={handleManualSkip}
-                  disabled={loadingTurn || isSpeaking}
+                  disabled={loadingTurn || isSpeaking || seriousViolation}
                   style={{
                     background: "#F5B41A",
                     color: "#0A1F3D",
@@ -1793,8 +1884,8 @@ export default function ClaudeMockInterviewBot({ candidateData, onCompleted }) {
                     display: "flex",
                     alignItems: "center",
                     gap: 6,
-                    cursor: (loadingTurn || isSpeaking) ? "not-allowed" : "pointer",
-                    opacity: (loadingTurn || isSpeaking) ? 0.5 : 1,
+                    cursor: (loadingTurn || isSpeaking || seriousViolation) ? "not-allowed" : "pointer",
+                    opacity: (loadingTurn || isSpeaking || seriousViolation) ? 0.5 : 1,
                     boxShadow: "0 4px 12px rgba(245,180,26,0.3)",
                     transition: "all 0.2s",
                   }}
@@ -1952,6 +2043,20 @@ export default function ClaudeMockInterviewBot({ candidateData, onCompleted }) {
               {result.finalFeedback}
             </p>
           </div>
+
+          {/* Proctoring summary */}
+          {(plogs.terminated || plogTotal > 0) && (
+            <div style={{ background: plogs.terminated ? "#FEF2F2" : "#FFFBEB", border: `1px solid ${plogs.terminated ? "#FCA5A5" : "#FCD34D"}`, borderRadius: 12, padding: "14px 16px", marginBottom: 24 }}>
+              <div style={{ fontSize: 13, fontWeight: 800, color: plogs.terminated ? "#B91C1C" : "#92400E", marginBottom: 6 }}>
+                {plogs.terminated ? "Interview ended early - proctoring violations" : "Proctoring summary"}
+              </div>
+              <div style={{ display: "flex", flexWrap: "wrap", gap: 8, fontSize: 12, fontWeight: 700, color: "#334155" }}>
+                {[["Extra person in frame", plogs.multiplePersons], ["Background movement", plogs.backgroundMovement], ["Face not visible", plogs.faceMissing], ["Looking away", plogs.lookingAway], ["Tab switches", plogs.tabSwitches]].filter(([, n]) => n > 0).map(([label, n]) => (
+                  <span key={label} style={{ background: "#FFFFFF", border: "1px solid #E2E8F0", borderRadius: 8, padding: "4px 10px" }}>{label}: {n}</span>
+                ))}
+              </div>
+            </div>
+          )}
 
           {/* Competency Breakdown Bars */}
           <h4 style={{ fontSize: 13.5, fontWeight: 800, color: "#0A1F3D", margin: "0 0 12px", letterSpacing: "0.02em" }}>

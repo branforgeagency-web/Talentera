@@ -1,3 +1,4 @@
+import Icon from "./Icon.jsx";
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import api from '../api/client';
 
@@ -63,7 +64,7 @@ export default function ChapterWebinars() {
         <div style={{ flex: 1, minWidth: 240, fontSize: 12.5, color: '#64748B', lineHeight: 1.5 }}>
           Talentera records your attendance once it is confirmed. For official AAPC CEU credit, follow the certificate note shown on each event.
           {data.ceuHistory.length > 0 && (
-            <div style={{ marginTop: 6, color: '#334155' }}>{data.ceuHistory.slice(0, 3).map((h, i) => <div key={i}>✓ {h.title} · {h.ceus} CEU · {new Date(h.date).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}</div>)}</div>
+            <div style={{ marginTop: 6, color: '#334155' }}>{data.ceuHistory.slice(0, 3).map((h, i) => <div key={i}><Icon n="check" /> {h.title} · {h.ceus} CEU · {new Date(h.date).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}</div>)}</div>
           )}
         </div>
       </div>
@@ -86,7 +87,7 @@ export default function ChapterWebinars() {
               {e.ceus > 0 && <span style={pill('#FEF3C7', '#92400E')}>{e.ceus} CEU{e.ceus === 1 ? '' : 's'}</span>}
               <span style={pill(e.fee > 0 ? '#F1F5F9' : '#DCFCE7', e.fee > 0 ? '#334155' : '#15803D')}>{e.fee > 0 ? `₹${Number(e.fee).toLocaleString('en-IN')}` : 'Free'}</span>
               {e.cancelled && <span style={pill('#FEE2E2', '#B91C1C')}>Cancelled</span>}
-              {e.registered && !e.cancelled && <span style={pill('#DCFCE7', '#15803D')}>✓ Registered</span>}
+              {e.registered && !e.cancelled && <span style={pill('#DCFCE7', '#15803D')}><Icon n="check" /> Registered</span>}
             </div>
             <div style={{ fontSize: 16, fontWeight: 800, color: '#0F1B3D' }}>{e.title}</div>
             <div style={{ fontSize: 12.5, color: '#64748B', fontWeight: 600, marginTop: 2 }}>{e.chapterName}{e.chapterCity ? ` · ${e.chapterCity}` : ''}</div>
@@ -102,7 +103,7 @@ export default function ChapterWebinars() {
             </div>
 
             <div style={{ display: 'flex', gap: 10, alignItems: 'center', marginTop: 14, flexWrap: 'wrap' }}>
-              {e.attended ? <span style={{ fontWeight: 800, color: '#15803D', fontSize: 13 }}>✓ Attended · {e.ceusAwarded} CEU recorded</span>
+              {e.attended ? <span style={{ fontWeight: 800, color: '#15803D', fontSize: 13 }}><Icon n="check" /> Attended · {e.ceusAwarded} CEU recorded</span>
                 : e.registered && !e.cancelled && !e.over ? (
                   <>
                     {e.mode === 'virtual' && <button type="button" disabled={busyId === e.id || !e.joinOpen} onClick={() => join(e.id)} style={{ ...primary, opacity: e.joinOpen ? 1 : 0.55 }} title={e.joinOpen ? '' : 'The room opens 30 minutes before the start'}>{e.joinOpen ? 'Join webinar →' : 'Join opens 30 min before'}</button>}

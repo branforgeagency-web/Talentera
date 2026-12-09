@@ -18,6 +18,50 @@ function validateJoiningDate(value, now = new Date()) {
   return { ok: true, date: d };
 }
 
+/** Built-in offer letter layouts HR can choose between. */
+const TEMPLATES = ["classic", "modern", "minimal"];
+const TEMPLATE_LABEL = { classic: "Classic (navy and gold)", modern: "Modern (clean and bold)", minimal: "Minimal (plain, print-friendly)" };
+/** Style overrides per layout, appended after the base styles. */
+const TEMPLATE_CSS = {
+  classic: "",
+  modern: ".band{background:#fff;color:#0a1f3d;border-bottom:1px solid #e2e8f0;border-top:8px solid #0a1f3d}.co{color:#0a1f3d}.addr,.refbox{color:#64748b}.refbox b{color:#0a1f3d}.mono{background:#0a1f3d;color:#e5a82e}h1{font-size:34px}.tile{border:0;border-left:0;border-radius:14px;background:#f1f5f9}.rule{background:#0a1f3d}",
+  minimal: "body{background:#fff}.sheet{box-shadow:none;border:1px solid #cbd5e1;border-radius:0}.band{background:#fff;color:#0f172a;border-bottom:2px solid #0f172a}.co{color:#0f172a}.addr,.refbox{color:#475569}.refbox b{color:#0f172a}.mono{display:none}.tile{background:#fff;border:1px solid #cbd5e1;border-left:1px solid #cbd5e1;border-radius:0}.rule{background:#0f172a;height:2px}h1,.tile b{color:#0f172a}.accept{background:#fff;border:1px solid #cbd5e1;color:#0f172a}",
+};
+
+/**
+ * HR's proposed offer (stored on the application when HR recommends a hire). All five fields are required so the admin
+ * reviews a complete offer: designation, department, work location, proposed DOJ and the date the offer stays valid till.
+ * Returns { ok, message, data }.
+ */
+function validateOfferProposal(input, now = new Date()) {
+  const p = input && typeof input === "object" ? input : {};
+  const clean = (v, n) => String(v == null ? "" : v).replace(/\s+/g, " ").trim().slice(0, n);
+  const designation = clean(p.designation, 120), department = clean(p.department, 120), workLocation = clean(p.workLocation, 160);
+  if (designation.length < 2) return { ok: false, message: "Enter the designation for the offer." };
+  if (department.length < 2) return { ok: false, message: "Enter the department for the offer." };
+  if (workLocation.length < 2) return { ok: false, message: "Enter the work location for the offer." };
+  const doj = validateJoiningDate(p.proposedDoj, now);
+  if (!doj.ok) return { ok: false, message: "Enter a valid proposed date of joining (not in the past)." };
+  const till = p.validTill ? new Date(p.validTill) : null;
+  if (!till || Number.isNaN(till.getTime())) return { ok: false, message: "Enter the offer validity date (the last day the candidate can accept)." };
+  const today = new Date(now); today.setHours(0, 0, 0, 0);
+  const t0 = new Date(till); t0.setHours(0, 0, 0, 0);
+  const d0 = new Date(doj.date); d0.setHours(0, 0, 0, 0);
+  if (t0 < today) return { ok: false, message: "The offer validity date cannot be in the past." };
+  if (t0 > d0) return { ok: false, message: "The offer must expire on or before the proposed joining date." };
+  const template = TEMPLATES.includes(p.template) || p.template === "custom" ? p.template : "classic"; // "custom" = the company's own uploaded file
+  const extraTerms = String(p.extraTerms == null ? "" : p.extraTerms).split(/\r?\n/).map((l) => clean(l, 240)).filter(Boolean).slice(0, 6);
+  return { ok: true, data: { designation, department, workLocation, proposedDoj: doj.date.toISOString(), validTill: till.toISOString(), template, extraTerms } };
+}
+
+/** True when an offer has a validity date that has passed (an unanswered offer can no longer be accepted). */
+function offerExpired(offer, now = new Date()) {
+  if (!offer || !offer.validTill || offer.status !== "sent") return false;
+  const t = new Date(offer.validTill); if (Number.isNaN(t.getTime())) return false;
+  t.setHours(23, 59, 59, 999);
+  return new Date(now) > t;
+}
+
 function buildOfferLetterHtml({ companyName, companyAddress, candidateName, candidateEmail, offer, issuedAt, signatory }) {
   const o = offer || {};
   const sign = signatory || "Authorized Signatory";
@@ -30,6 +74,7 @@ function buildOfferLetterHtml({ companyName, companyAddress, candidateName, cand
     "This offer is subject to satisfactory completion of background verification.",
     "Please bring your original documents (identity, education and, where applicable, experience records) on the date of joining.",
     prob ? `You will be on probation for ${probText} from the date of joining. Confirmation follows a satisfactory review of your performance.` : "",
+    ...(Array.isArray(o.extraTerms) ? o.extraTerms : []),
     "Please respond to this offer through your Talentera dashboard (Hiring Rounds). Your response is recorded against this letter.",
   ].filter(Boolean);
   return `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Offer Letter - ${esc(candidateName)}</title>
@@ -67,6 +112,7 @@ ol li{margin-bottom:8px;font-size:14.5px}
 .stamp{position:absolute;top:122px;right:40px;transform:rotate(-8deg);border:3px solid;border-radius:10px;padding:4px 16px;font:800 20px Helvetica,Arial,sans-serif;letter-spacing:.18em;opacity:.85;background:#fff}
 @media (max-width:640px){.band{flex-direction:column;align-items:flex-start;padding:22px}.refbox{text-align:left}.body{padding:26px 22px}.glance{grid-template-columns:1fr}.foot{padding:14px 22px}}
 @media print{body{background:#fff}.sheet{margin:0;box-shadow:none;border-radius:0;max-width:none}}
+${TEMPLATE_CSS[o.template] || ""}
 </style></head><body><div class="sheet">
 <div class="band">
   <div class="brand"><div class="mono">${mono}</div><div><div class="co">${esc(companyName)}</div>${companyAddress ? `<div class="addr">${esc(companyAddress)}</div>` : ""}</div></div>
@@ -85,6 +131,8 @@ ${stamp}
     <div class="tile"><small>Annual CTC</small><b>&#8377; ${esc(o.ctc)} LPA</b></div>
     <div class="tile"><small>Date of Joining (DOJ)</small><b>${esc(day(o.joinDate))}</b></div>
     <div class="tile"><small>Probation period</small><b>${esc(probText)}</b></div>
+    ${o.department ? `<div class="tile"><small>Department</small><b>${esc(o.department)}</b></div>` : ""}
+    ${o.validTill ? `<div class="tile"><small>Offer valid till</small><b>${esc(day(o.validTill))}</b></div>` : ""}
     ${o.workLocation ? `<div class="tile wide"><small>Work location</small><b>${esc(o.workLocation)}</b></div>` : ""}
   </div>
   <h2>Terms of this offer</h2>
@@ -121,4 +169,4 @@ function buildOfferEmailHtml({ name, companyName, role, ctc, joinDate, probation
   ${letterNo ? `<div style="font-size:12px;color:#94A3B8;margin-top:6px;">Letter reference: ${esc(letterNo)}</div>` : ""}`;
 }
 
-module.exports = { buildOfferLetterHtml, buildOfferEmailHtml, makeLetterNo, validateJoiningDate, day };
+module.exports = { TEMPLATES, TEMPLATE_LABEL, validateOfferProposal, offerExpired, buildOfferLetterHtml, buildOfferEmailHtml, makeLetterNo, validateJoiningDate, day };

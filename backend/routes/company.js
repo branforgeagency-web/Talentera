@@ -771,14 +771,14 @@ function formatCandidateForCompany(candidate, isKycVerified, plan, application =
     const maskedMobile = isKycVerified
       ? rawMobile
       : rawMobile
-      ? `${rawMobile.substring(0, 3)}****${rawMobile.slice(-2)} 🔒`
-      : "🔒 Contact Locked";
+      ? `${rawMobile.substring(0, 3)}****${rawMobile.slice(-2)}`
+      : "Contact Locked";
 
     const maskedEmail = isKycVerified
       ? rawEmail
       : rawEmail
-      ? `${rawEmail.substring(0, 2)}***@${rawEmail.split("@")[1] || "domain.com"} 🔒`
-      : "🔒 Contact Locked";
+      ? `${rawEmail.substring(0, 2)}***@${rawEmail.split("@")[1] || "domain.com"}`
+      : "Contact Locked";
 
     const scoring = calculateVerificationScore(candidate.completedStages || [], candidate);
     const canViewScoresAndCerts = Boolean(plan.viewCandidateScoresAndCerts);
@@ -1218,15 +1218,15 @@ router.put("/applications/:id/status", async (req, res) => {
         let notifType = "application_update";
 
         if (status === "shortlisted") {
-          notifTitle = `Shortlisted by ${companyName}! 🎯`;
+          notifTitle = `Shortlisted by ${companyName}!`;
           notifMsg = `Great news! Your application for "${roleTitle}" has been shortlisted by ${companyName}. Your assessment and interview rounds will appear under Hiring Rounds as the company schedules them.`;
           notifType = "application_shortlisted";
         } else if (status === "interviewing") {
-          notifTitle = `Interview Scheduled with ${companyName} 📅`;
+          notifTitle = `Interview Scheduled with ${companyName}`;
           notifMsg = `An interview has been scheduled with ${companyName} for "${roleTitle}". Check your Applications tab for details.`;
           notifType = "interview_scheduled";
         } else if (status === "hired") {
-          notifTitle = `Job Offer from ${companyName}! 🎉`;
+          notifTitle = `Job Offer from ${companyName}!`;
           notifMsg = `Congratulations! You have received a formal offer from ${companyName} for "${roleTitle}".`;
           notifType = "offer_received";
         } else if (status === "on_hold") {

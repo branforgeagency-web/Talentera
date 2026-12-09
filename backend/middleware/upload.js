@@ -60,6 +60,14 @@ const ALLOWED_MIME_TYPES = {
     "video/webm",
     "video/quicktime",
   ],
+  // A company's own offer-letter file (Word, HTML or PDF); see utils/offerTemplate.js
+  offerTemplate: [
+    "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    "text/html",
+    "application/xhtml+xml",
+    "application/pdf",
+    "application/octet-stream",
+  ],
   // Academy bulk student-roster upload, CSV, and general documents / passport uploads
   file: [
     "application/pdf",

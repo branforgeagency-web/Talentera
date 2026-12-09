@@ -13,6 +13,8 @@
  *  PANEL MEMBER side (a CompanyUser with role "panel_member"; the ONLY routes such a login can reach):
  *    GET  /panel/my-interviews          only the candidates allocated to them
  *    POST /panel/:id/feedback           scores + notes + recommendation + reason (+ final-selection recommendation)
+ *    GET  /panel/assessments            "Assessment" members only: submitted assessments to evaluate
+ *    POST /panel/assessments/:id/evaluate  { remarks }  sign off an assessment result
  *
  * Decisions (moving a candidate on, final approval, offer release) stay with the admin: a panel member only recommends.
  */
@@ -26,8 +28,27 @@ const { requireCompanyAuth } = require("../middleware/auth");
 const { sendTransactionalEmail, wrapEmailTemplate } = require("../utils/email");
 const { appUrl } = require("../utils/appUrl");
 const logger = require("../utils/logger");
-const { HR_CATEGORIES, MARK_MAX, DEFAULT_HR_CUTOFF, scoreHrAssessment } = require("../utils/hrQuestions");
+const { HR_CATEGORIES, MARK_MAX, DEFAULT_HR_CUTOFF, scoreHrAssessment, manualsOf } = require("../utils/hrQuestions");
 const { canAdmin, pushInbox } = require("../utils/companyAccess");
+const { memberCode, candidateCode } = require("../utils/ids");
+const { allocationEvents } = require("../utils/allocationHistory");
+const { buildCandidateHistory, offerStatusOf } = require("../utils/candidateHistory");
+const PW = require("../utils/panelWorkload");
+const Job = require("../models/Job");
+const HiringExam = require("../models/HiringExam");
+const ASM = require("../utils/assessments");
+
+/** jobId -> title (the company's published role first, then Job records). Never throws. */
+async function jobTitleMap(companyId, jobIds) {
+  const titles = {};
+  try {
+    const co = await Company.findById(companyId).select("jobId jdPublished stage9").lean();
+    if (co && co.jdPublished && co.jobId) titles[co.jobId] = (co.stage9 && co.stage9.roletitle) || "Untitled role";
+    const ids = [...new Set((jobIds || []).filter((id) => id && !titles[id]))];
+    if (ids.length) (await Job.find({ jobId: { $in: ids } }).select("jobId fields.roletitle").lean()).forEach((j) => { titles[j.jobId] = (j.fields && j.fields.roletitle) || "Untitled role"; });
+  } catch (_) { /* titles are cosmetic */ }
+  return titles;
+}
 const { eduDocsForCompany, eduDocsOf, eduUnlocked } = require("../utils/educationDocs");
 
 const router = express.Router();
@@ -51,25 +72,28 @@ const adminOnly = (req, res, next) => (req.companyUser && req.companyUser.role =
 const adminWrite = (req, res, next) => (canAdmin(req) ? next() : res.status(403).json({ message: "Only the company admin (or backup admin) can allocate candidates." }));
 const panelOnly = (req, res, next) => (req.companyUser && req.companyUser.role === "panel_member" ? next() : res.status(403).json({ message: "This page is for panel member logins." }));
 
+// `apps` stays the Technical / HR candidates (what allocation and reassignment work on); `load` also counts candidates a member holds in an extra round,
+// so a member's interview limit covers every interview they are asked to take.
 async function memberLoads(companyId) {
   const apps = await loadFlowApps(companyId);
-  const load = {};
-  apps.forEach((a) => { assignedIds(a).forEach((id) => { load[id] = (load[id] || 0) + 1; }); });
-  return { apps, load };
+  let extra = [];
+  try { extra = (await Application.find({ companyId, "hiring.stage": "custom" }).select("hiring.stage hiring.custom")) || []; } catch (e) { extra = []; }
+  return { apps, load: PW.loadMap([...apps, ...(Array.isArray(extra) ? extra : [])]) };
 }
 
 function memberJson(u, load) {
-  return { id: String(u._id), name: u.name, email: u.email, designation: u.designation || "", responsibility: u.responsibility || "", rounds: u.rounds || [], interviewLimit: u.interviewLimit || 0, assigned: load[String(u._id)] || 0, active: u.active !== false };
+  return { id: String(u._id), memberCode: memberCode(u._id), expertise: u.expertise || "", availability: u.availability || "", mobile: u.mobile || "", name: u.name, email: u.email, designation: u.designation || "", responsibility: u.responsibility || "", rounds: u.rounds || [], interviewLimit: u.interviewLimit || 0, assigned: load[String(u._id)] || 0, active: u.active !== false };
 }
 
 router.get("/members", requireCompanyAuth, adminOnly, async (req, res) => {
   try {
     const users = await CompanyUser.find({ companyId: req.companyId, role: "panel_member" }).sort({ name: 1 }).lean();
     const { apps, load } = await memberLoads(req.companyId);
+    const titles = await jobTitleMap(req.companyId, apps.map((a) => a.jobId));
     const waiting = apps.map((a) => {
       const h = a.hiring || {};
       const c = a.candidateId || {};
-      return { id: String(a._id), name: candName(c), city: c.stage1?.city || "", stage: h.stage, assignedMemberId: assignedId(a) || "", assignedMemberIds: assignedIds(a), assignedMemberName: namesOf(h.stage === "technical" ? h.technical : h.hr).join(", "), panelName: h.technical?.panelName || "" };
+      return { id: String(a._id), code: candidateCode(c._id), jobId: a.jobId || "", jobTitle: titles[a.jobId] || "", name: candName(c), city: c.stage1?.city || "", stage: h.stage, assignedMemberId: assignedId(a) || "", assignedMemberIds: assignedIds(a), assignedMemberName: namesOf(h.stage === "technical" ? h.technical : h.hr).join(", "), panelName: h.technical?.panelName || "" };
     });
     res.json({ members: users.map((u) => memberJson(u, load)), candidates: waiting });
   } catch (err) { logger.error(`Panel members list: ${err.message}`); res.status(500).json({ message: "Could not load panel members." }); }
@@ -196,6 +220,30 @@ router.post("/members/auto-assign", requireCompanyAuth, adminOnly, adminWrite, a
 });
 
 // What the panel recommended - shown to the admin before they decide.
+// GET /members/candidate/:id/history - one candidate's full round-wise record for the admin
+router.get("/members/candidate/:id/history", requireCompanyAuth, adminOnly, async (req, res) => {
+  try {
+    const app = await Application.findOne({ _id: req.params.id, companyId: req.companyId }).populate("candidateId");
+    if (!app) return res.status(404).json({ message: "Candidate not found." });
+    const titles = await jobTitleMap(req.companyId, [app.jobId]);
+    const hs = await HiringSetup.findOne({ companyId: req.companyId }).lean();
+    const jc = H.forJob(hs || {}, app.jobId);
+    const out = buildCandidateHistory(app, app.candidateId, titles[app.jobId] || "", { maxes: { technical: jc.technicalMaxMarks, hr: jc.hrMaxMarks } });
+    out.documents = { resume: require("../utils/resumeAccess").resumeOf(app.candidateId) ? { fileApi: `/company/hiring/applications/${app._id}/resume` } : null, education: eduDocsForCompany(app.candidateId, eduUnlocked(app), app._id) };
+    out.applicationId = String(app._id);
+    out.jobId = app.jobId || "";
+    res.json(out);
+  } catch (err) { logger.error(`Candidate history: ${err.message}`); res.status(500).json({ message: "Could not load the candidate history." }); }
+});
+
+// GET /members/allocation-history?member=<name> - every allocate / reassign / release event
+router.get("/members/allocation-history", requireCompanyAuth, adminOnly, async (req, res) => {
+  try {
+    const apps = await Application.find({ companyId: req.companyId, "hiring.audit.action": { $in: require("../utils/allocationHistory").ACTIONS } }).populate("candidateId", "stage1 email").lean();
+    res.json({ events: allocationEvents(apps, { memberName: req.query.member }) });
+  } catch (err) { logger.error(`Allocation history: ${err.message}`); res.status(500).json({ message: "Could not load the allocation history." }); }
+});
+
 router.get("/members/feedback", requireCompanyAuth, adminOnly, async (req, res) => {
   try {
     const apps = await Application.find({ companyId: req.companyId, "hiring.panelFeedback.0": { $exists: true } }).populate("candidateId", "stage1.fullName email");
@@ -208,19 +256,27 @@ router.get("/panel/my-interviews", requireCompanyAuth, panelOnly, async (req, re
   try {
     const me = String(req.companyUser._id);
     const [mine, setup] = await Promise.all([
-      Application.find({ companyId: req.companyId, $or: [{ "hiring.technical.assignedMemberId": me }, { "hiring.hr.assignedMemberId": me }, { "hiring.technical.assignedMemberIds": me }, { "hiring.hr.assignedMemberIds": me }] }).populate("candidateId"),
+      Application.find({ companyId: req.companyId, $or: [{ "hiring.technical.assignedMemberId": me }, { "hiring.hr.assignedMemberId": me }, { "hiring.technical.assignedMemberIds": me }, { "hiring.hr.assignedMemberIds": me }, { "hiring.custom.assignedMemberIds": me }] }).populate("candidateId"),
       HiringSetup.findOne({ companyId: req.companyId }).lean(),
     ]);
+    const titles = await jobTitleMap(req.companyId, mine.map((a) => a.jobId));
     const items = mine.map((a) => {
       const h = a.hiring || {}; const c = a.candidateId || {}; const s1 = c.stage1 || {};
-      const inT = idsOf(h.technical).includes(me), inH = idsOf(h.hr).includes(me);
-      const round = inT && h.stage === "technical" ? "technical" : inH && h.stage === "hr" ? "hr" : (inT ? "technical" : "hr");
-      const r = h[round] || {};
-      const myFeedback = (h.panelFeedback || []).filter((f) => f.memberId === me && f.round === round).slice(-1)[0] || null;
-      const allFeedback = (h.panelFeedback || []).filter((f) => f.memberId === me).map((f) => ({ round: f.round, recommendation: f.recommendation, reason: f.reason, pct: f.pct, final: !!f.recommendFinal, at: f.at }));
+      const inT = idsOf(h.technical).includes(me), inH = idsOf(h.hr).includes(me), inC = !!h.custom && idsOf(h.custom).includes(me);
+      // the round that is running now wins; otherwise the member's latest involvement
+      const round = inC && h.stage === "custom" ? "custom" : inT && h.stage === "technical" ? "technical" : inH && h.stage === "hr" ? "hr" : (inC ? "custom" : inT ? "technical" : "hr");
+      const r = (round === "custom" ? h.custom : h[round]) || {};
+      const cid = round === "custom" ? (h.custom && h.custom.roundId) || "" : "";
+      const sameRound = (f) => f.round === round && (round !== "custom" || f.roundId === cid);
+      const myFeedback = (h.panelFeedback || []).filter((f) => f.memberId === me && sameRound(f)).slice(-1)[0] || null;
+      const allFeedback = (h.panelFeedback || []).filter((f) => f.memberId === me).map((f) => ({ round: f.round, roundName: f.roundName || "", recommendation: f.recommendation, reason: f.reason, pct: f.pct, final: !!f.recommendFinal, at: f.at }));
       return {
-        id: String(a._id), round, active: h.stage === round,
-        candidate: { name: candName(c), city: s1.city || "", experience: s1.experience || "", degree: s1.degree || "", college: s1.collegeName || "", specialty: c.stage2?.specialty || c.rcmDomainSelection?.primaryDomain || "" },
+        id: String(a._id), round, active: h.stage === (round === "custom" ? "custom" : round) && (round !== "custom" || cid === ((h.custom && h.custom.roundId) || "")),
+        maxMarks: round === "custom" ? 100 : round === "hr" ? (Number(H.forJob(setup, a.jobId).hrMaxMarks) || 100) : (Number(H.forJob(setup, a.jobId).technicalMaxMarks) || 100),
+        roundName: round === "custom" ? ((h.custom && h.custom.name) || "Extra round") : round === "hr" ? "HR round" : "Technical round",
+        jobId: a.jobId || "", jobTitle: titles[a.jobId] || "",
+        durationMin: round === "custom" ? ((h.custom && h.custom.durationMin) || 30) : round === "hr" ? ((H.forJob(setup, a.jobId).hrDurationMin) || 30) : ((H.forJob(setup, a.jobId).technicalDurationMin) || 45),
+        candidate: { code: candidateCode(c._id), email: c.email || "", mobile: c.mobile || s1.mobile || "", hasResume: !!c.resumeUrl, name: candName(c), city: s1.city || "", experience: s1.experience || "", degree: s1.degree || "", college: s1.collegeName || "", specialty: c.stage2?.specialty || c.rcmDomainSelection?.primaryDomain || "" },
         examPct: h.exam?.pct ?? h.exam?.score ?? null,
         stage: h.stage,
         status: h.stage === "rejected" ? "rejected" : h.stage === "hold" ? "hold" : (h.stage === "approval" || h.stage === "offered") ? "selected" : "pending",
@@ -228,13 +284,39 @@ router.get("/panel/my-interviews", requireCompanyAuth, panelOnly, async (req, re
         finalApproval: h.stage === "offered" ? "offer released" : h.approval?.selected ? "selected by admin - offer pending" : h.stage === "approval" ? "waiting for admin approval" : "",
         offer: h.offer ? { status: h.offer.status, role: h.offer.role, joinDate: h.offer.joinDate } : null,
         hrAssessment: h.hr?.assessment ? { pct: h.hr.assessment.pct, total: h.hr.assessment.total, outOf: h.hr.assessment.outOf, passed: h.hr.assessment.passed } : null,
-        schedule: { mode: r.mode || r.interview?.mode || "", scheduledAt: r.scheduledAt || r.interview?.scheduledAt || null, meetingLink: r.meetingLink || r.interview?.meetingLink || "", office: r.office || "", joinOpen: h.stage === round && !r.interviewCompletedAt && !r.completedAt && !r.decision && !myFeedback },
+        schedule: { mode: r.mode || r.interview?.mode || "", scheduledAt: r.scheduledAt || r.interview?.scheduledAt || null, meetingLink: r.meetingLink || r.interview?.meetingLink || "", office: r.office || r.interview?.location || "", joinOpen: h.stage === round && !r.interviewCompletedAt && !r.completedAt && !r.decision && !myFeedback },
         hrManualQ: (h.hr && h.hr.questions && h.hr.questions.manual) || "",
+        hrManualQs: manualsOf(h.hr && h.hr.questions),
         myFeedback, allFeedback,
+        interviewStatus: myFeedback ? "Completed" : (r.panelStarts && r.panelStarts[me]) ? "In Progress" : "Scheduled",
+        ...(round === "custom" ? { passMark: Number(h.custom && h.custom.cutoffPct) || 60, adminOutcome: h.custom && h.custom.decision ? { decision: h.custom.decision, score: h.custom.score } : null } : {}),
+        startedAt: (r.panelStarts && r.panelStarts[me]) || null,
       };
     });
-    res.json({ member: { name: req.companyUser.name, responsibility: req.companyUser.responsibility || "", limit: req.companyUser.interviewLimit || 0 }, criteria: (setup && setup.scorecardCriteria) || [], hrCategories: HR_CATEGORIES, hrMarkMax: MARK_MAX, hrPassMark: Number(setup && setup.hrCutoffPct) > 0 ? Number(setup.hrCutoffPct) : DEFAULT_HR_CUTOFF, checklistQuestions: ((setup && setup.checklistQuestions) || []).slice(0, 10), qaQuestions: ((setup && setup.qaQuestions) || []).slice(0, 30).map((x) => ({ q: x.q, a: x.a })), cutoffs: { exam: (setup && setup.examCutoffPct) || 65, technical: (setup && setup.technicalCutoffPct) || 60, hr: (setup && setup.hrCutoffPct) || 60 }, items });
+    res.json({ member: { name: req.companyUser.name, responsibility: req.companyUser.responsibility || "", limit: req.companyUser.interviewLimit || 0 }, criteria: (setup && setup.scorecardCriteria) || [], hrCategories: HR_CATEGORIES, hrMarkMax: MARK_MAX, hrPassMark: Number(setup && setup.hrCutoffPct) > 0 ? Number(setup.hrCutoffPct) : DEFAULT_HR_CUTOFF, checklistQuestions: ((setup && setup.checklistQuestions) || []).slice(0, 10), qaQuestions: ((setup && setup.qaQuestions) || []).slice(0, 30).map((x) => ({ q: x.q, a: x.a })), cutoffs: { exam: (setup && setup.examCutoffPct) || 65, technical: (setup && setup.technicalCutoffPct) || 60, hr: (setup && setup.hrCutoffPct) || 60 }, durations: { technical: (setup && setup.technicalDurationMin) || 45, hr: (setup && setup.hrDurationMin) || 30 }, items });
   } catch (err) { logger.error(`My interviews: ${err.message}`); res.status(500).json({ message: "Could not load your interviews." }); }
+});
+
+// Start Interview: marks the member's interview for the candidate In Progress (the admin sees it in monitoring).
+router.post("/panel/:id/start", requireCompanyAuth, panelOnly, async (req, res) => {
+  try {
+    const me = String(req.companyUser._id);
+    const app = await Application.findOne({ _id: req.params.id, companyId: req.companyId });
+    if (!app) return res.status(404).json({ message: "Not found." });
+    const h = H.ensureHiring(app);
+    const round = h.stage === "hr" ? "hr" : h.stage === "custom" ? "custom" : "technical";
+    const r = round === "custom" ? h.custom : h[round];
+    if (!["technical", "hr", "custom"].includes(h.stage) || !idsOf(r).includes(me)) return res.status(403).json({ message: "This interview is not allocated to you." });
+    if ((h.panelFeedback || []).some((f) => f.memberId === me && f.round === round && (round !== "custom" || f.roundId === h.custom.roundId))) return res.json({ interviewStatus: "Completed" });
+    r.panelStarts = { ...(r.panelStarts || {}) };
+    if (!r.panelStarts[me]) {
+      r.panelStarts[me] = new Date().toISOString();
+      H.audit(app, req.companyUser.name || "Panel member", `${round === "hr" ? "HR" : round === "custom" ? h.custom.name : "Technical"} interview started`, "");
+      app.markModified("hiring");
+      await app.save();
+    }
+    res.json({ interviewStatus: "In Progress", startedAt: r.panelStarts[me] });
+  } catch (err) { logger.error(`Start interview: ${err.message}`); res.status(500).json({ message: "Could not start the interview." }); }
 });
 
 router.post("/panel/:id/feedback", requireCompanyAuth, panelOnly, async (req, res) => {
@@ -243,31 +325,48 @@ router.post("/panel/:id/feedback", requireCompanyAuth, panelOnly, async (req, re
     const app = await Application.findOne({ _id: req.params.id, companyId: req.companyId }).populate("candidateId");
     if (!app) return res.status(404).json({ message: "Not found." });
     const h = H.ensureHiring(app);
-    const round = req.body.round === "hr" ? "hr" : "technical";
-    if (h.stage !== round || !idsOf(h[round]).includes(me)) return res.status(403).json({ message: "This interview is not allocated to you." });
+    const round = req.body.round === "hr" ? "hr" : req.body.round === "custom" ? "custom" : "technical";
+    const roundObj = round === "custom" ? h.custom : h[round];
+    if (h.stage !== round || !idsOf(roundObj).includes(me)) return res.status(403).json({ message: "This interview is not allocated to you." });
+    const cRoundId = round === "custom" ? String(h.custom.roundId || "") : "";
     const recommendation = ["advance", "hold", "reject"].includes(req.body.recommendation) ? req.body.recommendation : null;
     if (!recommendation) return res.status(400).json({ message: "Choose Recommend next round, Hold or Reject." });
     const reason = String(req.body.reason || "").trim().slice(0, 800);
     if (reason.length < 5) return res.status(400).json({ message: "Please give the reason for your recommendation." });
     const notes = String(req.body.notes || "").trim().slice(0, 1500);
     const entries = Object.entries(req.body.scores || {}).map(([k, v]) => [String(k).replace(/\./g, "·").replace(/^\$/, "＄").slice(0, 120), Number(v)]);
-    if (round === "technical" && (!entries.length || entries.some(([, v]) => !Number.isFinite(v) || v < 0 || v > 10))) return res.status(400).json({ message: "Score every criterion from 0 to 10." });
+    if (round !== "hr" && (!entries.length || entries.some(([, v]) => !Number.isFinite(v) || v < 0 || v > 10))) return res.status(400).json({ message: "Score every criterion from 0 to 10." });
     // HR round: the same standardized scorecard the admin's HR form uses (5 mandatory categories + the optional manual question).
     let hrA = null;
     if (round === "hr") {
-      const scored = scoreHrAssessment(req.body, h.hr && h.hr.questions && h.hr.questions.manual);
+      const scored = scoreHrAssessment(req.body, h.hr && h.hr.questions);
       if (!scored.ok) return res.status(400).json({ message: scored.message });
       hrA = scored.data;
     }
     const pct = hrA ? hrA.pct : entries.length ? Math.round((entries.reduce((s, [, v]) => s + v, 0) / (entries.length * 10)) * 100) : null;
     // Same three scoring styles the admin scorecard has: drag sliders, 10-question yes/no checklist, interview Q&A.
-    const mode = round === "technical" && ["sliders", "checklist", "qa"].includes(req.body.mode) ? req.body.mode : "sliders";
+    const mode = round !== "hr" && ["sliders", "checklist", "qa"].includes(req.body.mode) ? req.body.mode : "sliders";
     const qa = mode === "qa" && Array.isArray(req.body.qa)
       ? req.body.qa.slice(0, 30).map((x) => ({ q: String((x && x.q) || "").slice(0, 300), a: String((x && x.a) || "").slice(0, 1000), note: String((x && x.note) || "").slice(0, 600), score: Number.isFinite(Number(x && x.score)) ? Math.min(10, Math.max(0, Number(x.score))) : null }))
       : undefined;
-    const fb = { memberId: me, memberName: req.companyUser.name, round, mode, scores: Object.fromEntries(entries), ...(qa ? { qa } : {}), ...(hrA ? { hrAssessment: hrA } : {}), pct, notes, recommendation, reason, recommendFinal: recommendation === "advance" && !!req.body.recommendFinal, at: new Date().toISOString() };
-    h.panelFeedback = (h.panelFeedback || []).filter((f) => !(f.memberId === me && f.round === round)).concat(fb);
-    if (round === "technical") {
+    // Pass mark: a panel member may still recommend "advance" below it, but the admin is told so the override is a conscious decision.
+    let passMark = null;
+    try {
+      const st = await HiringSetup.findOne({ companyId: req.companyId }).select("technicalCutoffPct hrCutoffPct jobConfigs").lean();
+      const jc = H.forJob(st, app.jobId);
+      passMark = round === "custom" ? (Number(h.custom.cutoffPct) > 0 ? Number(h.custom.cutoffPct) : 60) : round === "hr" ? (Number(jc.hrCutoffPct) > 0 ? Number(jc.hrCutoffPct) : DEFAULT_HR_CUTOFF) : (Number(jc.technicalCutoffPct) > 0 ? Number(jc.technicalCutoffPct) : 60);
+    } catch (_) { passMark = null; }
+    const belowPassMark = recommendation === "advance" && pct != null && passMark != null && pct < passMark;
+    const fb = { memberId: me, memberName: req.companyUser.name, round, ...(round === "custom" ? { roundId: cRoundId, roundName: h.custom.name } : {}), mode, ...(passMark != null ? { passMark, belowPassMark } : {}), scores: Object.fromEntries(entries), ...(qa ? { qa } : {}), ...(hrA ? { hrAssessment: hrA } : {}), pct, notes, recommendation, reason, recommendFinal: recommendation === "advance" && !!req.body.recommendFinal, at: new Date().toISOString() };
+    h.panelFeedback = (h.panelFeedback || []).filter((f) => !(f.memberId === me && f.round === round && (round !== "custom" || f.roundId === cRoundId))).concat(fb);
+    if (round === "custom") {
+      // The admin's Extra rounds tab reads these: each member's score and recommendation, plus the average.
+      const c = h.custom;
+      const prev = (c.panelScores || []).filter((x) => x.memberId !== me);
+      c.panelScores = prev.concat({ memberId: me, member: req.companyUser.name, mode, criteria: fb.scores, ...(qa ? { qa } : {}), pct, recommendation, reason, notes, at: fb.at });
+      c.avgScore = Math.round(c.panelScores.reduce((n, x) => n + (x.pct || 0), 0) / c.panelScores.length);
+      if (c.status !== "completed") c.status = "in_progress";
+    } else if (round === "technical") {
       // Same record the admin's Technical tab already reads, so scores and averages show up there too.
       const t = h.technical;
       t.scores = (t.scores || []).filter((s) => s.member !== req.companyUser.name);
@@ -281,7 +380,7 @@ router.post("/panel/:id/feedback", requireCompanyAuth, panelOnly, async (req, re
         panelAssessments: prev.filter((x) => x.memberId !== me).concat({ memberId: me, memberName: req.companyUser.name, ...hrA, recommendation, reason, notes, at: fb.at }),
       };
     }
-    H.audit(app, req.companyUser.name, `Panel feedback (${round})`, `${recommendation.toUpperCase()}${fb.recommendFinal ? " + recommended for final selection" : ""} - ${reason.slice(0, 120)}`);
+    H.audit(app, req.companyUser.name, `Panel feedback (${round})`, `${recommendation.toUpperCase()}${fb.recommendFinal ? " + recommended for final selection" : ""}${belowPassMark ? ` [BELOW PASS MARK: ${pct}% vs ${passMark}% - admin must confirm override]` : ""} - ${reason.slice(0, 120)}`);
     app.markModified("hiring");
     await app.save();
     res.json({ feedback: fb });
@@ -289,6 +388,86 @@ router.post("/panel/:id/feedback", requireCompanyAuth, panelOnly, async (req, re
 });
 
 // ---- panel member: notifications, student documents (HR round), admin instructions
+const assessmentOnly = (req, res, next) => (ASM.isAssessmentEvaluator(req.companyUser) ? next() : res.status(403).json({ message: "Only panel members with the Assessment responsibility can evaluate assessments." }));
+
+router.get("/panel/assessments", requireCompanyAuth, panelOnly, assessmentOnly, async (req, res) => {
+  try {
+    const [exams, apps] = await Promise.all([
+      HiringExam.find({ companyId: req.companyId }).select("title type maxMarks").lean(),
+      Application.find({ companyId: req.companyId, "hiring.exam.allocatedAt": { $exists: true, $ne: null } }).populate("candidateId", "email stage1").lean(),
+    ]);
+    const meta = Object.fromEntries(exams.map((x) => [String(x._id), x]));
+    const rows = apps.map((a) => {
+      const r = ASM.resultRow(a, meta[a.hiring.exam.examId] || {});
+      if (!r) return null;
+      const e = a.hiring.exam;
+      return { ...r, code: candidateCode(r.candidateId), jobId: a.jobId || "", scorable: ASM.panelScorable(e), status: e.completedAt ? "Completed" : e.startedAt ? "In progress" : "Scheduled", conductedBy: e.conductedBy || "" };
+    }).filter(Boolean)
+      .sort((x, y) => (x.evaluation === y.evaluation ? String(y.completedAt || "").localeCompare(String(x.completedAt || "")) : x.evaluation === "Pending evaluation" ? -1 : 1));
+    res.json({ rows, pending: rows.filter((r) => r.evaluation === "Pending evaluation" || (r.scorable && r.status !== "Completed")).length });
+  } catch (err) { logger.error(`Panel assessments: ${err.message}`); res.status(500).json({ message: "Could not load assessments." }); }
+});
+
+router.post("/panel/assessments/:id/evaluate", requireCompanyAuth, panelOnly, assessmentOnly, async (req, res) => {
+  try {
+    const app = await Application.findOne({ _id: req.params.id, companyId: req.companyId });
+    const e = app && app.hiring && app.hiring.exam;
+    if (!e || !e.completedAt) return res.status(400).json({ message: "This assessment has not been submitted yet." });
+    if (e.evaluatedAt) return res.json({ already: true, evaluatedBy: e.evaluatedBy || "" });
+    const by = req.companyUser.name || req.companyUser.email;
+    e.evaluatedAt = new Date().toISOString(); e.evaluatedBy = by;
+    if (!e.reviewOpenedAt) e.reviewOpenedAt = e.evaluatedAt;
+    e.evaluationRemarks = String(req.body.remarks || "").replace(/\s+/g, " ").trim().slice(0, 500);
+    H.audit(app, by, "Assessment evaluated", `${e.score}%${e.evaluationRemarks ? ` - ${e.evaluationRemarks}` : ""}`);
+    app.markModified("hiring");
+    await app.save();
+    res.json({ evaluatedBy: by });
+  } catch (err) { logger.error(`Evaluate assessment: ${err.message}`); res.status(500).json({ message: "Could not save the evaluation." }); }
+});
+
+// Start an assessment the candidate does not take on Talentera (communication / AI-video / on-site): marks it In progress.
+router.post("/panel/assessments/:id/start", requireCompanyAuth, panelOnly, assessmentOnly, async (req, res) => {
+  try {
+    const app = await Application.findOne({ _id: req.params.id, companyId: req.companyId });
+    const e = app && app.hiring && app.hiring.exam;
+    if (!e || !e.allocatedAt) return res.status(404).json({ message: "This assessment is not allocated." });
+    if (!ASM.panelScorable(e)) return res.status(400).json({ message: "The candidate takes this assessment on Talentera. You can evaluate it once it is submitted." });
+    if (e.completedAt) return res.status(400).json({ message: "This assessment is already completed." });
+    if (!e.startedAt) {
+      const by = req.companyUser.name || req.companyUser.email;
+      e.startedAt = new Date().toISOString(); e.conductedBy = by;
+      H.audit(app, by, "Assessment started", e.title || "");
+      app.markModified("hiring");
+      await app.save();
+    }
+    res.json({ status: "In progress" });
+  } catch (err) { logger.error(`Start assessment: ${err.message}`); res.status(500).json({ message: "Could not start the assessment." }); }
+});
+
+// Submit the marks for such an assessment; the result flows to the candidate's pipeline exactly like an auto-graded one.
+router.post("/panel/assessments/:id/submit", requireCompanyAuth, panelOnly, assessmentOnly, async (req, res) => {
+  try {
+    const app = await Application.findOne({ _id: req.params.id, companyId: req.companyId }).populate("candidateId", "email stage1");
+    const e = app && app.hiring && app.hiring.exam;
+    if (!e || !e.allocatedAt) return res.status(404).json({ message: "This assessment is not allocated." });
+    if (!ASM.panelScorable(e)) return res.status(400).json({ message: "The candidate takes this assessment on Talentera - it is graded automatically." });
+    if (e.completedAt) return res.status(400).json({ message: "This assessment already has a result." });
+    const examDoc = e.examId && /^[a-f0-9]{24}$/i.test(String(e.examId)) ? await HiringExam.findById(e.examId).select("maxMarks").lean() : null;
+    const maxMarks = Number(examDoc && examDoc.maxMarks) || 100;
+    const marks = Number(req.body.marks);
+    if (!Number.isFinite(marks) || marks < 0 || marks > maxMarks) return res.status(400).json({ message: `Enter marks between 0 and ${maxMarks}.` });
+    const remarks = String(req.body.remarks || "").replace(/\s+/g, " ").trim().slice(0, 500);
+    if (remarks.length < 3) return res.status(400).json({ message: "Add your remarks on the candidate's performance." });
+    const by = req.companyUser.name || req.companyUser.email;
+    const now = new Date().toISOString();
+    e.startedAt = e.startedAt || now; e.conductedBy = e.conductedBy || by;
+    e.evaluatedAt = now; e.evaluatedBy = by; e.evaluationRemarks = remarks; e.marks = marks; e.maxMarks = maxMarks;
+    const score = Math.round((marks / maxMarks) * 100);
+    const exam = await require("./hiring").completeExam(app, { score, source: e.source, by });
+    res.json({ score, passed: !!exam.passed, stage: app.hiring.stage });
+  } catch (err) { logger.error(`Submit assessment: ${err.message}`); res.status(500).json({ message: "Could not save the assessment result." }); }
+});
+
 router.get("/panel/notifications", requireCompanyAuth, panelOnly, async (req, res) => {
   try {
     const u = await CompanyUser.findById(req.companyUser._id).select("inbox").lean();
@@ -315,6 +494,20 @@ async function hrDocsAccess(req) {
   if (!kyc || !eduUnlocked(app)) return { error: [403, "Documents are not unlocked yet."] };
   return { app, cand: app.candidateId };
 }
+// GET /panel/:id/resume - only the panel member allocated to this candidate in the current round
+router.get("/panel/:id/resume", requireCompanyAuth, panelOnly, require("../utils/lightLimiter").lightLimiter({ keyFn: (r) => `${r.companyId}:${r.companyUser?._id}` }), async (req, res) => {
+  try {
+    const me = String(req.companyUser._id);
+    const app = await Application.findOne({ _id: req.params.id, companyId: req.companyId }).populate("candidateId", "resumeUrl resumeFileName stage7");
+    const h = app && app.hiring;
+    if (!app || !h || ![...ROUND_STAGES, "custom"].includes(h.stage) || !idsOf(h.stage === "custom" ? h.custom : h[ownerKey(h.stage)]).includes(me)) return res.status(403).json({ message: "This candidate is not allocated to you." });
+    const company = await Company.findById(req.companyId).select("kycStatus kycVerifiedAt").lean();
+    if (!(company && (company.kycStatus === "verified" || company.kycVerifiedAt))) return res.status(403).json({ message: "Resumes open once the company KYC is complete." });
+    const sent = await require("../utils/resumeAccess").sendResume(res, app.candidateId);
+    if (sent) { H.audit(app, `${req.companyUser.name} (panel)`, "Viewed resume", ""); app.markModified("hiring"); await app.save().catch(() => {}); }
+  } catch (err) { if (!res.headersSent) res.status(500).json({ message: "Could not open the resume." }); }
+});
+
 router.get("/panel/:id/education-docs", requireCompanyAuth, panelOnly, async (req, res) => {
   try {
     const a = await hrDocsAccess(req);
@@ -363,7 +556,9 @@ router.get("/members/dashboard", requireCompanyAuth, adminOnly, async (req, res)
       HiringSetup.findOne({ companyId: req.companyId }).select("workflow technicalCutoffPct").lean(),
     ]);
     const inFlow = apps.filter((a) => a.hiring && a.hiring.stage);
-    const stages = { exam: 0, technical: 0, hr: 0, approval: 0, offered: 0, hold: 0, rejected: 0 };
+    const stages = { exam: 0, technical: 0, hr: 0, custom: 0, approval: 0, offered: 0, hold: 0, rejected: 0 };
+    const customDoneOf = (a) => Object.keys((a.hiring && a.hiring.customDone) || {}).length;
+    const customsOf = (a) => { const h = a.hiring || {}; const m = { ...(h.customDone || {}) }; if (h.custom && h.custom.roundId && !m[h.custom.roundId]) m[h.custom.roundId] = h.custom; return Object.values(m).filter(Boolean); };
     inFlow.forEach((a) => { if (stages[a.hiring.stage] !== undefined) stages[a.hiring.stage] += 1; });
     const awaitingApproval = inFlow.filter((a) => a.hiring.stage === "approval" && !a.hiring.approval?.selected);
     const awaitingOffer = inFlow.filter((a) => a.hiring.stage === "approval" && a.hiring.approval?.selected);
@@ -374,32 +569,68 @@ router.get("/members/dashboard", requireCompanyAuth, adminOnly, async (req, res)
       let allocated = 0, pendingFeedback = 0, conducted = 0; const rec = { advance: 0, hold: 0, reject: 0 };
       inFlow.forEach((a) => {
         const h = a.hiring;
-        if (assignedIds(a).includes(id)) { allocated += 1; if (!(h.panelFeedback || []).some((f) => f.memberId === id && f.round === h.stage)) pendingFeedback += 1; }
+        if (PW.workloadIds(a).includes(id)) { allocated += 1; if (!PW.hasFeedback(a, id)) pendingFeedback += 1; }
         (h.panelFeedback || []).filter((f) => f.memberId === id).forEach((f) => { conducted += 1; if (rec[f.recommendation] !== undefined) rec[f.recommendation] += 1; });
       });
-      return { id, name: u.name, responsibility: u.responsibility || "", rounds: u.rounds || [], limit: u.interviewLimit || 0, active: u.active !== false, allocated, interviewsConducted: conducted, pendingFeedback, recommendations: rec };
+      const completed = (inFlow.filter((a) => (a.hiring.panelFeedback || []).some((f) => f.memberId === id))).length;
+      return { id, memberCode: memberCode(u._id), name: u.name, responsibility: u.responsibility || "", expertise: u.expertise || "", availability: u.availability || "", rounds: u.rounds || [], limit: u.interviewLimit || 0, active: u.active !== false, allocated, interviewsConducted: conducted, interviewsPending: pendingFeedback, candidatesCompleted: completed, pendingFeedback, recommendations: rec };
     });
 
+    const titles = await jobTitleMap(req.companyId, inFlow.map((a) => a.jobId));
+    const nameById = Object.fromEntries(users.map((u) => [String(u._id), u.name]));
     const rows = inFlow.map((a) => {
       const h = a.hiring; const t = h.technical || {}; const hr = h.hr || {};
       const outcome = h.stage === "rejected" ? "Rejected" : h.stage === "hold" ? "On hold" : h.stage === "offered" ? "Offer released" : h.approval?.selected ? "Selected - offer pending" : h.stage === "approval" ? "Awaiting final approval" : "In progress";
       const reason = (h.stage === "rejected" && (h.rejection?.reason || hr.decisionReason)) || (h.stage === "hold" && (hr.decisionReason || hr.notes)) || ((h.approval?.selected || h.stage === "offered" || h.stage === "approval") && hr.decisionReason) || "";
       return {
-        id: String(a._id), name: candName(a.candidateId), stage: h.stage, outcome, reason,
+        id: String(a._id), code: candidateCode(a.candidateId && a.candidateId._id), name: candName(a.candidateId), stage: h.stage, outcome, reason,
+        jobId: a.jobId || "", jobTitle: titles[a.jobId] || "", offerStatus: offerStatusOf(h),
+        interviewDates: [t.scheduledAt || (t.interview && t.interview.scheduledAt), (hr.interview && hr.interview.scheduledAt) || hr.scheduledAt, ...customsOf(a).map((c) => c.interview && c.interview.scheduledAt)].filter(Boolean),
+        rounds: [...(h.technical ? ["technical"] : []), ...(h.hr && (h.hr.assignedMemberId || (h.hr.assignedMemberIds || []).length || h.hr.status) ? ["hr"] : []), ...(customsOf(a).length ? ["custom"] : [])],
         rejectedAt: h.stage === "rejected" ? h.rejection?.round || "" : "",
         examPct: h.exam?.score ?? null, technicalPct: t.avgScore ?? null,
-        interviewers: [...new Set([...namesOf(t), ...namesOf(hr)])],
-        recommendations: (h.panelFeedback || []).map((f) => ({ member: f.memberName, round: f.round, recommendation: f.recommendation, reason: f.reason, pct: f.pct, final: !!f.recommendFinal })),
+        interviewers: [...new Set([...namesOf(t), ...namesOf(hr), ...customsOf(a).flatMap((c) => namesOf(c))])],
+        recommendations: (h.panelFeedback || []).map((f) => ({ member: f.memberName, round: f.round, recommendation: f.recommendation, reason: f.reason, pct: f.pct, final: !!f.recommendFinal, at: f.at || f.submittedAt || f.createdAt || null })),
+        activeRound: ["technical", "hr", "custom"].includes(h.stage) ? h.stage : "",
+        activeRoundName: h.stage === "custom" ? ((h.custom && h.custom.name) || "Extra round") : "",
+        // Panel members allocated for the current round (Technical, HR or an extra round) who have not submitted their evaluation yet.
+        pendingMembers: ["technical", "hr", "custom"].includes(h.stage) ? PW.workloadIds(a).filter((mid) => !PW.hasFeedback(a, mid)).map((mid) => nameById[mid] || "Panel member") : [],
+        // What the admin needs to book (or re-book) the current round's interview from the Interview Scheduling screen.
+        slot: h.stage === "technical"
+          ? { round: "technical", booked: !!t.panelId, at: t.scheduledAt || null, mode: t.mode || "", meetingLink: t.meetingLink || "", locked: !!(t.interviewCompletedAt || (t.scores || []).length) }
+          : h.stage === "hr"
+            ? { round: "hr", booked: !!(hr.interview && hr.interview.scheduledAt), at: (hr.interview && hr.interview.scheduledAt) || null, mode: (hr.interview && hr.interview.mode) || "", meetingLink: (hr.interview && hr.interview.meetingLink) || "", phone: (hr.interview && hr.interview.phone) || "", hrType: (hr.interview && hr.interview.type) || "standard", locked: false }
+            : null,
+        schedule: [
+          ...((t.scheduledAt || t.interview?.scheduledAt) ? [{ round: "technical", at: t.scheduledAt || t.interview.scheduledAt, interviewers: namesOf(t) }] : []),
+          ...(((hr.interview && hr.interview.scheduledAt) || hr.scheduledAt) ? [{ round: "hr", at: (hr.interview && hr.interview.scheduledAt) || hr.scheduledAt, interviewers: namesOf(hr) }] : []),
+          ...customsOf(a).filter((c) => c.interview && c.interview.scheduledAt).map((c) => ({ round: "custom", roundName: c.name || "Extra round", at: c.interview.scheduledAt, interviewers: namesOf(c) })),
+        ],
       };
     });
     const total = inFlow.length;
+    const interviewsScheduled = inFlow.filter((a) => a.hiring.technical?.scheduledAt || a.hiring.technical?.interview?.scheduledAt || a.hiring.hr?.interview?.scheduledAt || a.hiring.hr?.scheduledAt || customsOf(a).some((c) => c.interview && c.interview.scheduledAt)).length;
+    const extraCompleted = inFlow.reduce((n, a) => n + customDoneOf(a), 0);
+    const offersGenerated = inFlow.filter((a) => a.hiring.offer).length;
     res.json({
+      overview: {
+        jobOpenings: new Set(inFlow.map((a) => a.jobId).filter(Boolean)).size,
+        shortlisted: total,
+        allocated: inFlow.filter((a) => PW.workloadIds(a).length).length,
+        panelMembersAssigned: members.filter((m) => m.allocated > 0).length,
+        interviewsScheduled,
+        interviewsCompleted: inFlow.filter((a) => a.hiring.technical?.completedAt).length + inFlow.filter((a) => a.hiring.hr?.completedAt).length + extraCompleted,
+        selected: selected.length, rejected: stages.rejected, onHold: stages.hold,
+        pendingAdminApprovals: awaitingApproval.length,
+        offerLettersGenerated: offersGenerated,
+        offerLettersPending: awaitingOffer.length,
+      },
       workflow: setup?.workflow || { exam: true, technical: true, hr: true },
       totals: {
         candidates: total,
-        allocated: inFlow.filter((a) => assignedIds(a).length).length,
+        allocated: inFlow.filter((a) => PW.workloadIds(a).length).length,
         interviewsConducted: members.reduce((s, m) => s + m.interviewsConducted, 0),
-        sessionsCompleted: inFlow.filter((a) => a.hiring.technical?.completedAt).length + inFlow.filter((a) => a.hiring.hr?.completedAt).length,
+        sessionsCompleted: inFlow.filter((a) => a.hiring.technical?.completedAt).length + inFlow.filter((a) => a.hiring.hr?.completedAt).length + extraCompleted,
         selected: selected.length, rejected: stages.rejected, onHold: stages.hold,
         awaitingFinalApproval: awaitingApproval.length, awaitingOfferLetters: awaitingOffer.length, offersReleased: stages.offered,
         progressPct: total ? Math.round(((stages.offered + stages.rejected + stages.hold) / total) * 100) : 0,

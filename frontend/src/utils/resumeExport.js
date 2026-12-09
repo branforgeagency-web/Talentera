@@ -45,6 +45,7 @@ export async function exportResumePdf(element, candidateName = "Candidate") {
           clonedEl.style.boxShadow = "none";
           clonedEl.style.margin = "0";
         }
+        clonedDoc.querySelectorAll("[data-no-pdf]").forEach((el) => el.remove()); // Edit buttons never appear in the exported file
         const root = clonedDoc.querySelector("[data-pdf-root]");
         if (root) {
           const out = collectBreakBlockers(clonedDoc, root, pageAspect);

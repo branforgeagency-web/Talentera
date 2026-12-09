@@ -106,16 +106,16 @@ async function buildContent(candidate, shared) {
 function buildEmail(c) {
   const jobRows = c.jobs.map((j) => `
     <div style="border:1px solid #E2E8F0;border-radius:10px;padding:10px 14px;margin:8px 0;">
-      <div style="font-size:14px;font-weight:800;color:#0A1F3D;">${esc(j.title)}${j.preferred ? ' <span style="background:#EEF2FF;color:#4338CA;font-size:10.5px;padding:2px 7px;border-radius:999px;">📍 your city</span>' : ""}</div>
+      <div style="font-size:14px;font-weight:800;color:#0A1F3D;">${esc(j.title)}${j.preferred ? ' <span style="background:#EEF2FF;color:#4338CA;font-size:10.5px;padding:2px 7px;border-radius:999px;">your city</span>' : ""}</div>
       <div style="font-size:12.5px;color:#475569;margin-top:3px;">${esc([j.companyName, j.location, j.workMode, j.salary].filter(Boolean).join(" · "))}</div>
     </div>`).join("");
   const body = `
     <p style="color:#334155;font-size:14px;line-height:1.6;">Hi ${esc(c.name)}, here is your Talentera update.</p>
-    ${c.jobs.length ? `<h3 style="font-size:15px;color:#0A1F3D;margin:16px 0 4px;">💼 New job openings for you</h3>${jobRows}
+    ${c.jobs.length ? `<h3 style="font-size:15px;color:#0A1F3D;margin:16px 0 4px;">New job openings for you</h3>${jobRows}
       <a href="${APP_URL}/jobs" style="display:inline-block;background:#F5B41A;color:#0F172A;text-decoration:none;font-weight:800;font-size:13px;padding:9px 18px;border-radius:10px;margin-top:6px;">Browse all jobs →</a>` : ""}
-    ${c.companyNames.length ? `<h3 style="font-size:15px;color:#0A1F3D;margin:18px 0 4px;">🏢 New hiring companies</h3><p style="color:#334155;font-size:13.5px;">${esc(c.companyNames.join(", "))} joined Talentera recently.</p>` : ""}
-    <h3 style="font-size:15px;color:#0A1F3D;margin:18px 0 4px;">🎓 Training &amp; profile</h3><p style="color:#334155;font-size:13.5px;line-height:1.55;">${esc(c.training)}</p>
-    ${c.reminders.length ? `<h3 style="font-size:15px;color:#0A1F3D;margin:18px 0 4px;">⏰ Reminders</h3>${c.reminders.map((r) => `<p style="color:#334155;font-size:13.5px;margin:4px 0;">• ${esc(r)}</p>`).join("")}` : ""}
+    ${c.companyNames.length ? `<h3 style="font-size:15px;color:#0A1F3D;margin:18px 0 4px;">New hiring companies</h3><p style="color:#334155;font-size:13.5px;">${esc(c.companyNames.join(", "))} joined Talentera recently.</p>` : ""}
+    <h3 style="font-size:15px;color:#0A1F3D;margin:18px 0 4px;">Training &amp; profile</h3><p style="color:#334155;font-size:13.5px;line-height:1.55;">${esc(c.training)}</p>
+    ${c.reminders.length ? `<h3 style="font-size:15px;color:#0A1F3D;margin:18px 0 4px;">Reminders</h3>${c.reminders.map((r) => `<p style="color:#334155;font-size:13.5px;margin:4px 0;">• ${esc(r)}</p>`).join("")}` : ""}
     <p style="color:#94A3B8;font-size:11px;margin-top:20px;">You get these updates twice a week. Turn them off any time in Dashboard → Settings → Notifications.</p>`;
   return { subject: c.jobs.length ? `${c.jobs.length} new job${c.jobs.length === 1 ? "" : "s"} for you on Talentera` : "Your Talentera update", html: wrapEmailTemplate("Your Talentera update", body) };
 }

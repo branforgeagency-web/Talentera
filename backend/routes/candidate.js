@@ -18,6 +18,7 @@ const { EDU_TYPES } = require("../utils/educationDocs");
 const { calculateVerificationScore, isExperiencedCandidate } = require("../utils/verificationScore");
 const passport = require("../utils/experiencedPassport");
 const profileUtil = require("../utils/fresherToExperienced");
+const { careerReadiness } = require("../utils/careerReadiness");
 
 // Experienced candidates don't take the Stage 4 Assessment (their score comes from certifications),
 // so Stage 4 is marked as not-required/complete for them. Returns true when the document changed.
@@ -46,6 +47,7 @@ const { processAadhaarFile } = require("../utils/ekyc");
 const { evaluateAiVideoAssessment } = require("../utils/aiAssessment");
 const { getMessiTurn, computeHeuristicAnswerEvaluation, generateCareerObjective } = require("../utils/claudeInterview");
 const { buildFreshAiInterviewSession, finalizeAiInterviewSession, getDomainQueryAliases } = require("../utils/aiInterviewSession");
+const { applyProctorEvent } = require("../utils/proctorEvents");
 const { sendTransactionalEmail, wrapEmailTemplate } = require("../utils/email");
 const { emitAcademyEvent } = require("../utils/academyEvents");
 const { verifyCertAuthenticity } = require("../utils/certAuthenticityVerifier");
@@ -104,6 +106,14 @@ function isLiveChartExemptDomain(candidate) {
 // A candidate must hold a verification score of at least 75% before they're
 // allowed to search or apply for jobs — enforced below in POST /apply/:jobId.
 const JOB_SEARCH_MIN_SCORE = 75;
+
+// Career Readiness (stages 4-6, done from the dashboard after Initial Registration) gates job access for freshers.
+function readinessOf(candidate) {
+  return careerReadiness(candidate, {
+    isExperienced: isExperiencedCandidate(candidate),
+    stage6Optional: isSelfTrainedCandidate(candidate) || isLiveChartExemptDomain(candidate),
+  });
+}
 
 // GET /api/candidate/profile
 router.get("/profile", async (req, res) => {
@@ -547,6 +557,21 @@ router.get("/passport", async (req, res) => {
   try {
     const candidate = await loadExperienced(req, res);
     if (!candidate) return;
+    // Sync Initial Registration (Stages 1-3) into experienced passport drafts so Work Experience
+    // pre-populates identity/education/certs and recognizes Initial Registration completion.
+    const placements = await profileUtil.loadPlacements(candidate);
+    const prevDone = JSON.stringify(candidate.experienced?.completed || []);
+    const filled = profileUtil.syncInitialRegToExperienced(candidate, placements);
+    // Employment History -> Employment Timeline, once: covers accounts switched before this existed and jobs added
+    // later. A flag stops it re-adding entries the candidate deliberately removed from the timeline.
+    let timelineChanged = false;
+    if (!candidate.experienced?.employmentPrefilled) {
+      profileUtil.mergeEmploymentIntoPassport(candidate);
+      timelineChanged = Boolean(candidate.experienced?.employmentPrefilled);
+    }
+    if (filled > 0 || timelineChanged || JSON.stringify(candidate.experienced?.completed || []) !== prevDone) {
+      await candidate.save();
+    }
     res.json(passportPayload(candidate));
   } catch (err) {
     logger.error(`Passport fetch error: ${err.message}`);
@@ -601,12 +626,18 @@ router.put("/passport/stage/:n", async (req, res) => {
     const data = passport.normalizeStage(n, req.body?.data, px.uploads);
     passport.enforceIdLock(n, data, px.stages?.[n]); // before validation: a client can never claim "verified"
     const done = new Set(px.completed || []);
+    const regDone = [1, 2, 3].every((s) => (candidate.completedStages || []).includes(s));
     if (!isDraft) {
-      for (let i = 1; i < n; i++) {
-        if (!done.has(i)) return res.status(400).json({ message: `Complete Stage ${i} before Stage ${n}.` });
+      if (n >= 3 && !regDone && !(done.has(1) && done.has(2))) {
+        return res.status(400).json({ message: "Complete all 3 Initial Registration stages before saving Work Experience." });
+      }
+      if (n < 3) {
+        for (let i = 1; i < n; i++) {
+          if (!done.has(i)) return res.status(400).json({ message: `Complete Stage ${i} before Stage ${n}.` });
+        }
       }
       // validate against the merged view so cross-stage lookups (e.g. stage 3 proof) see the fresh data
-      const errors = passportTestMode() ? [] : passport.validateStage(n, data, px.uploads);
+      const errors = passportTestMode() ? [] : passport.validateStage(n, data, px.uploads, candidate);
       if (errors.length) return res.status(400).json({ message: errors[0], errors });
     }
 
@@ -633,11 +664,15 @@ router.post("/passport/publish", async (req, res) => {
     if (!candidate) return;
     const px = candidate.experienced;
     const done = new Set(px.completed || []);
-    for (let i = 1; i <= 7; i++) {
-      if (!done.has(i)) return res.status(400).json({ message: `Complete Stage ${i} before publishing your Career Passport.` });
+    const regDone = [1, 2, 3].every((s) => (candidate.completedStages || []).includes(s));
+    if (!regDone && !(done.has(1) && done.has(2))) {
+      return res.status(400).json({ message: "Complete all 3 Initial Registration stages before publishing your Career Passport." });
+    }
+    for (const i of [3, 4, 7]) {
+      if (!done.has(i)) return res.status(400).json({ message: `Complete Stage ${i} in Work Experience before publishing your Career Passport.` });
     }
     const data = passport.normalizeStage(8, req.body?.data, px.uploads);
-    const errors = passportTestMode() ? [] : passport.validateStage(8, data, px.uploads);
+    const errors = passportTestMode() ? [] : passport.validateStage(8, data, px.uploads, candidate);
     if (errors.length) return res.status(400).json({ message: errors[0], errors });
 
     px.stages = { ...(px.stages || {}), 8: data };
@@ -677,12 +712,13 @@ router.put("/stage/:n", async (req, res) => {
     const candidate = await Candidate.findById(req.candidateId);
     if (!candidate) return res.status(404).json({ message: "Candidate profile not found." });
 
-    if (isExperiencedCandidate(candidate)) {
-      return res.status(400).json({ message: "Experienced candidates complete the Career Passport. Use /api/candidate/passport." });
-    }
-
     if (stageNum > 1 && !candidate.completedStages.includes(1)) {
       return res.status(400).json({ message: "You must complete and save Stage 1 (Identity & Basics) before filling higher stages." });
+    }
+
+    // Experienced candidates are exempt from the Talentera Assessment (Stage 4): their proof is their work history.
+    if (stageNum === 4 && isExperiencedCandidate(candidate)) {
+      return res.status(403).json({ message: "Experienced candidates don't take the assessment." });
     }
 
     // Strict Per-Stage Field Validation: Block completion if required fields are missing
@@ -1394,6 +1430,9 @@ router.put("/stage/:n", async (req, res) => {
       candidate.completedStages.push(stageNum);
     }
     ensureStage4ExemptForExperienced(candidate);
+    if (isExperiencedCandidate(candidate) && stageNum <= 3) {
+      profileUtil.syncInitialRegToExperienced(candidate);
+    }
     await candidate.save();
 
     const scoring = calculateVerificationScore(candidate.completedStages, candidate);
@@ -2034,6 +2073,10 @@ router.post("/ai-interview/start", async (req, res) => {
     if (!candidate.completedStages.includes(1)) {
       return res.status(400).json({ message: "You must complete Stage 1 before starting the AI Interview." });
     }
+    // Experienced candidates have no AI Mock Interview (their Stage 5 is the self-introduction alone).
+    if (isExperiencedCandidate(candidate)) {
+      return res.status(403).json({ message: "Experienced candidates don't take the AI mock interview." });
+    }
 
     const existing = candidate.stage8?.aiInterview;
     const retake = Boolean(req.body?.retake);
@@ -2084,6 +2127,7 @@ router.post("/ai-interview/turn", async (req, res) => {
 
     if (req.body?.proctorLogs && typeof req.body.proctorLogs === "object") {
       session.proctorLogs = {
+        ...(session.proctorLogs || {}),
         tabSwitches: Number(req.body.proctorLogs.tabSwitches) || session.proctorLogs?.tabSwitches || 0,
         focusLosses: Number(req.body.proctorLogs.focusLosses) || session.proctorLogs?.focusLosses || 0,
       };
@@ -2226,6 +2270,7 @@ router.post("/ai-interview/end", async (req, res) => {
 
     if (req.body?.proctorLogs && typeof req.body.proctorLogs === "object") {
       session.proctorLogs = {
+        ...(session.proctorLogs || {}),
         tabSwitches: Number(req.body.proctorLogs.tabSwitches) || session.proctorLogs?.tabSwitches || 0,
         focusLosses: Number(req.body.proctorLogs.focusLosses) || session.proctorLogs?.focusLosses || 0,
       };
@@ -2238,6 +2283,39 @@ router.post("/ai-interview/end", async (req, res) => {
   } catch (err) {
     logger.error(`AI Interview end error: ${err.message}`);
     res.status(500).json({ message: err.message || "Failed to end AI Interview." });
+  }
+});
+
+// POST /api/candidate/ai-interview/proctor-event - body: { type }
+// The browser reports one event per violation episode (someone else in the frame, movement behind the
+// candidate, face missing, looking away, tab switch). Counts are stored with the session for the report; once
+// the serious ones (extra people, background movement) reach the limit the interview is ended.
+router.post("/ai-interview/proctor-event", async (req, res) => {
+  try {
+    const candidate = await Candidate.findById(req.candidateId);
+    if (!candidate) return res.status(404).json({ message: "Candidate profile not found." });
+    const session = candidate.stage8?.aiInterview;
+    if (!session || session.status !== "IN_PROGRESS") return res.status(400).json({ message: "No active AI Interview session." });
+
+    const out = applyProctorEvent(session, String(req.body?.type || ""));
+    if (!out.recorded) return res.status(400).json({ message: "Unknown proctoring event." });
+
+    let result = null;
+    if (out.terminate) {
+      session.proctorLogs.terminated = true;
+      result = await finalizeAiInterviewSession(candidate, session, "STOPPED");
+      if (result) result.proctoringTerminated = true;
+      candidate.stage5 = { ...(candidate.stage5 || {}), endedReason: "PROCTORING_VIOLATIONS" };
+      candidate.markModified("stage5");
+    } else {
+      candidate.stage8 = { ...(candidate.stage8 || {}), aiInterview: session };
+    }
+    candidate.markModified("stage8");
+    await candidate.save();
+    res.json({ strikes: out.strikes, limit: out.limit, terminate: out.terminate, session: out.terminate ? candidate.stage8.aiInterview : undefined, result });
+  } catch (err) {
+    logger.error(`AI Interview proctor-event error: ${err.message}`);
+    res.status(500).json({ message: "Could not record the proctoring event." });
   }
 });
 
@@ -2943,9 +3021,12 @@ router.post("/apply/:jobId", async (req, res) => {
   // is mandatory; experienced candidates are exempt from Stage 4 (their score comes from
   // verified work experience, certifications, and live charts).
   const isExp = isExperiencedCandidate(candidate);
-  if (!isExp && !candidate.completedStages?.includes(4)) {
+  const readiness = readinessOf(candidate);
+  if (!readiness.complete) {
     return res.status(403).json({
-      message: "Job applications require your Talentera Assessment (Stage 4) to be completed first. Finish it in your dashboard to unlock job search.",
+      code: "CAREER_READINESS_REQUIRED",
+      message: `Complete your Career Readiness activities (${readiness.missing.join(", ")}) in your dashboard to unlock job applications.`,
+      careerReadiness: readiness,
     });
   }
 
@@ -3109,7 +3190,7 @@ router.post("/stage8/book-slot", async (req, res) => {
               Requested Appointment Slot
             </div>
             <div style="font-size: 16px; font-weight: 700; color: #581C87;">
-              📅 ${preferredDate} &nbsp;|&nbsp; ⏰ ${preferredTimeSlot}
+              ${preferredDate} &nbsp;|&nbsp; ${preferredTimeSlot}
             </div>
             ${notes ? `<div style="font-size: 13px; color: #6B21A8; margin-top: 6px;"><strong>Candidate Notes:</strong> ${notes}</div>` : ""}
           </div>
@@ -3160,7 +3241,7 @@ router.post("/stage8/book-slot", async (req, res) => {
               href="${replyMailto}"
               style="display: inline-block; background: #7C3AED; color: #FFFFFF; font-weight: 800; font-size: 14px; text-decoration: none; padding: 12px 28px; border-radius: 8px; box-shadow: 0 4px 12px rgba(124, 58, 237, 0.3);"
             >
-              ✉ Send Confirmation Email to Candidate (${candidateEmail})
+              Send Confirmation Email to Candidate (${candidateEmail})
             </a>
           </div>
           <p style="text-align: center; font-size: 12px; color: #64748B; margin: 6px 0 0;">
@@ -3188,7 +3269,7 @@ router.post("/stage8/book-slot", async (req, res) => {
           </p>
           <div style="background: #FAF5FF; border: 1px solid #E9D5FF; border-radius: 8px; padding: 14px 18px; margin: 16px 0;">
             <p style="margin: 0 0 6px; font-weight: 700; color: #6B21A8; font-size: 14px;">Requested Appointment:</p>
-            <p style="margin: 0; color: #4C1D95; font-size: 14px;">📅 <strong>${preferredDate}</strong> at ⏰ <strong>${preferredTimeSlot}</strong></p>
+            <p style="margin: 0; color: #4C1D95; font-size: 14px;"><strong>${preferredDate}</strong> at <strong>${preferredTimeSlot}</strong></p>
           </div>
           <p style="color: #475569; font-size: 13px; line-height: 1.6;">
             Our recruitment operations team will review the schedule and send you a confirmation email with your interview/meeting link manually.
@@ -3296,7 +3377,7 @@ router.get("/notifications", async (req, res) => {
           category: "company",
           source: "company",
           senderName: companyName,
-          title: `Shortlisted by ${companyName}! 🎯`,
+          title: `Shortlisted by ${companyName}!`,
           message: `Great news! Your application for "${role}" has been shortlisted. The hiring team will contact you soon.`,
           actionType: "applications",
           actionLabel: "View in Applications",
@@ -3310,7 +3391,7 @@ router.get("/notifications", async (req, res) => {
           category: "company",
           source: "company",
           senderName: companyName,
-          title: `Interview Scheduled with ${companyName} 📅`,
+          title: `Interview Scheduled with ${companyName}`,
           message: `An interview has been scheduled for your application to "${role}". Check details in your Applications tab.`,
           actionType: "applications",
           actionLabel: "View Interview",
@@ -3324,7 +3405,7 @@ router.get("/notifications", async (req, res) => {
           category: "company",
           source: "company",
           senderName: companyName,
-          title: `Job Offer from ${companyName}! 🎉`,
+          title: `Job Offer from ${companyName}!`,
           message: `Congratulations! You have received a formal offer for "${role}" at ${companyName}.`,
           actionType: "applications",
           actionLabel: "View Offer",
@@ -3352,7 +3433,7 @@ router.get("/notifications", async (req, res) => {
           category: "company",
           source: "company",
           senderName: companyName,
-          title: `Application Sent: ${role} 💼`,
+          title: `Application Sent: ${role}`,
           message: `Your application to ${companyName} for "${role}" was successfully delivered and is under employer review.`,
           actionType: "applications",
           actionLabel: "Track Status",
@@ -3372,7 +3453,7 @@ router.get("/notifications", async (req, res) => {
           category: "admin",
           source: "admin",
           senderName: "Talentera Admin",
-          title: "Credential Audited & Approved 📜",
+          title: "Credential Audited & Approved",
           message: `Your ${candidate.stage3?.body?.toUpperCase() || "AAPC"} certification has been audited and approved by the Talentera Admin team (+20 points earned).`,
           actionType: "stage_3",
           actionLabel: "View Certificate",
@@ -3386,7 +3467,7 @@ router.get("/notifications", async (req, res) => {
           category: "admin",
           source: "admin",
           senderName: "Talentera Admin",
-          title: "Credential Revision Requested ⚠️",
+          title: "Credential Revision Requested",
           message: `Talentera Admin audit team requested revision: ${candidate.stage3?.certRejectionReason || "Please re-upload a clear credential document."}`,
           actionType: "stage_3",
           actionLabel: "Update Certificate",
@@ -3404,7 +3485,7 @@ router.get("/notifications", async (req, res) => {
           category: "admin",
           source: "admin",
           senderName: "Talentera Admin",
-          title: "Profile Verified & Gold Trust Badge Awarded! 🛡️",
+          title: "Profile Verified & Gold Trust Badge Awarded!",
           message: "Talentera Admin has audited and verified your candidate profile. Your Gold Trust Badge is active and visible to employers.",
           actionType: "profile",
           actionLabel: "View Profile",
@@ -3421,7 +3502,7 @@ router.get("/notifications", async (req, res) => {
           category: "admin",
           source: "admin",
           senderName: "Talentera Admin",
-          title: "Assessment Audited by Admin ✅",
+          title: "Assessment Audited by Admin",
           message: candidate.stage4?.staffVerificationNote
             ? `Talentera Admin verified your Stage 4 assessment: ${candidate.stage4.staffVerificationNote}`
             : "Your proctored foundation assessment has been reviewed and verified by Talentera Staff.",
@@ -3786,7 +3867,7 @@ router.get("/academies", async (req, res) => {
         bonus: "₹2,500 - ₹4,000",
         bonusNum: 2500,
         paymentMethod: "direct",
-        paymentLabel: "🅰 Direct pay · 0% fee",
+        paymentLabel: "Direct pay · 0% fee",
         phone: acad.phone || "",
         email: acad.email || "",
       };
@@ -4573,6 +4654,35 @@ router.get("/jobs", async (req, res) => {
       }
     }
 
+    // Experience fit: compare the candidate's real years of experience (from the employment history and, for
+    // experienced profiles, the Work Experience / Career Passport entries) with each job's experience range.
+    //   match   - the candidate's years sit inside the range the employer asked for
+    //   stretch - the job asks for up to 1 more year than the candidate has
+    //   out     - below or above the range
+    const histExp = computeExperience(candidate?.stage8?.employmentHistory || []);
+    let candYears = histExp.totalDays / 365;
+    try {
+      const pe = passport.calcExperience(candidate?.experienced?.stages?.[3]?.["current-previous-employment-entry"] || []);
+      candYears = Math.max(candYears, Number(pe.totalYears) || 0);
+    } catch (e) { /* no passport entries yet */ }
+    candYears = Math.round(candYears * 10) / 10;
+    const candidateExperience = {
+      years: candYears,
+      months: Math.round(candYears * 12),
+      unlocked: Boolean(histExp.unlocked),
+      profileType: candExperienced ? "experienced" : "fresher",
+      opportunitiesUnlocked: Boolean(candidate?.stage8?.opportunitiesUnlockedAt),
+    };
+    if (candExperienced && candYears >= 0.5) {
+      formattedJobs.forEach((j) => {
+        const lo = Number(j.expMin || 0);
+        const hi = Number(j.expMax || 0);
+        if (lo <= candYears && (!hi || candYears <= hi + 0.99)) j.expFit = "match";
+        else if (lo > candYears && lo <= candYears + 1) j.expFit = "stretch";
+        else j.expFit = "out";
+      });
+    }
+
     // Rank openings by the candidate's city priority (1st city first); jobs outside the list keep their order
     if (preferredCityList.length) {
       const rankOf = (j) => (j.cityPriority ? j.cityPriority : j.isOpenToGlobal ? 6 : 7);
@@ -4613,8 +4723,24 @@ router.get("/jobs", async (req, res) => {
     const newToday = formattedJobs.filter(j => j.publishedAt && new Date(j.publishedAt) >= oneDayAgo).length;
     const newThisWeek = formattedJobs.filter(j => j.publishedAt && new Date(j.publishedAt) >= oneWeekAgo).length;
 
+    // Before Career Readiness is done a fresher only gets a teaser: headline facts, no pay / JD / must-haves.
+    const readiness = readinessOf(candidate || {});
+    if (!readiness.complete) {
+      for (const j of formattedJobs) {
+        j.locked = true;
+        j.salary = "";
+        j.compMin = null;
+        j.compMax = null;
+        j.description = "";
+        j.mustHaves = "";
+        j.jobDetails = [];
+      }
+    }
+
     res.json({
       success: true,
+      careerReadiness: readiness,
+      candidateExperience,
       jobs: formattedJobs,
       stats: {
         totalOpenings: totalOpenings,
@@ -4885,7 +5011,7 @@ router.get("/employment/experience", async (req, res) => {
 });
 
 // POST /api/candidate/employment/unlock-opportunities
-// Fresher with 6+ months in a role activates experienced-job access: the Experienced profile is created
+// Fresher with 6+ months of total experience activates experienced-job access: the Experienced profile is created
 // (pre-filled from the fresher data) or switched to, and the employment history is carried across.
 router.post("/employment/unlock-opportunities", async (req, res) => {
   try {
@@ -4897,7 +5023,7 @@ router.post("/employment/unlock-opportunities", async (req, res) => {
     const activeType = profileUtil.activeType(candidate);
     const alreadyUnlocked = Boolean(candidate.stage8?.opportunitiesUnlockedAt);
     if (!alreadyUnlocked && activeType !== "experienced" && !exp.unlocked) {
-      return res.status(403).json({ message: "Opportunities unlock after 6 months in a role." });
+      return res.status(403).json({ message: "Opportunities unlock after 6 months of total experience." });
     }
 
     const unlockedAt = candidate.stage8?.opportunitiesUnlockedAt || new Date().toISOString();
@@ -4916,6 +5042,8 @@ router.post("/employment/unlock-opportunities", async (req, res) => {
     }
     candidate.stage8 = { ...(candidate.stage8 || {}), ...carried };
     candidate.markModified("stage8");
+    // Jobs from Employment History become the (draft) Employment Timeline in the Work Experience tab
+    profileUtil.mergeEmploymentIntoPassport(candidate);
     await candidate.save();
 
     if (!alreadyUnlocked) {

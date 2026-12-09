@@ -421,7 +421,7 @@ export default function Stage5VideoPitch({ stage, existingData, candidate, onSav
   const s4Medal = s4.medal || (s4Score >= 85 ? "Gold" : s4Score >= 70 ? "Silver" : s4Score ? "Bronze" : "");
 
   const displayMedal = candidateScore !== null
-    ? (candidateScore >= 85 ? "Gold" : candidateScore >= 70 ? "Silver" : "Bronze")
+    ? (candidateScore >= 85 ? "Gold" : candidateScore >= 70 ? "Silver" : candidateScore >= 50 ? "Bronze" : "Unrated")
     : null;
   const medalEmoji = displayMedal === "Gold" ? <i className="fa-solid fa-medal" /> : displayMedal === "Bronze" ? <i className="fa-solid fa-medal" /> : displayMedal === "Silver" ? <i className="fa-solid fa-medal" /> : <i className="fa-solid fa-hourglass-half" />;
 
@@ -1693,7 +1693,7 @@ export default function Stage5VideoPitch({ stage, existingData, candidate, onSav
 
             <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginBottom: 16 }}>
               <span style={{ background: "rgba(255,255,255,0.14)", padding: "5px 12px", borderRadius: 20, fontSize: 10.5, fontWeight: 700, letterSpacing: 1.2, textTransform: "uppercase", backdropFilter: "blur(6px)" }}>
-                STAGE 05 OF 07 · {isCompleted ? "COMPLETED" : "ACTIVE"}
+                CAREER READINESS · COMMUNICATION & VIDEO · {isCompleted ? "COMPLETED" : "ACTIVE"}
               </span>
               <span style={{ background: "var(--gold)", color: "var(--navy)", padding: "5px 12px", borderRadius: 20, fontSize: 10.5, fontWeight: 800, letterSpacing: 1.2, textTransform: "uppercase" }}>
                 +15 POINTS
@@ -2777,7 +2777,7 @@ export default function Stage5VideoPitch({ stage, existingData, candidate, onSav
               </div>
               <div style={{ background: isCompleted ? "#E8F5E9" : "#FEF3C7", color: isCompleted ? "#1F7A3C" : "#92400E", padding: "4px 12px", borderRadius: 12, fontSize: 11, fontWeight: 800 }}>
                 {isCompleted
-                  ? `${medalEmoji} ${displayMedal?.toUpperCase()} · ${candidateScore} / 100`
+                  ? <>{displayMedal !== "Unrated" && medalEmoji} {displayMedal?.toUpperCase()} · {candidateScore} / 100</>
                   : hasRealSelfIntro && !hasRealMockInterview && !skipMock
                   ? "SELF-INTRO EVALUATED · MOCK INTERVIEW PENDING"
                   : !hasRealSelfIntro && hasRealMockInterview
@@ -2822,7 +2822,7 @@ export default function Stage5VideoPitch({ stage, existingData, candidate, onSav
                   {candidateScore !== null ? `${candidateScore} / 100` : "— / 100"}
                 </div>
                 <div style={{ fontSize: 11, color: isCompleted ? "#B45309" : "#94A3B8", marginTop: 2 }}>
-                  {isCompleted ? `✓ ${displayMedal} Tier Awarded` : (skipMock ? "Calculated from your Self-Introduction" : "Calculated after both sections completed")}
+                  {isCompleted ? (displayMedal === "Unrated" ? "No tier awarded (score below 50)" : `✓ ${displayMedal} Tier Awarded`) : (skipMock ? "Calculated from your Self-Introduction" : "Calculated after both sections completed")}
                 </div>
               </div>
             </div>
@@ -2875,7 +2875,7 @@ export default function Stage5VideoPitch({ stage, existingData, candidate, onSav
                       boxShadow: "0 4px 12px rgba(0,0,0,.15)",
                     }}
                   >
-                    {medalEmoji} {displayMedal} Video Pitch
+                    {displayMedal === "Unrated" ? "Video Pitch · Unrated" : <>{medalEmoji} {displayMedal} Video Pitch</>}
                   </span>
                 ) : (
                   <span

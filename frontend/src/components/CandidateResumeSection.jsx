@@ -1,3 +1,4 @@
+import Icon, { Stars } from "./Icon.jsx";
 import React, { useState, useMemo, useRef } from "react";
 import api from "../api/client";
 import { useToast } from "./Toast.jsx";
@@ -14,6 +15,7 @@ export const RESUME_TEMPLATES = [
   {
     id: "fresher_modern",
     name: "Fresher Modern",
+    sub: "Best all-rounder for certified RCM candidates — navy header, gold accents.",
     headerBg: "#0F1B3D",
     accentColor: "#F5B41A",
     fontFamily: "'Inter', sans-serif",
@@ -21,6 +23,7 @@ export const RESUME_TEMPLATES = [
   {
     id: "plain_bw",
     name: "Plain B&W (ATS)",
+    sub: "Pure monochrome black & white. Zero colour, clean ATS-first formatting.",
     headerBg: "#111827",
     accentColor: "#374151",
     fontFamily: "'Inter', Arial, sans-serif",
@@ -28,6 +31,7 @@ export const RESUME_TEMPLATES = [
   {
     id: "fresher_classic",
     name: "Fresher Classic",
+    sub: "Minimalist, traditional layout. Suits conservative & hospital-direct RCM.",
     headerBg: "#333333",
     accentColor: "#8A91A3",
     fontFamily: "Georgia, 'Times New Roman', serif",
@@ -35,6 +39,7 @@ export const RESUME_TEMPLATES = [
   {
     id: "executive",
     name: "Executive",
+    sub: "High-trust showcase layout. Best for top scorers & senior professionals.",
     headerBg: "#8B5CF6",
     accentColor: "#7C3AED",
     fontFamily: "'Inter', sans-serif",
@@ -42,6 +47,7 @@ export const RESUME_TEMPLATES = [
   {
     id: "global",
     name: "Global",
+    sub: "Clean US/international RCM aesthetic with emerald accents.",
     headerBg: "#065F46",
     accentColor: "#10B981",
     fontFamily: "'Inter', sans-serif",
@@ -49,6 +55,7 @@ export const RESUME_TEMPLATES = [
   {
     id: "compact_ats",
     name: "Compact ATS",
+    sub: "Single-page, ATS-safe. Ideal for job-board applications.",
     headerBg: "#334155",
     accentColor: "#F5B41A",
     fontFamily: "'Inter', sans-serif",
@@ -56,6 +63,7 @@ export const RESUME_TEMPLATES = [
   {
     id: "specialty_dental",
     name: "Specialty (Dental)",
+    sub: "Tailored for Dental Coding & niche specialty roles.",
     headerBg: "#7C3AED",
     accentColor: "#F5B41A",
     fontFamily: "'Inter', sans-serif",
@@ -119,15 +127,52 @@ export const SECTION_STYLES = [
   { id: "minimal_bold", name: "Minimalist Bold", desc: "Simple clean bold uppercase title" },
 ];
 
-export default function CandidateResumeSection({ candidate, onSaved, readOnly = false }) {
+export default function CandidateResumeSection({ candidate, onSaved, onEditSection, readOnly = false }) {
   const toast = useToast();
   const resumePrintRef = useRef(null);
 
   // Extract candidate profile across MongoDB stages
   const candidateObj = candidate || {};
-  const stage1 = candidateObj.stage1 || {};
-  const stage2 = candidateObj.stage2 || {};
-  const stage3 = candidateObj.stage3 || {};
+  // Experienced candidates keep their data in the Career Passport (Work Experience tab). The server copies it into
+  // stage1/2/3 on every save; anything still missing there is read straight from the passport so the resume never
+  // shows less than what was filled in.
+  const pxStages = candidateObj.experienced?.stages || null;
+  const fillMissing = (base, extra) => {
+    const o = { ...(base || {}) };
+    Object.entries(extra || {}).forEach(([k, v]) => {
+      const cur = o[k];
+      const empty = cur === undefined || cur === null || cur === "" || (Array.isArray(cur) && cur.length === 0);
+      const has = v !== undefined && v !== null && v !== "" && !(Array.isArray(v) && v.length === 0);
+      if (empty && has) o[k] = v;
+    });
+    return o;
+  };
+  const pxEdu = pxStages?.[2]?.education || {};
+  const pxTech = pxStages?.[4]?.["technical-expertise"] || {};
+  const pxCareer = pxStages?.[3]?.["current-career-status"] || {};
+  const pxEmp = Array.isArray(pxStages?.[3]?.["current-previous-employment-entry"]) ? pxStages[3]["current-previous-employment-entry"] : [];
+  const pxCerts = Array.isArray(pxStages?.[6]?.["add-certification"]) ? pxStages[6]["add-certification"] : [];
+  const pxLocs = [pxCareer.preferredWorkLocation, pxCareer.preferredWorkLocation2, pxCareer.preferredWorkLocation3].filter(Boolean);
+  const stage1 = pxStages ? fillMissing(candidateObj.stage1, {
+    degree: pxEdu.degreeCourse, collegeName: pxEdu.collegeName, graduationYear: pxEdu.yearOfPassing, cgpa: pxEdu.percentageCgpa,
+    preferredCities: pxLocs, experience: "Experienced",
+  }) : (candidateObj.stage1 || {});
+  const stage2 = pxStages ? fillMissing(candidateObj.stage2, {
+    domain: pxTech.primaryDomain,
+    skills: pxTech.technicalSkills || pxTech.softwareToolsUsed,
+    softSkills: pxTech.softSkills,
+    workHistoryDetailed: [...pxEmp].sort((a, b) => (b.currentlyWorkingHere === "Yes") - (a.currentlyWorkingHere === "Yes")).filter((e) => e.companyName || e.designation).map((e) => ({
+      company: e.companyName || "", location: e.companyLocation || "", designation: e.designation || "",
+      domain: e.domainProcessHandled || "", tools: e.softwareToolsHere || "",
+      from: e.dateOfJoining || "", to: e.currentlyWorkingHere === "Yes" ? "" : (e.lastWorkingDate || ""),
+      current: e.currentlyWorkingHere === "Yes", duration: e.employmentDuration || "",
+      roles: e.rolesResponsibilities || "", projectName: e.projectName || "", projectDuration: e.projectDuration || "",
+      achievements: e.keyAchievements || "",
+    })),
+  }) : (candidateObj.stage2 || {});
+  const stage3 = pxStages && pxCerts.length && !(candidateObj.stage3?.certifications || []).length
+    ? { ...(candidateObj.stage3 || {}), nonCertified: false, isCertified: undefined, certifications: pxCerts.map((x) => ({ name: x.certificationName, certName: x.certificationName, issuer: x.issuingOrganization, id: x.certificationId, issueDate: x.issueDate, expiryDate: x.expiryDate, status: x.certificationStatus })) }
+    : (candidateObj.stage3 || {});
   const stage4 = candidateObj.stage4 || {};
   const stage5 = candidateObj.stage5 || {};
   const stage6 = candidateObj.stage6 || {};
@@ -203,6 +248,23 @@ export default function CandidateResumeSection({ candidate, onSaved, readOnly = 
     .filter(Boolean);
   const workTotalExperience = stage2.totalExperience || "";
   const workNoticePeriod = stage2.noticePeriod || "";
+  // Every job from the Work Experience tab (newest / current first); the single-job fields above are the fallback.
+  const workHistoryList = isExperienced && Array.isArray(stage2.workHistoryDetailed)
+    ? stage2.workHistoryDetailed.filter((w) => w && (w.company || w.designation))
+    : [];
+  const splitLines = (t) => String(t || "").split(/\r?\n/).map((l) => l.replace(/^[\s•*\-–—·]+/, "").trim()).filter(Boolean);
+  const fmtMonthYear = (d) => { const t = new Date(d); return Number.isFinite(t.getTime()) ? t.toLocaleDateString("en-IN", { month: "short", year: "numeric" }) : String(d || ""); };
+  // Small "Edit" link on a section heading: sends the candidate to the screen where that data is entered.
+  const editBtn = (key) => (readOnly || !onEditSection ? null : (
+    <button
+      type="button"
+      data-no-pdf="1"
+      onClick={() => onEditSection(key)}
+      style={{ background: "none", border: "none", color: "#C99413", fontSize: 11, fontWeight: 700, cursor: "pointer" }}
+    >
+      <Icon n="edit" /> Edit
+    </button>
+  ));
 
   // Stage 3 Certifications
   const isNonCertified = stage3.nonCertified || stage3.isCertified === false || stage3.certType === "non-certified";
@@ -322,7 +384,7 @@ export default function CandidateResumeSection({ candidate, onSaved, readOnly = 
   // Star ratings shown on the scorecard in place of raw /100 numbers
   const starsFor = (score) => {
     const n = Math.max(0, Math.min(5, Math.round((Number(score) || 0) / 100 * 5)));
-    return { count: n, display: "★".repeat(n) + "☆".repeat(5 - n) };
+    return { count: n, display: <Stars n={n} /> };
   };
   const assessmentStars = starsFor(assessmentScore);
   const videoStars = starsFor(videoScore);
@@ -333,7 +395,7 @@ export default function CandidateResumeSection({ candidate, onSaved, readOnly = 
   // Template and Theme State
   const [selectedTemplate, setSelectedTemplate] = useState(() => {
     if (stage7Data.template) return stage7Data.template;
-    return "fresher_modern";
+    return "plain_bw";
   });
 
   const baseTemplateObj = useMemo(() => {
@@ -349,7 +411,7 @@ export default function CandidateResumeSection({ candidate, onSaved, readOnly = 
   const [customFontScale, setCustomFontScale] = useState(initialTheme.fontScale || "normal"); // compact, normal, large
   const [customLineHeight, setCustomLineHeight] = useState(initialTheme.lineHeight || "normal"); // compact, normal, relaxed
   const [customHeaderStyle, setCustomHeaderStyle] = useState(initialTheme.headerStyle || "split_stamp");
-  const [customBorderStyle, setCustomBorderStyle] = useState(initialTheme.borderStyle || "accent_solid");
+  const [customBorderStyle, setCustomBorderStyle] = useState(initialTheme.borderStyle || "thin_subtle");
   const [customSectionHeadingStyle, setCustomSectionHeadingStyle] = useState(initialTheme.sectionHeadingStyle || "bottom_line");
   const [themeActiveTab, setThemeActiveTab] = useState("colors"); // colors, typography, layout, visibility
 
@@ -423,11 +485,50 @@ export default function CandidateResumeSection({ candidate, onSaved, readOnly = 
       .replace(/\s+/g, " ")
       .trim();
   });
+  const [professionalSummary, setProfessionalSummary] = useState(() => String(stage7Data.professionalSummary || ""));
+  const [aiNotes, setAiNotes] = useState("");
+  const [aiGenerating, setAiGenerating] = useState(false);
+  const [aiResult, setAiResult] = useState(null);
+  const [aiError, setAiError] = useState("");
   const [isEditingObjective, setIsEditingObjective] = useState(false);
-  const [showThemeDrawer, setShowThemeDrawer] = useState(false);
+  const [showThemeDrawer, setShowThemeDrawer] = useState(!readOnly);
   const [showQrModal, setShowQrModal] = useState(false);
+  const [showFullPreviewModal, setShowFullPreviewModal] = useState(false);
   const [downloading, setDownloading] = useState(false);
   const [savingTheme, setSavingTheme] = useState(false);
+  const studioRef = useRef(null);
+
+  async function handleGenerateAiObjective() {
+    setAiGenerating(true);
+    setAiError("");
+    try {
+      const { level, years: expYears } = getExperienceLevel(stage1, candidateObj);
+      const res = await api.post("/candidate/stage7/generate-objective", {
+        candidateNotes: aiNotes,
+        profile: {
+          roleTitle: stage2.jobTitle || stage1.currentRole || "",
+          domain: domainName,
+          trainingLevel,
+          specialties: trainingSpecialties,
+          level,
+          years: expYears,
+          status: getCertStatus(stage3, certificationsList),
+          certCodes: certificationsList.map((c) => c.code || c.name),
+          academyName,
+          assessmentScore,
+          totalCharts,
+          accuracy: overallAccuracy,
+          currentCompany: stage2.currentCompany || "",
+          projectDetails: stage2.projectDetails || "",
+        },
+      });
+      setAiResult(res.data);
+    } catch (err) {
+      setAiError(err.response?.data?.message || "Could not generate a career objective right now. Please try again.");
+    } finally {
+      setAiGenerating(false);
+    }
+  }
 
   // Select template
   function handleSelectTemplate(tmpl) {
@@ -457,7 +558,7 @@ export default function CandidateResumeSection({ candidate, onSaved, readOnly = 
     setCustomFontScale("normal");
     setCustomLineHeight("normal");
     setCustomHeaderStyle("split_stamp");
-    setCustomBorderStyle("accent_solid");
+    setCustomBorderStyle("thin_subtle");
     setCustomSectionHeadingStyle("bottom_line");
     setVisibleSections({
       objective: true,
@@ -498,6 +599,7 @@ export default function CandidateResumeSection({ candidate, onSaved, readOnly = 
         objective: careerObjective,
         objectiveKey,
         summary: careerObjective,
+        professionalSummary,
         resumeUrl: `https://${liveResumeUrl}`,
         slug: candidateSlug,
         verificationId,
@@ -605,7 +707,7 @@ export default function CandidateResumeSection({ candidate, onSaved, readOnly = 
       `ROLE: ${currentRoleTitle} | LOCATION: ${locality}`,
       `CONTACT: Mobile: ${mobile} | Email: ${email} | Live: ${liveResumeUrl}`,
       "",
-      visibleSections.objective ? `${isExperienced && !String(stage7Data.professionalSummary || "").trim() ? "PROFESSIONAL SUMMARY" : "CAREER OBJECTIVE"}:\n${careerObjective}\n${String(stage7Data.professionalSummary || "").trim() ? `\nPROFESSIONAL SUMMARY:\n${String(stage7Data.professionalSummary).trim()}\n` : ""}` : "",
+      visibleSections.objective ? `${isExperienced && !String(professionalSummary || "").trim() ? "PROFESSIONAL SUMMARY" : "CAREER OBJECTIVE"}:\n${careerObjective}\n${String(professionalSummary || "").trim() ? `\nPROFESSIONAL SUMMARY:\n${String(professionalSummary).trim()}\n` : ""}` : "",
       visibleSections.scorecard ? `TALENTERA VERIFIED SCORECARD:\n* Foundation Assessment: ${assessmentScore}/100 (${assessmentMedal})\n* Video Pitch AI Score: ${videoScore}/100 (${videoMedal})\n${hasChartExposure ? `* Live Charts: ${totalCharts} charts (${overallAccuracy}% accuracy)\n` : ""}` : "",
       !isExperienced && !isNonTrainedProfile && visibleSections.training ? `TRAINING FOUNDATION:\n* Academy: ${academyName} (${academyLocality}) - ${trainingSpecialties} (${trainingDuration})\n` : "",
       isExperienced && visibleSections.workExperience && (workCompany || workProjectDetails || workRolesList.length > 0) ? `WORK EXPERIENCE:\n* ${currentRoleTitle}${workCompany ? ` · ${workCompany}` : ""}${workTotalExperience ? ` (${workTotalExperience})` : ""}\n${workProjectDetails ? `${workProjectDetails}\n` : ""}${workRolesList.length > 0 ? `Roles & Responsibilities:\n${workRolesList.map((r) => `- ${r}`).join("\n")}\n` : ""}` : "",
@@ -656,15 +758,15 @@ export default function CandidateResumeSection({ candidate, onSaved, readOnly = 
   // Paper Border Style calculation
   const getContainerBorder = () => {
     switch (customBorderStyle) {
-      case "thin_subtle":
-        return { border: "1px solid #CBD5E1", boxShadow: "0 4px 20px rgba(15,27,61,0.04)" };
-      case "left_bar":
-        return { border: "1px solid #E2E8F0", borderLeft: `7px solid ${activeTmpl.accentColor || "#F5B41A"}`, boxShadow: "0 6px 25px rgba(15,27,61,0.05)" };
-      case "frameless":
-        return { border: "none", boxShadow: "0 10px 35px rgba(15,27,61,0.08)" };
       case "accent_solid":
+        return { border: `2px solid ${activeTmpl.accentColor || "#334155"}`, boxShadow: "0 2px 10px rgba(15,23,42,0.04)" };
+      case "left_bar":
+        return { border: "1px solid #E2E8F0", borderLeft: `5px solid ${activeTmpl.accentColor || "#334155"}`, boxShadow: "0 2px 10px rgba(15,23,42,0.04)" };
+      case "frameless":
+        return { border: "none", boxShadow: "0 4px 16px rgba(15,23,42,0.06)" };
+      case "thin_subtle":
       default:
-        return { border: `2.5px solid ${activeTmpl.accentColor || "#F5B41A"}`, boxShadow: "0 8px 30px rgba(15,27,61,0.06)" };
+        return { border: "1px solid #CBD5E1", boxShadow: "0 1px 4px rgba(15,23,42,0.05)" };
     }
   };
 
@@ -679,19 +781,19 @@ export default function CandidateResumeSection({ candidate, onSaved, readOnly = 
         display: "flex",
         justifyContent: "space-between",
         alignItems: "center",
-        borderBottom: (!isPill && !isStripe) ? `1.5px solid ${activeTmpl.headerBg || "#0F1B3D"}` : "none",
-        paddingBottom: (!isPill && !isStripe) ? 4 : 0,
+        borderBottom: (!isPill && !isStripe) ? `1px solid ${activeTmpl.headerBg || "#CBD5E1"}` : "none",
+        paddingBottom: (!isPill && !isStripe) ? 5 : 0,
         marginBottom: 8,
       }}>
         <div style={{
           fontSize: scale.section,
-          fontWeight: 800,
-          color: isPill ? (activeTmpl.accentColor || "#F5B41A") : (activeTmpl.headerBg || "#0F1B3D"),
-          background: isPill ? (activeTmpl.headerBg || "#0F1B3D") : "transparent",
-          padding: isPill ? "4px 10px" : (isStripe ? "2px 0 2px 8px" : 0),
-          borderRadius: isPill ? 6 : 0,
-          borderLeft: isStripe ? `4px solid ${activeTmpl.accentColor || "#F5B41A"}` : "none",
-          letterSpacing: isMinimal ? "2px" : "1.2px",
+          fontWeight: 700,
+          color: isPill ? "#FFFFFF" : (activeTmpl.headerBg || "#0F172A"),
+          background: isPill ? (activeTmpl.headerBg || "#0F172A") : "transparent",
+          padding: isPill ? "3px 10px" : (isStripe ? "2px 0 2px 8px" : 0),
+          borderRadius: isPill ? 5 : 0,
+          borderLeft: isStripe ? `3px solid ${activeTmpl.accentColor || "#334155"}` : "none",
+          letterSpacing: isMinimal ? "1.6px" : "0.9px",
           textTransform: "uppercase",
           display: "inline-flex",
           alignItems: "center",
@@ -726,8 +828,8 @@ export default function CandidateResumeSection({ candidate, onSaved, readOnly = 
           <div style={{
             width: 40,
             height: 40,
-            background: activeTmpl.accentColor || "#F5B41A",
-            color: activeTmpl.headerBg || "#0F1B3D",
+            background: "#F5B41A",
+            color: "#0F1B3D",
             borderRadius: 10,
             display: "grid",
             placeItems: "center",
@@ -741,7 +843,7 @@ export default function CandidateResumeSection({ candidate, onSaved, readOnly = 
             <div style={{ fontSize: 11.5, color: "#64748B", display: "flex", alignItems: "center", gap: 6 }}>
               <span>Theme: <b>{activeTmpl.name}</b></span>
               <span>•</span>
-              <span style={{ color: "#16A34A", fontWeight: 700 }}>Auto-Synced with Stages 1–6</span>
+              <span style={{ color: "#16A34A", fontWeight: 700 }}>Auto-Synced with Profile</span>
             </div>
           </div>
         </div>
@@ -749,6 +851,7 @@ export default function CandidateResumeSection({ candidate, onSaved, readOnly = 
         {/* Right: Actions */}
         <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
           {!readOnly && (
+          <>
           <button
             type="button"
             onClick={() => setShowThemeDrawer(!showThemeDrawer)}
@@ -766,10 +869,51 @@ export default function CandidateResumeSection({ candidate, onSaved, readOnly = 
               cursor: "pointer",
             }}
           >
-            <span><i className="fa-solid fa-palette" /></span>
-            <span>{showThemeDrawer ? "Hide Custom Themes" : "Customize Theme"}</span>
+            <span><i className="fa-solid fa-sliders" /></span>
+            <span>{showThemeDrawer ? "Hide Studio" : "Edit & Customize"}</span>
           </button>
+
+          <button
+            type="button"
+            onClick={handleSaveThemeSettings}
+            disabled={savingTheme}
+            style={{
+              display: "flex",
+              alignItems: "center",
+              gap: 6,
+              background: "#0F766E",
+              color: "#FFFFFF",
+              border: "none",
+              padding: "7px 14px",
+              borderRadius: 8,
+              fontSize: 12,
+              fontWeight: 700,
+              cursor: "pointer",
+            }}
+          >
+            <Icon n="check" />
+            <span>{savingTheme ? "Saving..." : "Save Resume"}</span>
+          </button>
+          </>
           )}
+
+          <button
+            type="button"
+            onClick={() => setShowFullPreviewModal(true)}
+            style={{
+              background: "#F8FAFC",
+              color: "#0F1B3D",
+              border: "1.5px solid #CBD5E1",
+              padding: "7px 12px",
+              borderRadius: 8,
+              fontSize: 12,
+              fontWeight: 700,
+              cursor: "pointer",
+            }}
+            title="Preview full page"
+          >
+            Preview
+          </button>
 
           <button
             type="button"
@@ -779,8 +923,8 @@ export default function CandidateResumeSection({ candidate, onSaved, readOnly = 
               display: "flex",
               alignItems: "center",
               gap: 6,
-              background: activeTmpl.accentColor || "#F5B41A",
-              color: activeTmpl.headerBg || "#0F1B3D",
+              background: "#F5B41A",
+              color: "#0F1B3D",
               border: "none",
               padding: "7px 16px",
               borderRadius: 8,
@@ -868,20 +1012,21 @@ export default function CandidateResumeSection({ candidate, onSaved, readOnly = 
         </div>
       </div>
 
-      {/* Expandable Theme & Style Customizer Drawer */}
+      {/* Expandable Resume Editor, Theme & Layout Studio */}
       {showThemeDrawer && !readOnly && (
-        <div style={{
+        <div ref={studioRef} style={{
           background: "#FFFFFF",
-          border: `2px solid ${activeTmpl.accentColor || "#F5B41A"}`,
+          border: "1.5px solid #E2E8F0",
           borderRadius: 14,
           padding: "18px 20px",
           marginBottom: 20,
-          boxShadow: "0 8px 24px rgba(15,27,61,0.08)",
+          boxShadow: "0 4px 18px rgba(15,27,61,0.05)",
         }}>
           {/* Header Bar */}
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 14, borderBottom: "1px solid #E2E8F0", paddingBottom: 10, flexWrap: "wrap", gap: 10 }}>
-            <div style={{ fontSize: 14, fontWeight: 800, color: "#0F1B3D", display: "flex", alignItems: "center", gap: 6 }}>
-              <span>Resume Custom Theme Studio</span>
+            <div style={{ fontSize: 14, fontWeight: 800, color: "#0F1B3D", display: "flex", alignItems: "center", gap: 8 }}>
+              <span>Resume Layout, Theme &amp; Content Studio</span>
+              <span style={{ fontSize: 10.5, fontWeight: 700, color: "#64748B", background: "#F1F5F9", padding: "2px 8px", borderRadius: 999 }}>Live Preview Below</span>
             </div>
             <div style={{ display: "flex", gap: 8 }}>
               <button
@@ -897,18 +1042,19 @@ export default function CandidateResumeSection({ candidate, onSaved, readOnly = 
                 disabled={savingTheme}
                 style={{ background: "#0F1B3D", color: "#F5B41A", border: "none", borderRadius: 6, padding: "5px 14px", fontSize: 11.5, fontWeight: 800, cursor: "pointer" }}
               >
-                {savingTheme ? "Saving..." : "✓ Save Theme Settings"}
+                {savingTheme ? "Saving..." : <><Icon n="check" /> Save Settings</>}
               </button>
             </div>
           </div>
 
-          {/* Theme Studio Tab Selector */}
+          {/* Studio Tab Selector */}
           <div style={{ display: "flex", gap: 6, marginBottom: 16, borderBottom: "1.5px solid #F1F5F9", paddingBottom: 8, overflowX: "auto" }}>
             {[
-              { id: "colors", label: "Colors & Paper Tone" },
+              { id: "colors", label: "Templates & Colors" },
               { id: "typography", label: "Typography & Sizing" },
               { id: "layout", label: "Layout & Headers" },
               { id: "visibility", label: "Section Visibility" },
+              { id: "summary", label: "Objective & AI Summary" },
             ].map((tab) => (
               <button
                 key={tab.id}
@@ -917,11 +1063,11 @@ export default function CandidateResumeSection({ candidate, onSaved, readOnly = 
                 style={{
                   padding: "6px 14px",
                   borderRadius: 8,
-                  border: themeActiveTab === tab.id ? `2px solid ${activeTmpl.headerBg || "#0F1B3D"}` : "1px solid #E2E8F0",
-                  background: themeActiveTab === tab.id ? "#FFFDF5" : "#FAFAFA",
-                  color: themeActiveTab === tab.id ? (activeTmpl.headerBg || "#0F1B3D") : "#64748B",
+                  border: themeActiveTab === tab.id ? "1.5px solid #0F1B3D" : "1px solid #E2E8F0",
+                  background: themeActiveTab === tab.id ? "#0F1B3D" : "#F8FAFC",
+                  color: themeActiveTab === tab.id ? "#FFFFFF" : "#475569",
                   fontSize: 12,
-                  fontWeight: themeActiveTab === tab.id ? 800 : 600,
+                  fontWeight: themeActiveTab === tab.id ? 700 : 600,
                   cursor: "pointer",
                   whiteSpace: "nowrap",
                 }}
@@ -931,34 +1077,65 @@ export default function CandidateResumeSection({ candidate, onSaved, readOnly = 
             ))}
           </div>
 
-          {/* TAB 1: COLORS & PAPER TONE */}
+          {/* TAB 1: TEMPLATES, COLORS & PAPER TONE */}
           {themeActiveTab === "colors" && (
             <div>
-              {/* Template Presets */}
-              <div style={{ marginBottom: 14 }}>
-                <div style={{ fontSize: 11, fontWeight: 700, color: "#64748B", textTransform: "uppercase", letterSpacing: "0.5px", marginBottom: 6 }}>
-                  1. Template Archetypes
+              {/* Visual Template Cards (from Stage 7 Resume Studio) */}
+              <div style={{ marginBottom: 16 }}>
+                <div style={{ fontSize: 11, fontWeight: 700, color: "#64748B", textTransform: "uppercase", letterSpacing: "0.5px", marginBottom: 8 }}>
+                  1. Pick a Template Layout
                 </div>
-                <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
-                  {RESUME_TEMPLATES.map((tmpl) => (
-                    <button
-                      key={tmpl.id}
-                      type="button"
-                      onClick={() => handleSelectTemplate(tmpl)}
-                      style={{
-                        padding: "5px 10px",
-                        borderRadius: 6,
-                        border: selectedTemplate === tmpl.id ? `2px solid #0F1B3D` : "1px solid #CBD5E1",
-                        background: selectedTemplate === tmpl.id ? "#FFF6E0" : "#FAFAFA",
-                        color: "#0F1B3D",
-                        fontSize: 11.5,
-                        fontWeight: selectedTemplate === tmpl.id ? 800 : 600,
-                        cursor: "pointer",
-                      }}
-                    >
-                      {tmpl.name}
-                    </button>
-                  ))}
+                <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(175px, 1fr))", gap: 10 }}>
+                  {RESUME_TEMPLATES.map((tmpl) => {
+                    const isSelected = selectedTemplate === tmpl.id;
+                    const hdr = tmpl.headerBg;
+                    const acc = tmpl.accentColor;
+                    return (
+                      <button
+                        key={tmpl.id}
+                        type="button"
+                        onClick={() => handleSelectTemplate(tmpl)}
+                        style={{
+                          position: "relative",
+                          textAlign: "left",
+                          padding: 10,
+                          borderRadius: 10,
+                          border: isSelected ? "2px solid #0F1B3D" : "1px solid #E2E8F0",
+                          background: isSelected ? "#FFFDF5" : "#FFFFFF",
+                          cursor: "pointer",
+                          display: "flex",
+                          flexDirection: "column",
+                          gap: 6,
+                        }}
+                      >
+                        <div style={{
+                          borderRadius: 6,
+                          border: "1px solid #E2E8F0",
+                          overflow: "hidden",
+                          background: "#FFFFFF",
+                        }}>
+                          <div style={{ background: hdr, padding: "6px 8px" }}>
+                            <div style={{ height: 5, width: "60%", borderRadius: 3, background: acc, marginBottom: 4 }} />
+                            <div style={{ height: 3, width: "40%", borderRadius: 2, background: "rgba(255,255,255,0.65)" }} />
+                          </div>
+                          <div style={{ padding: "6px 8px", display: "flex", flexDirection: "column", gap: 4 }}>
+                            <div style={{ height: 3, width: "35%", borderRadius: 2, background: acc }} />
+                            <div style={{ height: 3, width: "90%", borderRadius: 2, background: "#E2E8F0" }} />
+                            <div style={{ height: 3, width: "75%", borderRadius: 2, background: "#E2E8F0" }} />
+                          </div>
+                        </div>
+                        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 6 }}>
+                          <span style={{ fontSize: 12, fontWeight: 800, color: "#0F1B3D" }}>{tmpl.name}</span>
+                          {isSelected && (
+                            <span style={{ fontSize: 10, fontWeight: 800, background: "#0F1B3D", color: "#F5B41A", padding: "1px 6px", borderRadius: 999 }}>✓</span>
+                          )}
+                        </div>
+                        {tmpl.sub && (
+                          <div style={{ fontSize: 10.5, color: "#64748B", lineHeight: 1.35 }}>{tmpl.sub}</div>
+                        )}
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
 
@@ -1309,11 +1486,103 @@ export default function CandidateResumeSection({ candidate, onSaved, readOnly = 
                       type="checkbox"
                       checked={!!visibleSections[sec.key]}
                       onChange={() => toggleSection(sec.key)}
-                      style={{ accentColor: activeTmpl.headerBg || "#0F1B3D", width: 16, height: 16 }}
+                      style={{ accentColor: "#0F1B3D", width: 16, height: 16 }}
                     />
                     <span>{sec.label}</span>
                   </label>
                 ))}
+              </div>
+            </div>
+          )}
+          {/* TAB 5: EDITABLE OBJECTIVE, SUMMARY & AI ASSISTANT */}
+          {themeActiveTab === "summary" && (
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(280px, 1fr))", gap: 16 }}>
+              <div>
+                <div style={{ marginBottom: 12 }}>
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 4 }}>
+                    <label style={{ fontSize: 12, fontWeight: 800, color: "#0F1B3D" }}>Career Objective</label>
+                    <span style={{ fontSize: 11, color: "#64748B" }}>{careerObjective.length} / 500</span>
+                  </div>
+                  <textarea
+                    value={careerObjective}
+                    onChange={(e) => setCareerObjective(e.target.value)}
+                    maxLength={500}
+                    rows={3}
+                    placeholder="Write your career objective here..."
+                    style={{ width: "100%", padding: "10px", borderRadius: 8, border: "1px solid #CBD5E1", fontSize: 12.5, fontFamily: "inherit", lineHeight: 1.5, color: "#0F1B3D", boxSizing: "border-box" }}
+                  />
+                </div>
+                <div>
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 4 }}>
+                    <label style={{ fontSize: 12, fontWeight: 800, color: "#0F1B3D" }}>Professional Summary (optional)</label>
+                    <span style={{ fontSize: 11, color: "#64748B" }}>{professionalSummary.length} / 600</span>
+                  </div>
+                  <textarea
+                    value={professionalSummary}
+                    onChange={(e) => setProfessionalSummary(e.target.value)}
+                    maxLength={600}
+                    rows={3}
+                    placeholder="Write your professional summary — experience, strengths, and focus areas..."
+                    style={{ width: "100%", padding: "10px", borderRadius: 8, border: "1px solid #CBD5E1", fontSize: 12.5, fontFamily: "inherit", lineHeight: 1.5, color: "#0F1B3D", boxSizing: "border-box" }}
+                  />
+                </div>
+              </div>
+
+              <div style={{ background: "#F8FAFC", border: "1px solid #E2E8F0", borderRadius: 10, padding: 14 }}>
+                <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 8 }}>
+                  <span style={{ color: "#0F1B3D", fontSize: 14 }}><i className="fa-solid fa-wand-magic-sparkles" /></span>
+                  <div>
+                    <div style={{ fontSize: 13, fontWeight: 800, color: "#0F1B3D" }}>AI Career Objective Assistant</div>
+                    <div style={{ fontSize: 11, color: "#64748B" }}>Generate tailored objective &amp; summary options</div>
+                  </div>
+                </div>
+                <textarea
+                  value={aiNotes}
+                  onChange={(e) => setAiNotes(e.target.value)}
+                  maxLength={800}
+                  rows={3}
+                  placeholder="Optional: target role, specialties, strengths, or goals..."
+                  style={{ width: "100%", padding: "9px 10px", borderRadius: 8, border: "1px solid #CBD5E1", fontSize: 12, fontFamily: "inherit", background: "#FFFFFF", boxSizing: "border-box", marginBottom: 8 }}
+                />
+                <button
+                  type="button"
+                  onClick={handleGenerateAiObjective}
+                  disabled={aiGenerating}
+                  style={{ background: "#0F1B3D", color: "#F5B41A", border: "none", borderRadius: 8, padding: "7px 14px", fontSize: 12, fontWeight: 700, cursor: "pointer" }}
+                >
+                  {aiGenerating ? "Generating..." : aiResult ? "↻ Regenerate" : "Generate with AI"}
+                </button>
+                {aiError && <div style={{ color: "#DC2626", fontSize: 11.5, marginTop: 8 }}>{aiError}</div>}
+                {aiResult && (
+                  <div style={{ marginTop: 10, display: "flex", flexDirection: "column", gap: 8 }}>
+                    {aiResult.objective && (
+                      <div style={{ background: "#FFFFFF", border: "1px solid #E2E8F0", borderRadius: 8, padding: 10 }}>
+                        <div style={{ fontSize: 11, fontWeight: 700, color: "#64748B", marginBottom: 4 }}>CAREER OBJECTIVE</div>
+                        <div style={{ fontSize: 12, color: "#1E293B", lineHeight: 1.45, marginBottom: 6 }}>{aiResult.objective}</div>
+                        <button
+                          type="button"
+                          onClick={() => { setCareerObjective(aiResult.objective); toast("Added to Career Objective.", "✓"); }}
+                          style={{ background: "#EFF6FF", color: "#1D4ED8", border: "1px solid #BFDBFE", borderRadius: 6, padding: "4px 10px", fontSize: 11, fontWeight: 700, cursor: "pointer" }}
+                        >
+                          + Use Career Objective
+                        </button>
+                      </div>
+                    )}
+                    {aiResult.summary && (
+                      <div style={{ background: "#FFFFFF", border: "1px solid #E2E8F0", borderRadius: 8, padding: 10 }}>
+                        <div style={{ fontSize: 11, fontWeight: 700, color: "#64748B", marginBottom: 4 }}>PROFESSIONAL SUMMARY</div>
+                        <div style={{ fontSize: 12, color: "#1E293B", lineHeight: 1.45, marginBottom: 6 }}>{aiResult.summary}</div>
+                        <button
+                          type="button"
+                          onClick={() => { setProfessionalSummary(aiResult.summary); toast("Added to Professional Summary.", "✓"); }}
+                          style={{ background: "#EFF6FF", color: "#1D4ED8", border: "1px solid #BFDBFE", borderRadius: 6, padding: "4px 10px", fontSize: 11, fontWeight: 700, cursor: "pointer" }}
+                        >
+                          + Use Professional Summary
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                )}
               </div>
             </div>
           )}
@@ -1336,7 +1605,7 @@ export default function CandidateResumeSection({ candidate, onSaved, readOnly = 
               onClick={() => setIsEditingObjective(false)}
               style={{ background: "none", border: "none", color: "#64748B", cursor: "pointer", fontSize: 14 }}
             >
-              ✕
+              <Icon n="x" />
             </button>
           </div>
           <textarea
@@ -1385,8 +1654,8 @@ export default function CandidateResumeSection({ candidate, onSaved, readOnly = 
         className="resume-sheet-paper"
         style={{
           background: customPaperBg,
-          borderRadius: 14,
-          padding: "36px 42px",
+          borderRadius: 8,
+          padding: "36px 40px",
           ...getContainerBorder(),
           color: customTextColor,
           fontFamily: activeTmpl.fontFamily,
@@ -1591,47 +1860,47 @@ export default function CandidateResumeSection({ candidate, onSaved, readOnly = 
             display: "grid",
             gridTemplateColumns: "1fr auto",
             gap: 20,
-            paddingBottom: 16,
-            borderBottom: `2px solid ${activeTmpl.headerBg || "#0F1B3D"}`,
+            paddingBottom: 14,
+            borderBottom: `1.5px solid ${activeTmpl.headerBg || "#1E293B"}`,
             alignItems: "center",
             marginBottom: scale.gap,
           }}>
             <div>
               <h1 style={{
-                fontSize: scale.title,
-                fontWeight: 900,
-                color: activeTmpl.headerBg || "#0F1B3D",
-                margin: "0 0 6px 0",
-                letterSpacing: "-0.5px",
-                lineHeight: 1.1,
+                fontSize: scale.title - 2,
+                fontWeight: 800,
+                color: activeTmpl.headerBg || "#111827",
+                margin: "0 0 4px 0",
+                letterSpacing: "-0.02em",
+                lineHeight: 1.15,
               }}>
-                {fullName.toUpperCase()}
+                {fullName}
               </h1>
               <div style={{ fontSize: scale.sub, fontWeight: 600, color: "#475569", marginBottom: 8 }}>
                 {joinUnique(currentRoleTitle, expLabel)}
               </div>
               <div style={{
                 fontSize: scale.base,
-                color: "#334155",
+                color: "#475569",
                 display: "flex",
                 alignItems: "center",
                 gap: 14,
                 flexWrap: "wrap",
               }}>
                 {mobile && (
-                  <span style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
-                    <span style={{ color: activeTmpl.accentColor || "#DC2626" }}><i className="fa-solid fa-phone" /></span>
+                  <span style={{ display: "inline-flex", alignItems: "center", gap: 5 }}>
+                    <span style={{ color: "#64748B", fontSize: 11 }}><i className="fa-solid fa-phone" /></span>
                     <span>{mobile}</span>
                   </span>
                 )}
                 {email && (
-                  <span style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
-                    <span style={{ color: activeTmpl.accentColor || "#DC2626" }}><i className="fa-solid fa-envelope" /></span>
+                  <span style={{ display: "inline-flex", alignItems: "center", gap: 5 }}>
+                    <span style={{ color: "#64748B", fontSize: 11 }}><i className="fa-solid fa-envelope" /></span>
                     <span>{email}</span>
                   </span>
                 )}
-                <span style={{ display: "inline-flex", alignItems: "center", gap: 4, color: "#1D4ED8", fontWeight: 700 }}>
-                  <span><i className="fa-solid fa-link" /></span>
+                <span style={{ display: "inline-flex", alignItems: "center", gap: 5, color: "#334155", fontWeight: 600 }}>
+                  <span style={{ color: "#64748B", fontSize: 11 }}><i className="fa-solid fa-link" /></span>
                   <span>{liveResumeUrl}</span>
                 </span>
               </div>
@@ -1640,26 +1909,27 @@ export default function CandidateResumeSection({ candidate, onSaved, readOnly = 
             {/* Right Stamp Card */}
             {visibleSections.qrStamp && (
               <div style={{
-                border: `1.5px solid ${activeTmpl.headerBg || "#0F1B3D"}`,
-                borderRadius: 10,
-                padding: "8px 14px",
+                border: "1px solid #E2E8F0",
+                borderRadius: 8,
+                padding: "8px 12px",
                 textAlign: "center",
-                background: "#FFFDF5",
-                minWidth: 120,
+                background: "#F8FAFC",
+                minWidth: 112,
               }}>
-                <div style={{ fontSize: 10, fontWeight: 800, color: activeTmpl.headerBg || "#0F1B3D", letterSpacing: "1px", textTransform: "uppercase" }}>
-                  TALENTERA<br />VERIFIED
+                <div style={{ fontSize: 9.5, fontWeight: 700, color: activeTmpl.headerBg || "#1E293B", letterSpacing: "0.8px", textTransform: "uppercase" }}>
+                  Talentera Verified
                 </div>
-                <div style={{ fontSize: 9.5, color: "#475569", marginTop: 3, fontFamily: "monospace" }}>
-                  ID: {verificationId}
+                <div style={{ fontSize: 9, color: "#64748B", marginTop: 2, fontFamily: "monospace" }}>
+                  {verificationId}
                 </div>
                 <div
                   onClick={() => setShowQrModal(true)}
                   style={{
-                    width: 50,
-                    height: 50,
-                    background: activeTmpl.headerBg || "#0F1B3D",
-                    color: activeTmpl.accentColor || "#F5B41A",
+                    width: 44,
+                    height: 44,
+                    background: "#FFFFFF",
+                    color: activeTmpl.headerBg || "#1E293B",
+                    border: "1px solid #E2E8F0",
                     margin: "6px auto 0",
                     borderRadius: 6,
                     display: "grid",
@@ -1680,26 +1950,50 @@ export default function CandidateResumeSection({ candidate, onSaved, readOnly = 
         {visibleSections.objective && (
           <div style={{ marginTop: scale.gap }}>
             {renderSectionHeader(
-              isExperienced && !String(stage7Data.professionalSummary || "").trim() ? "PROFESSIONAL SUMMARY" : "CAREER OBJECTIVE",
+              isExperienced && !String(professionalSummary || "").trim() ? "PROFESSIONAL SUMMARY" : "CAREER OBJECTIVE",
               null,
               readOnly ? null : (
               <button
                 type="button"
-                onClick={() => setIsEditingObjective(true)}
+                data-no-pdf="1"
+                onClick={() => {
+                  setShowThemeDrawer(true);
+                  setThemeActiveTab("summary");
+                  studioRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+                }}
                 style={{ background: "none", border: "none", color: "#C99413", fontSize: 11, fontWeight: 700, cursor: "pointer" }}
               >
-                ✎ Edit
+                <Icon n="edit" /> Edit
               </button>
               )
             )}
-            <p style={{ fontSize: scale.base, lineHeight: lineHeightVal, color: "#334155", fontStyle: "italic", margin: 0 }}>
-              "{careerObjective}"
+            <p style={{ fontSize: scale.base, lineHeight: lineHeightVal, color: "#334155", margin: 0 }}>
+              {careerObjective}
             </p>
-            {String(stage7Data.professionalSummary || "").trim() && (
+            {String(professionalSummary || "").trim() && (
               <>
-                <div style={{ marginTop: 10 }}>{renderSectionHeader("PROFESSIONAL SUMMARY", null)}</div>
+                <div style={{ marginTop: 10 }}>
+                  {renderSectionHeader(
+                    "PROFESSIONAL SUMMARY",
+                    null,
+                    readOnly ? null : (
+                      <button
+                        type="button"
+                        data-no-pdf="1"
+                        onClick={() => {
+                          setShowThemeDrawer(true);
+                          setThemeActiveTab("summary");
+                          studioRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+                        }}
+                        style={{ background: "none", border: "none", color: "#C99413", fontSize: 11, fontWeight: 700, cursor: "pointer" }}
+                      >
+                        <Icon n="edit" /> Edit
+                      </button>
+                    )
+                  )}
+                </div>
                 <p style={{ fontSize: scale.base, lineHeight: lineHeightVal, color: "#334155", margin: 0 }}>
-                  {String(stage7Data.professionalSummary).trim()}
+                  {String(professionalSummary).trim()}
                 </p>
               </>
             )}
@@ -1782,13 +2076,13 @@ export default function CandidateResumeSection({ candidate, onSaved, readOnly = 
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(300px, 1fr))", gap: 16, alignItems: "start" }}>
         {visibleSections.certifications && certificationsList.length > 0 && (
           <div style={{ marginTop: scale.gap }}>
-            {renderSectionHeader("CORE CERTIFICATIONS", null)}
+            {renderSectionHeader("CORE CERTIFICATIONS", null, editBtn("certifications"))}
             <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: 10 }}>
               {certificationsList.map((cert, idx) => (
-                <div key={idx} style={{ background: "#FAFAF8", border: "1px solid #E2E8F0", borderRadius: 8, padding: "10px 12px" }}>
+                <div key={idx} style={{ background: "#FFFFFF", border: "1px solid #E2E8F0", borderRadius: 6, padding: "10px 12px" }}>
                   <div style={{ fontSize: 10, color: "#64748B", fontWeight: 700, textTransform: "uppercase" }}>{cert.body || "AAPC"} · {cert.code || cert.name}</div>
-                  <div style={{ fontSize: scale.base + 0.5, fontWeight: 800, color: "#0F1B3D", marginTop: 2 }}>Member ID {cert.memberId ? `****${String(cert.memberId).slice(-4)}` : "Verified Credential"}</div>
-                  <div style={{ fontSize: 11, color: "#16A34A", fontWeight: 600, marginTop: 2 }}>Active Verified Credential</div>
+                  <div style={{ fontSize: scale.base + 0.5, fontWeight: 700, color: "#0F172A", marginTop: 2 }}>Member ID {cert.memberId ? `****${String(cert.memberId).slice(-4)}` : "Verified Credential"}</div>
+                  <div style={{ fontSize: 11, color: "#15803D", fontWeight: 600, marginTop: 2 }}>Active Verified Credential</div>
                 </div>
               ))}
             </div>
@@ -1798,21 +2092,21 @@ export default function CandidateResumeSection({ candidate, onSaved, readOnly = 
         {/* 4. TRAINING FOUNDATION (Fresher only - see WORK EXPERIENCE below for Experienced) */}
         {!isExperienced && !isNonTrainedProfile && visibleSections.training && (
           <div style={{ marginTop: scale.gap }}>
-            {renderSectionHeader("TRAINING FOUNDATION", null)}
+            {renderSectionHeader("TRAINING FOUNDATION", null, editBtn("training"))}
             <div style={{
-              background: "#FAFAF8",
+              background: "#FFFFFF",
               border: "1px solid #E2E8F0",
-              borderRadius: 8,
-              padding: "12px 14px",
+              borderRadius: 6,
+              padding: "10px 12px",
             }}>
               <div style={{ fontSize: 11, color: "#64748B", fontWeight: 700, textTransform: "uppercase" }}>
                 {academyName} · {academyLocality}
               </div>
-              <div style={{ fontSize: scale.base + 1, fontWeight: 800, color: "#0F1B3D", marginTop: 3 }}>
+              <div style={{ fontSize: scale.base + 1, fontWeight: 700, color: "#0F172A", marginTop: 3 }}>
                 {trainingFoundationLine}
               </div>
               <div style={{ fontSize: scale.base, color: "#475569", marginTop: 3 }}>
-                {trainingDuration} · Classroom · <span style={{ color: "#16A34A", fontWeight: 700 }}>Academy-Verified</span>
+                {trainingDuration} · Classroom · <span style={{ color: "#15803D", fontWeight: 600 }}>Academy-Verified</span>
               </div>
             </div>
           </div>
@@ -1821,59 +2115,83 @@ export default function CandidateResumeSection({ candidate, onSaved, readOnly = 
         </div>
 
         {/* WORK EXPERIENCE (Experienced only - replaces Training Foundation) */}
-        {isExperienced && visibleSections.workExperience && (workCompany || workProjectDetails || workTotalExperience || workRolesList.length > 0) && (
+        {isExperienced && visibleSections.workExperience && (workHistoryList.length > 0 || workCompany || workProjectDetails || workTotalExperience || workRolesList.length > 0) && (
           <div style={{ marginTop: scale.gap }}>
-            {renderSectionHeader("WORK EXPERIENCE", null)}
-            <div style={{
-              background: "#FAFAF8",
-              border: "1px solid #E2E8F0",
-              borderRadius: 8,
-              padding: "12px 14px",
-            }}>
+            {renderSectionHeader("WORK EXPERIENCE", null, editBtn("workExperience"))}
+            {workHistoryList.length > 0 ? workHistoryList.map((w, wi) => (
+              <div key={wi} style={{ paddingBottom: wi < workHistoryList.length - 1 ? 12 : 0, marginBottom: wi < workHistoryList.length - 1 ? 12 : 0, borderBottom: wi < workHistoryList.length - 1 ? "1px solid #E2E8F0" : "none" }}>
+                <div style={{ display: "flex", justifyContent: "space-between", flexWrap: "wrap", gap: 6 }}>
+                  <div style={{ fontSize: scale.base + 1, fontWeight: 700, color: "#0F172A" }}>
+                    {w.designation || "Role"}{w.company ? ` — ${w.company}` : ""}{w.location ? `, ${w.location}` : ""}
+                  </div>
+                  <div style={{ fontSize: 11.5, color: "#64748B", fontWeight: 600 }}>
+                    {w.from ? `${fmtMonthYear(w.from)} – ${w.current || !w.to ? "Present" : fmtMonthYear(w.to)}` : ""}{w.duration ? ` (${w.duration})` : ""}
+                  </div>
+                </div>
+                {(w.domain || w.projectName) && (
+                  <div style={{ fontSize: 11, color: "#64748B", fontWeight: 600, marginTop: 3 }}>
+                    {[w.domain, w.projectName ? `Project: ${w.projectName}${w.projectDuration ? ` (${w.projectDuration})` : ""}` : ""].filter(Boolean).join(" · ")}
+                  </div>
+                )}
+                {splitLines(w.roles).length > 0 && (
+                  <ul style={{ margin: "6px 0 0 18px", padding: 0, fontSize: scale.base, color: "#334155", lineHeight: lineHeightVal }}>
+                    {splitLines(w.roles).map((r, i) => <li key={i}>{r}</li>)}
+                  </ul>
+                )}
+                {splitLines(w.achievements).length > 0 && (
+                  <div style={{ fontSize: scale.base, color: "#334155", marginTop: 6, lineHeight: lineHeightVal }}>
+                    <span style={{ fontWeight: 700, color: "#0F172A" }}>Achievements: </span>{splitLines(w.achievements).join(" · ")}
+                  </div>
+                )}
+                {w.tools && <div style={{ fontSize: 11.5, color: "#64748B", marginTop: 5 }}><b>Tools:</b> {w.tools}</div>}
+              </div>
+            )) : (
+            <div style={{ padding: "2px 0" }}>
               <div style={{ display: "flex", justifyContent: "space-between", flexWrap: "wrap", gap: 6 }}>
-                <div style={{ fontSize: scale.base + 1, fontWeight: 800, color: "#0F1B3D" }}>
-                  {currentRoleTitle}{workCompany ? ` · ${workCompany}` : ""}
+                <div style={{ fontSize: scale.base + 1, fontWeight: 700, color: "#0F172A" }}>
+                  {currentRoleTitle}{workCompany ? ` — ${workCompany}` : ""}
                 </div>
                 {(workDateRange || workTotalExperience) && (
-                  <div style={{ fontSize: 11, color: "#64748B", fontWeight: 700 }}>{workDateRange ? `${workDateRange}${workDuration ? ` (${workDuration})` : ""}` : workTotalExperience}</div>
+                  <div style={{ fontSize: 11.5, color: "#64748B", fontWeight: 600 }}>{workDateRange ? `${workDateRange}${workDuration ? ` (${workDuration})` : ""}` : workTotalExperience}</div>
                 )}
               </div>
-              <div style={{ fontSize: 11, color: "#64748B", fontWeight: 700, textTransform: "uppercase", marginTop: 4 }}>
+              <div style={{ fontSize: 11, color: "#64748B", fontWeight: 600, marginTop: 3 }}>
                 {domainName}{stage2.employmentStatus !== "relieved" && workNoticePeriod ? ` · Notice period: ${workNoticePeriod}` : ""}
               </div>
               {workProjectDetails && (
-                <div style={{ fontSize: scale.base, color: "#475569", marginTop: 6, lineHeight: lineHeightVal }}>
+                <div style={{ fontSize: scale.base, color: "#334155", marginTop: 6, lineHeight: lineHeightVal }}>
                   {workProjectDetails}
                 </div>
               )}
               {workRolesList.length > 0 && (
-                <div style={{ fontSize: scale.base, color: "#475569", marginTop: 8, lineHeight: lineHeightVal }}>
-                  <div style={{ fontWeight: 800, color: "#0F1B3D", fontSize: scale.base }}>Roles &amp; Responsibilities</div>
+                <div style={{ fontSize: scale.base, color: "#334155", marginTop: 6, lineHeight: lineHeightVal }}>
+                  <div style={{ fontWeight: 700, color: "#0F172A", fontSize: scale.base }}>Roles &amp; Responsibilities</div>
                   <ul style={{ margin: "4px 0 0 18px", padding: 0 }}>
                     {workRolesList.map((r, i) => <li key={i}>{r}</li>)}
                   </ul>
                 </div>
               )}
             </div>
+            )}
           </div>
         )}
 
         {/* TOOLS USED (Experienced only - replaces the Live Chart Practice table) */}
         {isExperienced && visibleSections.toolsUsed && selectedPlatforms.length > 0 && (
           <div style={{ marginTop: scale.gap }}>
-            {renderSectionHeader("TOOLS USED", null)}
-            <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
+            {renderSectionHeader("TOOLS USED", null, editBtn("toolsUsed"))}
+            <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
               {selectedPlatforms.map((tool, idx) => (
                 <span
                   key={idx}
                   style={{
-                    background: "#FAFAF8",
+                    background: "#F8FAFC",
                     border: "1px solid #E2E8F0",
-                    borderRadius: 999,
-                    padding: "5px 12px",
+                    borderRadius: 6,
+                    padding: "4px 10px",
                     fontSize: scale.base,
-                    fontWeight: 700,
-                    color: "#0F1B3D",
+                    fontWeight: 600,
+                    color: "#1E293B",
                   }}
                 >
                   {tool}
@@ -1886,7 +2204,7 @@ export default function CandidateResumeSection({ candidate, onSaved, readOnly = 
         {/* 5. LIVE CHART PRACTICE - DEPARTMENT-WISE (Fresher only - see TOOLS USED above for Experienced) */}
         {!isExperienced && visibleSections.liveCharts && hasChartExposure && (
           <div style={{ marginTop: scale.gap }}>
-            {renderSectionHeader("LIVE CHART PRACTICE · DEPARTMENT-WISE", null)}
+            {renderSectionHeader("LIVE CHART PRACTICE · DEPARTMENT-WISE", null, editBtn("liveCharts"))}
 
             <table style={{ width: "100%", borderCollapse: "collapse", fontSize: scale.base }}>
               <thead>
@@ -1922,7 +2240,7 @@ export default function CandidateResumeSection({ candidate, onSaved, readOnly = 
               </tbody>
             </table>
             <div style={{ fontSize: 11, color: "#64748B", marginTop: 6 }}>
-              Platforms verified: {selectedPlatforms.join(" · ")} · <b>Scan Live Chart QR to verify current data ↗</b>
+              Platforms verified: {selectedPlatforms.join(" · ")} · <b>Scan Live Chart QR to verify current data <Icon n="arrowUpRight" /></b>
             </div>
           </div>
         )}
@@ -1930,7 +2248,7 @@ export default function CandidateResumeSection({ candidate, onSaved, readOnly = 
         {/* 6. VIDEO PITCH SCORECARD */}
         {visibleSections.videoPitch && (
           <div style={{ marginTop: scale.gap }}>
-            {renderSectionHeader("VIDEO PITCH SCORECARD", null)}
+            {renderSectionHeader("VIDEO PITCH SCORECARD", null, editBtn("videoPitch"))}
 
             <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
               <div style={{ background: "#FAFAF8", border: "1px solid #E2E8F0", borderRadius: 8, padding: "12px 14px", position: "relative" }}>
@@ -1946,7 +2264,7 @@ export default function CandidateResumeSection({ candidate, onSaved, readOnly = 
 
               <div style={{ background: "#FAFAF8", border: "1px solid #E2E8F0", borderRadius: 8, padding: "12px 14px", position: "relative" }}>
                 <div style={{ position: "absolute", right: 12, top: 12, width: 34, height: 34, background: activeTmpl.headerBg || "#0F1B3D", color: activeTmpl.accentColor || "#F5B41A", borderRadius: 6, display: "grid", placeItems: "center", fontSize: 14 }}>
-                  ☰
+                  <Icon n="menu" />
                 </div>
                 <div style={{ fontSize: 10.5, color: "#64748B", fontWeight: 700, textTransform: "uppercase" }}>5-QUESTION AI MOCK</div>
                 <div style={{ marginTop: 6 }}><span style={medalBadgeStyle(getMedalTier(videoScore, videoMedal), scale.base + 1)}>{medalLabel(getMedalTier(videoScore, videoMedal))}</span></div>
@@ -1961,20 +2279,15 @@ export default function CandidateResumeSection({ candidate, onSaved, readOnly = 
         {/* 7. EDUCATION */}
         {visibleSections.education && degree && (
           <div style={{ marginTop: scale.gap }}>
-            {renderSectionHeader("EDUCATION", null)}
+            {renderSectionHeader("EDUCATION", null, editBtn("education"))}
 
-            <div style={{ background: "#FAFAF8", border: "1px solid #E2E8F0", borderRadius: 8, padding: "12px 14px" }}>
-              <div style={{ fontSize: 11, color: "#64748B", fontWeight: 700, textTransform: "uppercase" }}>
-                {[degree, graduationYear].filter(Boolean).join(" · ")}
+            <div style={{ padding: "2px 0" }}>
+              <div style={{ fontSize: scale.base + 1, fontWeight: 700, color: "#0F172A" }}>
+                {collegeName || degree}
               </div>
-              <div style={{ fontSize: scale.base + 1, fontWeight: 800, color: "#0F1B3D", marginTop: 2 }}>
-                {collegeName}
-              </div>
-              {cgpa && (
               <div style={{ fontSize: scale.base, color: "#475569", marginTop: 2 }}>
-                {cgpa} · Verified Academic Record
+                {[degree, graduationYear, cgpa].filter(Boolean).join(" · ")}
               </div>
-              )}
             </div>
           </div>
         )}
@@ -1982,7 +2295,7 @@ export default function CandidateResumeSection({ candidate, onSaved, readOnly = 
         {/* 8. SKILLS */}
         {visibleSections.skills && (resumeSkills.length > 0 || softSkillList.length > 0) && (
           <div style={{ marginTop: scale.gap }}>
-            {renderSectionHeader("SKILLS", null)}
+            {renderSectionHeader("SKILLS", null, editBtn("skills"))}
             <div style={{ fontSize: scale.base, color: "#0F1B3D", lineHeight: lineHeightVal }}>
               {resumeSkills.length > 0 && (
                 <>
@@ -2007,7 +2320,7 @@ export default function CandidateResumeSection({ candidate, onSaved, readOnly = 
         {/* 9. WORK PREFERENCES */}
         {visibleSections.preferences && (preferredCities || relocationPref || shiftPreference) && (
           <div style={{ marginTop: scale.gap }}>
-            {renderSectionHeader("WORK PREFERENCES", null)}
+            {renderSectionHeader("WORK PREFERENCES", null, editBtn("preferences"))}
 
             <div style={{ fontSize: scale.base, color: "#0F1B3D", lineHeight: lineHeightVal }}>
               {preferredCities && <div><b>Cities open to:</b> {preferredCities}</div>}
@@ -2135,7 +2448,7 @@ export default function CandidateResumeSection({ candidate, onSaved, readOnly = 
 
           return (
             <div style={{
-              borderTop: "1px dashed #CBD5E1",
+              borderTop: "1px solid #E2E8F0",
               marginTop: 22,
               paddingTop: 12,
               display: "flex",
@@ -2173,7 +2486,7 @@ export default function CandidateResumeSection({ candidate, onSaved, readOnly = 
                         src={b.src}
                         alt={b.label}
                         size={28}
-                        fallback={<span style={{ width: 28, height: 28, borderRadius: 6, background: "#ECFDF5", color: "#059669", display: "inline-flex", alignItems: "center", justifyContent: "center", fontWeight: 800, fontSize: 13 }}>✓</span>}
+                        fallback={<span style={{ width: 28, height: 28, borderRadius: 6, background: "#ECFDF5", color: "#059669", display: "inline-flex", alignItems: "center", justifyContent: "center", fontWeight: 800, fontSize: 13 }}><Icon n="check" /></span>}
                       />
                     </span>
                   ))}
@@ -2203,7 +2516,7 @@ export default function CandidateResumeSection({ candidate, onSaved, readOnly = 
             width: "100%",
             padding: 26,
             textAlign: "center",
-            border: `2px solid ${activeTmpl.accentColor || "#F5B41A"}`,
+            border: "2px solid #F5B41A",
             boxShadow: "0 20px 40px rgba(0,0,0,0.3)",
           }}>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 14 }}>
@@ -2213,14 +2526,14 @@ export default function CandidateResumeSection({ candidate, onSaved, readOnly = 
                 onClick={() => setShowQrModal(false)}
                 style={{ background: "none", border: "none", fontSize: 20, cursor: "pointer", color: "#8A91A3" }}
               >
-                ✕
+                <Icon n="x" />
               </button>
             </div>
             <div style={{
               width: 150,
               height: 150,
-              background: activeTmpl.headerBg || "#0F1B3D",
-              color: activeTmpl.accentColor || "#F5B41A",
+              background: "#0F1B3D",
+              color: "#F5B41A",
               borderRadius: 12,
               margin: "0 auto 14px",
               display: "grid",
@@ -2280,6 +2593,39 @@ export default function CandidateResumeSection({ candidate, onSaved, readOnly = 
               >
                 Close
               </button>
+            </div>
+          </div>
+        </div>
+      )}
+      {/* Full Page Preview Modal */}
+      {showFullPreviewModal && (
+        <div style={{
+          position: "fixed", inset: 0, background: "rgba(15,27,61,0.8)",
+          display: "flex", alignItems: "center", justifyContent: "center",
+          zIndex: 9999, padding: 20, overflowY: "auto",
+        }}>
+          <div style={{
+            background: "#FFFFFF", borderRadius: 14, maxWidth: 920, width: "100%",
+            maxHeight: "92vh", overflowY: "auto", padding: 24,
+          }}>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 16, paddingBottom: 12, borderBottom: "1px solid #E2E8F0" }}>
+              <div>
+                <div style={{ fontSize: 17, fontWeight: 800, color: "#0F1B3D" }}>Full Page Resume Preview</div>
+                <div style={{ fontSize: 12, color: "#64748B" }}>{activeTmpl.name} · {fullName}</div>
+              </div>
+              <div style={{ display: "flex", gap: 8 }}>
+                <button type="button" onClick={handleDownloadPdf} disabled={downloading} style={{ padding: "7px 14px", background: "#0F1B3D", color: "#F5B41A", border: "none", borderRadius: 8, fontWeight: 700, fontSize: 12, cursor: "pointer" }}>
+                  {downloading ? "Exporting..." : "Download PDF"}
+                </button>
+                <button type="button" onClick={() => setShowFullPreviewModal(false)} style={{ padding: "7px 14px", background: "#E2E8F0", color: "#334155", border: "none", borderRadius: 8, fontWeight: 700, fontSize: 12, cursor: "pointer" }}>
+                  Close
+                </button>
+              </div>
+            </div>
+            <div style={{ pointerEvents: "none" }}>
+              {resumePrintRef.current ? (
+                <div dangerouslySetInnerHTML={{ __html: resumePrintRef.current.outerHTML }} />
+              ) : null}
             </div>
           </div>
         </div>

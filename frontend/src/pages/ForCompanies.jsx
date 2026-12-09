@@ -4,6 +4,7 @@ import LiquidNavCapsule from "../components/LiquidNavCapsule";
 import Footer from "../components/Footer.jsx";
 import "../styles/forCompaniesPage.css";
 
+import Icon from "../components/Icon.jsx";
 export default function ForCompanies() {
   const navigate = useNavigate();
 
@@ -606,7 +607,7 @@ export default function ForCompanies() {
               <div>
                 <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 8 }}>
                   <span style={{ background: "rgba(229,168,46,0.15)", color: "var(--gold)", padding: "4px 10px", borderRadius: 999, fontSize: 12, fontWeight: 800 }}>
-                    ⚡ INSTANT REQUIREMENT POSTING
+                    <Icon name="zap" gap />INSTANT REQUIREMENT POSTING
                   </span>
                 </div>
                 <h2 style={{ fontFamily: "var(--font-display)", fontSize: 28, fontWeight: 800, color: "var(--navy)", marginBottom: 8 }}>

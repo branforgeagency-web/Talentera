@@ -1,3 +1,4 @@
+import Icon, { Stars } from "./Icon.jsx";
 import React, { useEffect, useState } from "react";
 import api from "../api/client";
 
@@ -28,14 +29,14 @@ export default function EmploymentFeedback({ job, reviews, onSaved }) {
     <div style={{ marginTop: 8, fontSize: 12.5 }}>
       {job.verified && (
         <div style={{ color: "#166534", fontWeight: 700 }}>
-          ✔ Verified by {job.companyName} on Talentera{rel?.status === "notice" ? " · serving notice" : rel?.status === "relieved" ? " · relieved" : ""}
+          <Icon n="check" /> Verified by {job.companyName} on Talentera{rel?.status === "notice" ? " · serving notice" : rel?.status === "relieved" ? " · relieved" : ""}
         </div>
       )}
       {rel?.remark && <div style={{ color: "#334155", marginTop: 2 }}>Company remark: “{rel.remark}”</div>}
       {left && !mine && !open && <button type="button" onClick={() => setOpen(true)} style={{ marginTop: 6, border: "none", background: "none", color: "#1D4ED8", fontWeight: 800, cursor: "pointer", padding: 0 }}>Review {job.companyName || "this company"}</button>}
       {mine && !open && (
         <div style={{ marginTop: 6, color: "#475569" }}>
-          Your review: <span style={{ color: "#B45309", fontWeight: 800 }}>{"★".repeat(mine.rating)}{"☆".repeat(5 - mine.rating)}</span> · {mine.recommend ? "Recommends" : "Does not recommend"} · “{mine.oneLine}”{" "}
+          Your review: <span style={{ color: "#B45309", fontWeight: 800 }}><Stars n={mine.rating} /></span> · {mine.recommend ? "Recommends" : "Does not recommend"} · “{mine.oneLine}”{" "}
           <button type="button" onClick={() => setOpen(true)} style={{ border: "none", background: "none", color: "#1D4ED8", fontWeight: 800, cursor: "pointer" }}>Edit</button>
         </div>
       )}
@@ -43,7 +44,7 @@ export default function EmploymentFeedback({ job, reviews, onSaved }) {
         <div style={{ marginTop: 8, padding: 12, border: "1px solid #E2E8F0", borderRadius: 10, background: "#F8FAFC" }}>
           <div style={{ fontWeight: 800, marginBottom: 6 }}>Your experience at {job.companyName}</div>
           <div style={{ display: "flex", gap: 4, marginBottom: 8 }}>
-            {[1, 2, 3, 4, 5].map((n) => <button key={n} type="button" aria-label={`${n} star`} onClick={() => setF({ ...f, rating: n })} style={{ border: "none", background: "none", fontSize: 24, cursor: "pointer", color: n <= f.rating ? "#F59E0B" : "#CBD5E1", padding: 0 }}>★</button>)}
+            {[1, 2, 3, 4, 5].map((n) => <button key={n} type="button" aria-label={`${n} star`} onClick={() => setF({ ...f, rating: n })} style={{ border: "none", background: "none", fontSize: 24, cursor: "pointer", color: n <= f.rating ? "#F59E0B" : "#CBD5E1", padding: 0 }}><Icon n="star" fill={n <= f.rating} /></button>)}
           </div>
           <div style={{ display: "flex", gap: 8, marginBottom: 8 }}>
             {chip(f.recommend === true, "I recommend this company", () => setF({ ...f, recommend: true }))}

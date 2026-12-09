@@ -17,6 +17,7 @@ import {
 } from "../data/companyOnboardingStages";
 import OnboardingField from "../components/company/OnboardingField.jsx";
 
+import Icon from "../components/Icon.jsx";
 export default function CompanyDashboardSetup() {
   const navigate = useNavigate();
   const { company: authCompany, logout, refreshCompany } = useCompanyAuth();
@@ -46,6 +47,10 @@ export default function CompanyDashboardSetup() {
       .then((res) => {
         setCompany(res.data.company);
         if (refreshCompany) refreshCompany();
+        // Registration / KYC submitted -> the main dashboard is the landing page (?edit=1 keeps this page open).
+        const c = res.data.company || {};
+        const done = c.kycStatus === "verified" || c.kycStatus === "under_review" || Boolean(c.kycVerifiedAt);
+        if (done && !new URLSearchParams(window.location.search).get("edit")) navigate("/companies/home", { replace: true });
       })
       .finally(() => setLoading(false));
   };
@@ -263,193 +268,11 @@ export default function CompanyDashboardSetup() {
 
         <div style={{ display: "flex", alignItems: "center", gap: 16 }}>
           <Link
-            to="/companies/directory"
-            style={{
-              color: "rgba(255,255,255,0.85)",
-              fontSize: 13,
-              fontWeight: 700,
-              textDecoration: "none",
-              padding: "8px 14px",
-              borderRadius: 8,
-              border: "1px solid rgba(255,255,255,0.15)",
-            }}
+            to="/companies/home"
+            style={{ color: "var(--navy)", background: "var(--gold)", fontSize: 13, fontWeight: 800, textDecoration: "none", padding: "8px 14px", borderRadius: 8 }}
           >
-            Hire Verified Talent
+            Main dashboard →
           </Link>
-          <Link
-            to="/companies/jobs?create=1"
-            style={{
-              color: "var(--navy)",
-              background: "var(--gold)",
-              fontSize: 13,
-              fontWeight: 800,
-              textDecoration: "none",
-              padding: "8px 16px",
-              borderRadius: 8,
-              display: "inline-flex",
-              alignItems: "center",
-              gap: 6,
-            }}
-          >
-            <span>+</span> Create / Post JD
-          </Link>
-          <Link
-            to="/companies/applicants"
-            style={{
-              color: "rgba(255,255,255,0.85)",
-              fontSize: 13,
-              fontWeight: 700,
-              textDecoration: "none",
-              padding: "8px 14px",
-              borderRadius: 8,
-              border: "1px solid rgba(255,255,255,0.15)",
-            }}
-          >
-            Applicants
-          </Link>
-          <Link
-            to="/companies/hiring"
-            style={{
-              color: "rgba(255,255,255,0.85)",
-              fontSize: 13,
-              fontWeight: 700,
-              textDecoration: "none",
-              padding: "8px 14px",
-              borderRadius: 8,
-              border: "1px solid rgba(255,255,255,0.15)",
-            }}
-          >
-            Hiring Flow
-          </Link>
-          
-          {/* IN-APP NOTIFICATION BELL & DROPDOWN */}
-          <div style={{ position: "relative" }}>
-            <button
-              type="button"
-              style={{
-                background: "rgba(255,255,255,0.08)",
-                border: "1px solid rgba(255,255,255,0.15)",
-                color: "#fff",
-                borderRadius: "50%",
-                width: 38,
-                height: 38,
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "center",
-                cursor: "pointer",
-                position: "relative",
-              }}
-              onClick={() => {
-                setShowNotifDropdown(!showNotifDropdown);
-                if (unreadCount > 0) handleMarkNotifRead();
-              }}
-            >
-              <span>🔔</span>
-              {unreadCount > 0 && (
-                <span
-                  style={{
-                    position: "absolute",
-                    top: -4,
-                    right: -4,
-                    background: "#EF4444",
-                    color: "#fff",
-                    borderRadius: "50%",
-                    width: 18,
-                    height: 18,
-                    fontSize: 10,
-                    fontWeight: 900,
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "center",
-                    border: "2px solid var(--navy)",
-                  }}
-                >
-                  {unreadCount}
-                </span>
-              )}
-            </button>
-
-            {/* NOTIFICATION PANEL */}
-            {showNotifDropdown && (
-              <div
-                style={{
-                  position: "absolute",
-                  top: 48,
-                  right: 0,
-                  width: 340,
-                  background: "#fff",
-                  borderRadius: 14,
-                  boxShadow: "0 20px 40px rgba(0,0,0,0.25)",
-                  border: "1px solid #E2E8F0",
-                  zIndex: 9999,
-                  overflow: "hidden",
-                }}
-              >
-                <div
-                  style={{
-                    padding: "12px 16px",
-                    background: "var(--navy)",
-                    color: "#fff",
-                    display: "flex",
-                    justifyContent: "space-between",
-                    alignItems: "center",
-                  }}
-                >
-                  <strong style={{ fontSize: 13 }}>COMPANY NOTIFICATIONS</strong>
-                  <span style={{ fontSize: 10, background: "rgba(255,255,255,0.2)", padding: "2px 6px", borderRadius: 4 }}>
-                    {notifications.length} Total
-                  </span>
-                </div>
-
-                <div style={{ maxHeight: 320, overflowY: "auto" }}>
-                  {notifications.length === 0 ? (
-                    <div style={{ padding: 24, textAlign: "center", color: "#94A3B8", fontSize: 12 }}>
-                      No notifications yet
-                    </div>
-                  ) : (
-                    notifications.map((n) => {
-                      const actionUrl = n.meta?.actionUrl || (n.type?.startsWith("assessment") ? "/companies/hiring?tab=exams" : null);
-                      return (
-                        <div
-                          key={n._id}
-                          onClick={() => {
-                            if (actionUrl) {
-                              setShowNotifDropdown(false);
-                              navigate(actionUrl);
-                            }
-                          }}
-                          style={{
-                            padding: "12px 16px",
-                            borderBottom: "1px solid #F1F5F9",
-                            background: n.read ? "#fff" : "#FEFCE8",
-                            cursor: actionUrl ? "pointer" : "default",
-                            transition: "background 0.15s",
-                          }}
-                        >
-                          <div style={{ fontSize: 12, fontWeight: 800, color: "var(--navy)", marginBottom: 2 }}>
-                            {n.title}
-                          </div>
-                          <div style={{ fontSize: 11.5, color: "#475569", lineHeight: 1.4 }}>{n.message}</div>
-                          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginTop: 4 }}>
-                            <div style={{ fontSize: 9.5, color: "#94A3B8" }}>
-                              {new Date(n.createdAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })} ·{" "}
-                              {new Date(n.createdAt).toLocaleDateString()}
-                            </div>
-                            {actionUrl && (
-                              <span style={{ fontSize: 11, fontWeight: 700, color: "var(--gold)" }}>
-                                View in Hiring Flow →
-                              </span>
-                            )}
-                          </div>
-                        </div>
-                      );
-                    })
-                  )}
-                </div>
-              </div>
-            )}
-          </div>
-
           <div className="conb-topnav-user">
             <span className="conb-topnav-dot" />
             <span><strong style={{ color: "var(--gold)" }}>{contactName}</strong> · {companyName}</span>
@@ -506,7 +329,7 @@ export default function CompanyDashboardSetup() {
                     <div>
                       <div className="conb-stage-item-title">{st.name}</div>
                       <div className="conb-stage-item-status">
-                        {isKycStage && (company.kycStatus === "verified" || company.kycVerifiedAt) ? "KYC VERIFIED ✓" : isKycStage && company.kycStatus === "under_review" ? "KYC AUDIT ⌛" : `${done} of ${total} done`}
+                        {isKycStage && (company.kycStatus === "verified" || company.kycVerifiedAt) ? "KYC VERIFIED ✓" : isKycStage && company.kycStatus === "under_review" ? <>KYC AUDIT <Icon name="hourglass" /></> : `${done} of ${total} done`}
                       </div>
                     </div>
                   </div>
@@ -516,11 +339,6 @@ export default function CompanyDashboardSetup() {
             })}
           </div>
 
-          <div style={{ textAlign: "center", fontSize: 12 }}>
-            <Link to="/companies/directory" style={{ color: "var(--gold)", textDecoration: "none", fontWeight: 600 }}>
-              Skip for now — Browse candidates →
-            </Link>
-          </div>
         </aside>
 
         {/* RIGHT MAIN WORKSPACE (INDEPENDENTLY SCROLLABLE) */}
@@ -656,10 +474,10 @@ export default function CompanyDashboardSetup() {
 
                     const badge =
                       trustScore >= 85
-                        ? { label: "GOLD TRUST 🛡️", color: "#15803D", bg: "#DCFCE7" }
+                        ? { label: "GOLD TRUST ", color: "#15803D", bg: "#DCFCE7" }
                         : trustScore >= 60
-                        ? { label: "SILVER TRUST ⭐", color: "#B45309", bg: "#FEF3C7" }
-                        : { label: "LOW TRUST ⚠️", color: "#B91C1C", bg: "#FEE2E2" };
+                        ? { label: "SILVER TRUST ", color: "#B45309", bg: "#FEF3C7" }
+                        : { label: "LOW TRUST ", color: "#B91C1C", bg: "#FEE2E2" };
 
                     return (
                       <div className="conb-hero-stats">
@@ -737,7 +555,7 @@ export default function CompanyDashboardSetup() {
                   gap: 12,
                 }}
               >
-                <span style={{ fontSize: 22, lineHeight: 1 }}>⚠️</span>
+                <span style={{ fontSize: 22, lineHeight: 1 }}><Icon name="alert" /></span>
                 <div>
                   <strong style={{ fontSize: 14, textTransform: "uppercase", letterSpacing: "0.05em" }}>
                     SECTION {activeStage.key} INCOMPLETE: REQUIRED INPUTS MISSING
@@ -753,7 +571,7 @@ export default function CompanyDashboardSetup() {
             {activeStageId === "5" && ["No", "Mix"].includes(activeData?.qdefault) && (
               <div style={{ background: "#ECFDF5", border: "1.5px solid #6EE7B7", borderRadius: 12, padding: "14px 18px", marginBottom: 20 }}>
                 <strong style={{ fontSize: 13.5, color: "#047857", display: "flex", alignItems: "center", gap: 6 }}>
-                  <span>📝</span> {activeData.qdefault === "No" ? "YOUR OWN QUESTION BANK" : "TALENTERA + YOUR OWN QUESTION BANK"}
+                  <span><Icon name="note" /></span> {activeData.qdefault === "No" ? "YOUR OWN QUESTION BANK" : "TALENTERA + YOUR OWN QUESTION BANK"}
                 </strong>
                 <p style={{ margin: "4px 0 0", fontSize: 12.5, color: "#065F46", lineHeight: 1.5 }}>
                   {activeData.qdefault === "No"
@@ -803,7 +621,7 @@ export default function CompanyDashboardSetup() {
               >
                 <div>
                   <strong style={{ fontSize: 13.5, color: "#92400E", display: "flex", alignItems: "center", gap: 6 }}>
-                    <span>⚡</span> TALENTERA DEFAULT QUESTION BANK ACTIVE
+                    <span><Icon name="zap" /></span> TALENTERA DEFAULT QUESTION BANK ACTIVE
                   </strong>
                   <p style={{ margin: "4px 0 0", fontSize: 12.5, color: "#B45309", lineHeight: 1.5 }}>
                     Your candidate interviews are powered by Talentera's verified AAPC/AHIMA-aligned question bank. Want to use your own questions? Set &ldquo;Use Talentera default bank&rdquo; to No (or Mix) to add your own question bank.
@@ -838,7 +656,7 @@ export default function CompanyDashboardSetup() {
                     <div className="conb-field" style={{ marginBottom: 14 }}>
                       <label style={{ display: "block", fontWeight: 600, fontSize: 13.5, marginBottom: 6 }}>Company Legal Name</label>
                       <input type="text" value={company?.companyName || authCompany?.companyName || ""} readOnly disabled style={{ width: "100%", padding: "10px 12px", borderRadius: 8, border: "1px solid #E5E7EB", background: "#F3F4F6", color: "#374151" }} />
-                      <div style={{ fontSize: 12, color: "#6B7280", marginTop: 4 }}>🔒 Locked from KYC verification</div>
+                      <div style={{ fontSize: 12, color: "#6B7280", marginTop: 4 }}><Icon name="lock" gap />Locked from KYC verification</div>
                     </div>
                   )}
                   <OnboardingField

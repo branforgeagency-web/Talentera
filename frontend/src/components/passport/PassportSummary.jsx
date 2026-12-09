@@ -1,3 +1,4 @@
+import Icon from "../Icon.jsx";
 import React from "react";
 import SCHEMA from "../../data/experiencedSchema.json";
 import { PASSPORT_MAX_POINTS } from "./passportUtils.js";
@@ -48,11 +49,16 @@ export function collectDocuments(stages = {}) {
     [["payslip1Doc", "Payslip (latest month)"], ["payslip2Doc", "Payslip (2nd last month)"], ["payslip3Doc", "Payslip (3rd last month)"]].forEach(([k, l]) => e[k] && out.push({ label: `${l} - ${co}`, stage: 3, file: e[k] }));
   });
   ((stages[6] || {})["add-certification"] || []).forEach((c) => c.certificateUpload && out.push({ label: `Certificate - ${c.certificationName || "Certification"}`, stage: 6, file: c.certificateUpload }));
+  const doc7 = (stages[7] || {})["career-documents"] || {};
+  if (doc7.latestResume) out.push({ label: "Latest Resume", stage: 7, file: doc7.latestResume });
   return out;
 }
 
-export function PassportDocuments({ px, onEdit }) {
-  const docs = collectDocuments(px?.stages || {});
+export function PassportDocuments({ px, onEdit, minStage = 1 }) {
+  const docs = collectDocuments(px?.stages || {}).filter((d) => d.stage >= minStage);
+  if (!docs.length) {
+    return <div className="xp-note" style={{ padding: "8px 0" }}>No work experience documents uploaded yet. Upload your employment letters, payslips, certifications, or latest resume in the tabs above.</div>;
+  }
   return (
     <div className="xp-docs">
       {docs.map((d, i) => (
@@ -61,7 +67,7 @@ export function PassportDocuments({ px, onEdit }) {
           <span style={{ display: "flex", gap: 10, alignItems: "center" }}>
             {d.file ? <>
                 <span style={{ fontWeight: 700, maxWidth: 360, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{d.file.name || "Uploaded file"}</span>
-                <a href={d.file.url} target="_blank" rel="noreferrer" className="xp-btn xp-ghost" style={{ padding: "5px 12px", fontSize: 12.5, fontWeight: 700, textDecoration: "none" }}>👁 View</a>
+                <a href={d.file.url} target="_blank" rel="noreferrer" className="xp-btn xp-ghost" style={{ padding: "5px 12px", fontSize: 12.5, fontWeight: 700, textDecoration: "none" }}><Icon n="eye" /> View</a>
               </>
               : <span className={"xp-pill " + (d.na ? "ok" : d.required ? "pending" : "ok")}>{d.na ? "Not applicable" : d.required ? "Missing" : "Optional"}</span>}
             {onEdit && !d.file && !d.na && <button type="button" className="xp-sum-link" onClick={() => onEdit(d.stage)}>Upload</button>}
@@ -72,12 +78,13 @@ export function PassportDocuments({ px, onEdit }) {
   );
 }
 
-export default function PassportSummary({ px, onEdit, compact = false }) {
+export default function PassportSummary({ px, onEdit, compact = false, stageNums = null }) {
   const stages = px?.stages || {};
   const done = px?.completed || [];
+  const list = stageNums ? stageNums.map((n) => SCHEMA.find((s) => s.num === n)).filter(Boolean) : SCHEMA;
   return (
     <div>
-      {SCHEMA.map((st) => {
+      {list.map((st) => {
         const ok = done.includes(st.num);
         const pts = px?.stageScores?.[st.num] || 0;
         if (compact) {
@@ -86,7 +93,7 @@ export default function PassportSummary({ px, onEdit, compact = false }) {
             <div key={st.num} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "9px 0", borderBottom: "1px solid #E2E8F0" }}>
               <span style={{ fontWeight: 700 }}>{st.num}. {st.name}</span>
               <span style={{ display: "flex", gap: 10, alignItems: "center" }}>
-                {ok && onEdit ? <button type="button" className="xp-btn xp-ghost" style={{ padding: "6px 14px", fontSize: 12.5, fontWeight: 700 }} title="Open this stage to preview or edit" onClick={() => onEdit(st.num)}>👁 Preview / Edit</button> : <>
+                {ok && onEdit ? <button type="button" className="xp-btn xp-ghost" style={{ padding: "6px 14px", fontSize: 12.5, fontWeight: 700 }} title="Open this stage to preview or edit" onClick={() => onEdit(st.num)}><Icon n="eye" /> Preview / Edit</button> : <>
                   <span className={"xp-pill " + (ok ? "ok" : "pending")}>{ok ? "Complete" : "Pending"}</span>
                   {onEdit && <button type="button" className="xp-sum-link" onClick={() => onEdit(st.num)}>{ok ? "Preview / Edit" : "Fill in"}</button>}
                 </>}
@@ -102,7 +109,7 @@ export default function PassportSummary({ px, onEdit, compact = false }) {
               <span style={{ display: "flex", gap: 8, alignItems: "center" }}>
                 {!ok && <span className="xp-pill pending">Pending</span>}
                 <span className="xp-note" style={{ margin: 0 }}>{pts}/{PASSPORT_MAX_POINTS[st.num]} pts</span>
-                {onEdit && <button type="button" className="xp-btn xp-ghost" style={{ padding: "6px 12px", fontSize: 12.5, fontWeight: 700 }} onClick={() => onEdit(st.num)}>{ok ? "👁 Preview / Edit" : "Fill in"}</button>}
+                {onEdit && <button type="button" className="xp-btn xp-ghost" style={{ padding: "6px 12px", fontSize: 12.5, fontWeight: 700 }} onClick={() => onEdit(st.num)}>{ok ? <><Icon n="eye" /> Preview / Edit</> : "Fill in"}</button>}
               </span>
             </div>
             {st.sections.map((sec) => {

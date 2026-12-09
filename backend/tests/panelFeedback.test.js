@@ -112,3 +112,24 @@ test("the meeting link is open only while the round is current and not finished"
   const mine = withLink("technical"); mine.hiring.panelFeedback = [{ memberId: ME, round: "technical", recommendation: "advance" }];
   expect((await listMine(mine)).body.items[0].schedule.joinOpen).toBe(false);
 });
+
+describe("pass-mark flag on panel recommendations", () => {
+  const HiringSetup = require("../models/HiringSetup");
+  const tech = (v) => ({ round: "technical", recommendation: "advance", reason: "Decent", scores: { A: v, B: v } });
+  test("advance below the technical pass mark is flagged for the admin", async () => {
+    const a = mkApp("technical");
+    Application.findOne = jest.fn().mockReturnValue({ populate: async () => a });
+    HiringSetup.findOne = jest.fn().mockReturnValue({ select: () => ({ lean: async () => ({ technicalCutoffPct: 60 }) }) });
+    const res = await post(tech(4));
+    expect(res.status).toBe(200);
+    expect(res.body.feedback.belowPassMark).toBe(true);
+    expect(res.body.feedback.passMark).toBe(60);
+    expect(a.hiring.audit.some((x) => /BELOW PASS MARK/.test(JSON.stringify(x)))).toBe(true);
+  });
+  test("advance at or above the pass mark is not flagged", async () => {
+    Application.findOne = jest.fn().mockReturnValue({ populate: async () => mkApp("technical") });
+    HiringSetup.findOne = jest.fn().mockReturnValue({ select: () => ({ lean: async () => ({ technicalCutoffPct: 60 }) }) });
+    const res = await post(tech(7));
+    expect(res.body.feedback.belowPassMark).toBe(false);
+  });
+});

@@ -1,3 +1,4 @@
+import Icon from "./Icon.jsx";
 import React, { useCallback, useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import api from "../api/client";
@@ -73,8 +74,8 @@ export default function ExperienceTracker({ reloadKey, onChanged, onToast, onOpe
     try {
       const res = await api.post("/candidate/employment/unlock-opportunities");
       if (res.data?.candidate) setCandidate(res.data.candidate);
-      onToast?.("Opportunities unlocked! Opening your Experienced dashboard.");
-      navigate("/dashboard", { state: { openTab: "jobs" } });
+      onToast?.("Opportunities unlocked! Complete your experienced profile inside Work Experience.");
+      navigate("/dashboard", { state: { openTab: "workexp" } });
     } catch (e) {
       onToast?.(e?.response?.data?.message || "Couldn't unlock opportunities. Please try again.");
     } finally {
@@ -100,23 +101,23 @@ export default function ExperienceTracker({ reloadKey, onChanged, onToast, onOpe
         aria-disabled={!unlocked}
         style={{ width: "100%", textAlign: "left", display: "flex", alignItems: "center", gap: 14, padding: "16px 20px", borderRadius: 14, border: `1px solid ${unlocked ? "#E5A82E" : "var(--border, #E2E8F0)"}`, background: unlocked ? "linear-gradient(135deg,#FFF8E6,#FFFFFF)" : "#F8FAFC", cursor: unlocked ? "pointer" : "not-allowed", fontFamily: "inherit" }}
       >
-        <span style={{ fontSize: 22 }}>{unlocked ? "🏅" : "🔒"}</span>
+        <span style={{ fontSize: 22 }}>{unlocked ? <Icon n="medal" /> : <Icon n="lock" />}</span>
         <span style={{ flex: 1 }}>
           <span style={{ display: "block", fontWeight: 800, fontSize: 15, color: "var(--navy, #0A2540)" }}>My Experience</span>
           <span style={{ display: "block", fontSize: 12.5, color: "#64748B", marginTop: 2 }}>
             {unlocked
               ? `Total experience: ${fmt(exp.totalDays)} · tap to ${open ? "hide" : "view"} your experience and milestones`
-              : cur
-                ? `Unlocks after 6 months in a role · ${exp.daysToUnlock} day${exp.daysToUnlock === 1 ? "" : "s"} to go (you are ${fmt(cur.days)} into your current role)`
-                : "Unlocks after 6 months in a role. Add your employment to start tracking."}
+              : exp.totalDays > 0
+                ? `Unlocks after 6 months of total experience · ${exp.daysToUnlock} day${exp.daysToUnlock === 1 ? "" : "s"} to go (you have ${fmt(exp.totalDays)} so far)`
+                : "Unlocks after 6 months of total experience. Add your employment to start tracking."}
           </span>
         </span>
         {unlocked && <span style={{ fontSize: 14, color: "#B7791F" }}>{open ? "▲" : "▼"}</span>}
       </button>
 
-      {!unlocked && cur && (
+      {!unlocked && exp.totalDays > 0 && (
         <div style={{ height: 6, background: "#E2E8F0", borderRadius: 999, marginTop: 8, overflow: "hidden" }}>
-          <div style={{ width: `${Math.min(100, Math.round((cur.days / exp.unlockDays) * 100))}%`, height: "100%", background: "#E5A82E" }} />
+          <div style={{ width: `${Math.min(100, Math.round((exp.totalDays / exp.unlockDays) * 100))}%`, height: "100%", background: "#E5A82E" }} />
         </div>
       )}
 
@@ -153,13 +154,13 @@ export default function ExperienceTracker({ reloadKey, onChanged, onToast, onOpe
             const reached = [{ d: 3650, l: "10 years" }, { d: 1825, l: "5 years" }, { d: 1095, l: "3 years" }, { d: 730, l: "2 years" }, { d: 365, l: "1 year" }, { d: 183, l: "6 months" }].find((m) => r.days >= m.d);
             return (
               <div key={r.id} style={{ display: "flex", gap: 10, background: "#FFFBEB", border: "1px solid #FDE68A", borderRadius: 10, padding: "9px 12px", marginBottom: 6, fontSize: 13, color: "#78350F" }}>
-                <span>🎉</span><span>You have completed {reached?.l} as {r.role || "your role"}{r.companyName ? ` at ${r.companyName}` : ""}.</span>
+                <span><Icon n="sparkles" /></span><span>You have completed {reached?.l} as {r.role || "your role"}{r.companyName ? ` at ${r.companyName}` : ""}.</span>
               </div>
             );
           })}
           {exp.nextMilestone && (
             <div style={{ display: "flex", gap: 10, background: "#F8FAFC", border: "1px solid #E2E8F0", borderRadius: 10, padding: "9px 12px", fontSize: 13, color: "#475569" }}>
-              <span>⏳</span><span>{exp.nextMilestone.daysLeft} day{exp.nextMilestone.daysLeft === 1 ? "" : "s"} to your {exp.nextMilestone.label} milestone in your current role. You will get a notification when you reach it.</span>
+              <span><Icon n="hourglass" /></span><span>{exp.nextMilestone.daysLeft} day{exp.nextMilestone.daysLeft === 1 ? "" : "s"} to your {exp.nextMilestone.label} milestone in your current role. You will get a notification when you reach it.</span>
             </div>
           )}
         </div>
@@ -169,9 +170,9 @@ export default function ExperienceTracker({ reloadKey, onChanged, onToast, onOpe
         const st = exp.opportunities?.state || "locked";
         const isFresher = (candidate?.candidateType || "fresher") !== "experienced";
         const cfg = {
-          locked: { icon: "🔒", label: "Unlock available after 6 months", bg: "#F1F5F9", color: "#64748B", border: "#E2E8F0" },
-          active: { icon: "🔓", label: "Unlock Opportunities", bg: "linear-gradient(135deg,#0A2540,#1E3A8A)", color: "#fff", border: "#0A2540" },
-          completed: { icon: "✅", label: "Opportunities Unlocked", bg: "#ECFDF5", color: "#047857", border: "#A7F3D0" },
+          locked: { icon: <Icon n="lock" />, label: "Unlock available after 6 months", bg: "#F1F5F9", color: "#64748B", border: "#E2E8F0" },
+          active: { icon: <Icon n="unlock" />, label: "Unlock Opportunities", bg: "linear-gradient(135deg,#0A2540,#1E3A8A)", color: "#fff", border: "#0A2540" },
+          completed: { icon: <Icon n="checkCircle" />, label: "Opportunities Unlocked", bg: "#ECFDF5", color: "#047857", border: "#A7F3D0" },
         }[st];
         return (
           <div style={{ marginTop: 12 }}>

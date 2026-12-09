@@ -1,5 +1,3 @@
-import TimeEstimate from "./TimeEstimate.jsx";
-import { REGISTRATION_TIMINGS } from "../data/registrationTimings.js";
 import React, { useEffect, useRef } from "react";
 import { Link } from "react-router-dom";
 import { WIZARD_STAGES } from "../data/wizardStages";
@@ -40,8 +38,13 @@ export default function WizardSidebar({
   experienced = false,
   isVerified = false,
   isSubmitted = false,
+  registration = false,
 }) {
-  const earnedPct = Math.round((earnedPoints / 100) * 100);
+  const regStages = WIZARD_STAGES.filter((s) => !hiddenStages.includes(s.num));
+  const regDone = regStages.filter((s) => completedStages.includes(s.num)).length;
+  const earnedPct = registration
+    ? Math.round((regDone / Math.max(1, regStages.length)) * 100)
+    : Math.round((earnedPoints / 100) * 100);
   const navRef = useRef(null);
 
   // Keep the active stage highlighted AND in view without manual scrolling.
@@ -65,8 +68,8 @@ export default function WizardSidebar({
     if (bonusStages.includes(st.num)) return done && earned > 0 ? `+${earned} BONUS` : "BONUS";
     if (done && Number.isFinite(earned) && st.pts > 0) return `+${earned}`;
     // Experienced scoring: Experience & Proof up to 25, Certification 5 per certificate (max 20)
-    if (experienced && st.num === 2) return "up to +25";
-    if (st.num === 3) return experienced ? "+5 per cert" : "+15–20";
+    if (experienced && st.num === 2) return "up to +33";
+    if (st.num === 3) return experienced ? "up to +27" : "+15–20";
     return st.pts > 0 ? `+${st.pts}` : "0";
   };
 
@@ -77,15 +80,12 @@ export default function WizardSidebar({
       </div>
 
       <div className="wiz-progress-strip">
-        <div className="wiz-progress-eyebrow">YOUR VERIFICATION SCORE</div>
-        <div className="wiz-progress-num">{earnedPoints} <span>/ 100 POINTS</span></div>
+        <div className="wiz-progress-eyebrow">{registration ? "INITIAL REGISTRATION" : "YOUR VERIFICATION SCORE"}</div>
+        {registration
+          ? <div className="wiz-progress-num">{regDone} <span>/ {regStages.length} STAGES</span></div>
+          : <div className="wiz-progress-num">{earnedPoints} <span>/ 100 POINTS</span></div>}
         <div className="wiz-progress-bar-track">
           <div className="wiz-progress-bar-fill" style={{ width: `${earnedPct}%` }} />
-        </div>
-        <div style={{ marginTop: 10 }}>
-          <TimeEstimate dark>
-            About {REGISTRATION_TIMINGS.candidateNoAssessment} to complete{hiddenStages.includes(4) ? "" : ` + ${REGISTRATION_TIMINGS.candidateAssessment} for the assessment`}
-          </TimeEstimate>
         </div>
       </div>
 
@@ -117,7 +117,16 @@ export default function WizardSidebar({
               title={isLocked ? `Complete the previous stage first to unlock Stage 0${dispNum}` : (isSkipped ? `Stage 0${dispNum} Skipped for Now (Click to complete & earn points)` : isDone ? `Stage 0${dispNum} Completed (Click to review/edit)` : (isOptional ? `Stage 0${dispNum} Optional for Self-Trained` : `Stage 0${dispNum} Active`))}
               onClick={() => onSelect(s.num)}
             >
-              <span className="wiz-nav-item-icon">{isDone ? (isSkipped ? <i className="fa-solid fa-clock-rotate-left" style={{ color: "#F59E0B" }}></i> : <i className="fa-solid fa-check"></i>) : isLocked ? <i className="fa-solid fa-lock"></i> : STAGE_ICONS[s.icon] || "•"}</span>
+              <span
+                className={"wiz-step" + (visIdx > 0 ? " has-top" : "") + (visIdx < regStages.length - 1 ? " has-bot" : "")
+                  + (visIdx > 0 ? (isDone ? " top-teal" : completedStages.includes(regStages[visIdx - 1].num) ? " top-grad" : " top-grey") : "")
+                  + (isDone ? " bot-teal" : " bot-grey")}
+                aria-hidden="true"
+              >
+                <span className={"wiz-step-dot" + (isDone ? (isSkipped ? " skipped" : " done") : isActive ? " active" : "")}>
+                  {isDone ? (isSkipped ? <i className="fa-solid fa-clock-rotate-left"></i> : <i className="fa-solid fa-check"></i>) : <span className="wiz-step-core" />}
+                </span>
+              </span>
               <span className="wiz-nav-item-info">
                 <span className="wiz-nav-item-num">STAGE 0{dispNum} {statusTag}</span>
                 <span className="wiz-nav-item-title">{s.short}</span>
@@ -127,6 +136,12 @@ export default function WizardSidebar({
           );
         })}
       </nav>
+
+      {registration && (
+        <div className="wiz-reg-note">
+          Finish these 3 stages and you land on <b>My Dashboard</b>. Career Readiness, your Resume and Jobs are waiting there.
+        </div>
+      )}
 
       <div className="wiz-sidebar-foot">
         {onViewDashboard && (
@@ -139,7 +154,7 @@ export default function WizardSidebar({
             ← Back to My Dashboard
           </button>
         )}
-        {isVerified ? (
+        {registration ? null : isVerified ? (
           <div
             className="btn btn-verified"
             style={{
@@ -186,16 +201,18 @@ export default function WizardSidebar({
             Submit for verification →
           </button>
         )}
-        <Link
+        {!registration && (<Link
           to="/jobs"
           className="btn btn-navy-ghost"
           style={{ width: "100%", justifyContent: "center", textDecoration: "none", boxSizing: "border-box" }}
         >
           Browse open jobs
-        </Link>
-        <button type="button" className="btn btn-navy-ghost" style={{ width: "100%", justifyContent: "center" }} onClick={onSaveExit}>
-          <i className="fa-solid fa-floppy-disk" style={{ marginRight: 6 }}></i> Save &amp; finish later
-        </button>
+        </Link>)}
+        {(!registration || onViewDashboard) && (
+          <button type="button" className="btn btn-navy-ghost" style={{ width: "100%", justifyContent: "center" }} onClick={onSaveExit}>
+            <i className="fa-solid fa-floppy-disk" style={{ marginRight: 6 }}></i> Save &amp; finish later
+          </button>
+        )}
       </div>
     </aside>
   );

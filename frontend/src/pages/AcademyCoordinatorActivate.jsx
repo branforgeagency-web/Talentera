@@ -3,6 +3,7 @@ import { useSearchParams, useNavigate, Link } from "react-router-dom";
 import { safeJson } from "../utils/safeJson.js";
 import { ShieldCheck, Lock, CheckCircle2, AlertCircle, ArrowRight, Building2, User } from "lucide-react";
 
+import Icon from "../components/Icon.jsx";
 export default function AcademyCoordinatorActivate() {
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
@@ -198,7 +199,7 @@ export default function AcademyCoordinatorActivate() {
               </div>
               <div style={{ color: "#475569", marginBottom: 4, display: "flex", alignItems: "center", gap: 6 }}>
                 <span style={{ background: "#E2E8F0", padding: "2px 8px", borderRadius: 4, fontSize: 11, fontWeight: 700 }}>
-                  📍 {coordinatorInfo.branchName}
+                  <Icon name="pin" /> {coordinatorInfo.branchName}
                 </span>
                 {coordinatorInfo.branchCity && <span style={{ fontSize: 12, color: "#64748B" }}>({coordinatorInfo.branchCity})</span>}
               </div>

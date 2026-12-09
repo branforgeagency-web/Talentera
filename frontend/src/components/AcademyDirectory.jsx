@@ -1,3 +1,4 @@
+import Icon from "./Icon.jsx";
 import React, { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import api from '../api/client';
@@ -87,7 +88,7 @@ export default function AcademyDirectory() {
                   <div style={{ fontSize: 12, color: '#64748B', fontWeight: 600 }}>{[a.city, a.state].filter(Boolean).join(', ')}{a.yearEstablished ? ` · Est. ${a.yearEstablished}` : ''}</div>
                 </div>
               </div>
-              <div style={{ marginTop: 10, fontSize: 12.5, color: '#166534', fontWeight: 700 }}>✓ Verified partner{a.partnerSince ? ` since ${a.partnerSince}` : ''}</div>
+              <div style={{ marginTop: 10, fontSize: 12.5, color: '#166534', fontWeight: 700 }}><Icon n="check" /> Verified partner{a.partnerSince ? ` since ${a.partnerSince}` : ''}</div>
 
               <Section title="Departments">
                 <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>{a.specialties.map((s) => <span key={s} style={chip}>{s}</span>)}</div>
@@ -129,7 +130,7 @@ export default function AcademyDirectory() {
 
               <div style={{ display: 'flex', gap: 14, alignItems: 'center', marginTop: 14, flexWrap: 'wrap' }}>
                 <button type="button" onClick={() => setOpen((o) => ({ ...o, [a.id]: !isOpen }))} style={{ border: 'none', background: 'none', padding: 0, cursor: 'pointer', fontSize: 13, fontWeight: 800, color: '#1D4ED8' }}>{isOpen ? 'Show less' : 'View full profile'}</button>
-                {a.website ? <a href={/^https?:\/\//i.test(a.website) ? a.website : `https://${a.website}`} target="_blank" rel="noreferrer" style={{ fontSize: 13, fontWeight: 700, color: '#1D4ED8' }}>Website ↗</a> : null}
+                {a.website ? <a href={/^https?:\/\//i.test(a.website) ? a.website : `https://${a.website}`} target="_blank" rel="noreferrer" style={{ fontSize: 13, fontWeight: 700, color: '#1D4ED8' }}>Website <Icon n="arrowUpRight" /></a> : null}
                 {a.certs.length > 0 && <Link to="/cert-library" style={{ fontSize: 13, fontWeight: 700, color: '#1D4ED8' }}>Explore these certifications →</Link>}
               </div>
             </div>

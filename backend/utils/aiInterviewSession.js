@@ -235,7 +235,7 @@ async function buildFreshAiInterviewSession(candidate) {
     // copy of an answer already processed and would otherwise be treated as a new
     // one - silently skipping the next question.
     lastProcessedUserCount: 0,
-    proctorLogs: { tabSwitches: 0, focusLosses: 0 },
+    proctorLogs: { tabSwitches: 0, focusLosses: 0, multiplePersons: 0, backgroundMovement: 0, faceMissing: 0, lookingAway: 0, events: [] },
     startedAt: new Date(),
     endedAt: null,
     result: null,

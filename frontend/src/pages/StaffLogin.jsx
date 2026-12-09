@@ -3,6 +3,7 @@ import ForgotPasswordModal from "../components/ForgotPasswordModal.jsx";
 import { useNavigate, Link } from "react-router-dom";
 import { safeJson } from "../utils/safeJson.js";
 
+import Icon from "../components/Icon.jsx";
 export default function StaffLogin() {
   const navigate = useNavigate();
   const [username, setUsername] = useState("");
@@ -215,7 +216,7 @@ export default function StaffLogin() {
                 EMPLOYEE ID OR EMAIL
               </label>
               <div style={{ display: "flex", alignItems: "center", gap: 10, background: "#F8FAFC", border: "1.5px solid #E2E8F0", borderRadius: 10, padding: "0 14px" }}>
-                <span style={{ color: "#94A3B8" }}>👤</span>
+                <span style={{ color: "#94A3B8" }}><Icon name="user" /></span>
                 <input
                   type="text"
                   placeholder="anita.reddy@talentera.in"
@@ -232,7 +233,7 @@ export default function StaffLogin() {
                 PASSWORD
               </label>
               <div style={{ display: "flex", alignItems: "center", gap: 10, background: "#F8FAFC", border: "1.5px solid #E2E8F0", borderRadius: 10, padding: "0 14px" }}>
-                <span style={{ color: "#94A3B8" }}>🔒</span>
+                <span style={{ color: "#94A3B8" }}><Icon name="lock" /></span>
                 <input
                   type="password"
                   placeholder="••••••••"
@@ -311,7 +312,7 @@ export default function StaffLogin() {
               }}
               title="1-Click Developer Demo login as Senior Operations Auditor / Lead Employee"
             >
-              ⚡ Quick Developer Employee Login →
+              <Icon name="zap" gap />Quick Developer Employee Login →
             </button>
           </form>
       <ForgotPasswordModal

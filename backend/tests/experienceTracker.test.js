@@ -16,6 +16,16 @@ describe("computeExperience", () => {
     const r = computeExperience([{ id: "a", joiningDate: "2026-02-01" }], NOW);
     expect(r.unlocked).toBe(true);
   });
+  it("unlocks on total experience across several jobs (no single role reaches 6 months)", () => {
+    const r = computeExperience([
+      { id: "b", joiningDate: "2026-06-01" },
+      { id: "a", joiningDate: "2026-01-01", endDate: "2026-04-01" },
+    ], NOW);
+    expect(r.bestDays).toBeLessThan(183);
+    expect(r.totalDays).toBeGreaterThanOrEqual(183);
+    expect(r.unlocked).toBe(true);
+    expect(r.daysToUnlock).toBe(0);
+  });
   it("closes an open job at the next job's joining date and counts overlap once", () => {
     const r = computeExperience([
       { id: "new", joiningDate: "2025-01-01" },
