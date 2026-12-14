@@ -103,11 +103,8 @@ function isLiveChartExemptDomain(candidate) {
   return LIVE_CHART_EXEMPT_DOMAINS.includes(domain) || /billing|biller|ar caller|ar calling|accounts? receivable|eligibility|verification/i.test(domain);
 }
 
-// A candidate must hold a verification score of at least 75% before they're
-// allowed to search or apply for jobs — enforced below in POST /apply/:jobId.
-const JOB_SEARCH_MIN_SCORE = 75;
-
-// Career Readiness (stages 4-6, done from the dashboard after Initial Registration) gates job access for freshers.
+// Career Readiness (Assessment + Communication & Video for freshers; Employment Timeline + RCM Domain for experienced)
+// gates job access and applications. Live Chart (Stage 06) and Previous Work Experience are optional.
 function readinessOf(candidate) {
   return careerReadiness(candidate, {
     isExperienced: isExperiencedCandidate(candidate),
@@ -1542,6 +1539,7 @@ router.post("/stage5/skip-mock", async (req, res) => {
     }
     candidate.stage5 = {
       ...(candidate.stage5 && typeof candidate.stage5.toObject === "function" ? candidate.stage5.toObject() : (candidate.stage5 || {})),
+      skipped: false,
       mockInterviewSkipped: true,
       completedAt: (candidate.stage5 && candidate.stage5.completedAt) || new Date(),
     };
@@ -1589,6 +1587,7 @@ router.post("/video-platform/sync", async (req, res) => {
       rejected: false,
       needsRevision: false,
       status: "pending_review",
+      skipped: false,
       rejectionReason: "",
       feedback: "",
       syncedAt: new Date(),
@@ -1896,6 +1895,7 @@ router.post(
         feedback: evaluation.feedback,
         livenessVerified: evaluation.livenessVerified,
         proctoringDeductions: evaluation.proctoringDeductions,
+        skipped: false,
         completedAt: isBothCompleted ? new Date() : (candidate.stage5?.completedAt || null),
       };
       candidate.videoUrl = fileUrl;
@@ -1999,6 +1999,7 @@ router.post(
         feedback: evaluation.feedback,
         livenessVerified: evaluation.livenessVerified,
         proctoringDeductions: evaluation.proctoringDeductions,
+        skipped: false,
         completedAt: isBothCompleted ? new Date() : (candidate.stage5?.completedAt || null),
       };
       candidate.markModified("stage5");
@@ -2452,6 +2453,7 @@ router.post(
         },
         mockScore: finalScore,
         mockInterviewCompleted: status === "COMPLETED",
+        skipped: status === "COMPLETED" ? false : Boolean(candidate.stage5?.skipped),
       };
 
       if (status === "COMPLETED" && candidate.stage5.selfIntroCompleted) {
@@ -2497,7 +2499,7 @@ router.post(
 
     const fileUrl = req.file.fileUrl;
 
-    candidate.stage5 = { ...(candidate.stage5 || {}), videoUrl: fileUrl };
+    candidate.stage5 = { ...(candidate.stage5 || {}), videoUrl: fileUrl, skipped: false };
     if (!candidate.completedStages.includes(5)) candidate.completedStages.push(5);
     await candidate.save();
 
@@ -3054,23 +3056,12 @@ router.post("/apply/:jobId", async (req, res) => {
   const candidate = await Candidate.findById(req.candidateId);
   if (!candidate) return res.status(404).json({ message: "Candidate not found." });
 
-  // Job search / apply eligibility gate. For freshers, Stage 4 (Talentera Assessment)
-  // is mandatory; experienced candidates are exempt from Stage 4 (their score comes from
-  // verified work experience, certifications, and live charts).
-  const isExp = isExperiencedCandidate(candidate);
   const readiness = readinessOf(candidate);
   if (!readiness.complete) {
     return res.status(403).json({
       code: "CAREER_READINESS_REQUIRED",
       message: `Complete your Career Readiness activities (${readiness.missing.join(", ")}) in your dashboard to unlock job applications.`,
       careerReadiness: readiness,
-    });
-  }
-
-  const eligibility = calculateVerificationScore(candidate.completedStages, candidate);
-  if (eligibility.score < JOB_SEARCH_MIN_SCORE) {
-    return res.status(403).json({
-      message: `Job applications are open to verified candidates with a score of at least ${JOB_SEARCH_MIN_SCORE}%. Your current score is ${eligibility.score}/100 — complete additional verification stages in your dashboard to reach 75% and unlock job search.`,
     });
   }
 

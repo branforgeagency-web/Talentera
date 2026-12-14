@@ -33,7 +33,7 @@ export function careerReadinessStatus(candidate) {
       key: "live",
       stage: 6,
       label: isLiveChartExemptDomain(c) ? "Practice Activity" : "Live Chart",
-      required: !experienced && !stage6Optional,
+      required: false,
       done: (done.includes(6) && !s6.skipped) || Number(s6.totalCharts || 0) > 0,
     },
   ];

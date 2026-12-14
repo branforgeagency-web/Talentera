@@ -5,27 +5,27 @@ import { useAuth } from "../context/AuthContext.jsx";
 import { useToast } from "../components/Toast.jsx";
 import { buildJobSearchParams } from "../utils/jobFilters.js";
 import { WIZARD_STAGES, STAGE_POINTS, EXPERIENCED_STAGE_POINTS, isExperiencedCandidate } from "../data/wizardStages.js";
+import { careerReadinessStatus } from "../utils/careerReadiness.js";
 import CompanyLogo from "../components/CompanyLogo.jsx";
 
 import Icon from "../components/Icon.jsx";
-// Job search is unlocked once a candidate's verification score is 75% or above.
-// Mirrored (and actually enforced) server-side in
-// backend/routes/candidate.js JOB_SEARCH_MIN_SCORE / POST /apply/:jobId.
-const JOB_SEARCH_MIN_SCORE = 75;
 
 function getJobSearchEligibility(candidate) {
   const completedStages = candidate?.completedStages || [];
   const isExp = isExperiencedCandidate(candidate);
   const ptsMap = isExp ? EXPERIENCED_STAGE_POINTS : STAGE_POINTS;
   const score = candidate?.score || candidate?.talenteraScore || completedStages.reduce((sum, n) => sum + (ptsMap[n] || 0), 0);
-  const remainingStages = WIZARD_STAGES.filter((s) => !completedStages.includes(s.num) && !(isExp && s.num === 4));
-  // Stage 4 (Talentera Assessment) is mandatory for freshers; experienced candidates are exempt.
+  const readiness = careerReadinessStatus(candidate);
+  const remainingStages = isExp
+    ? []
+    : WIZARD_STAGES.filter((s) => !completedStages.includes(s.num) && [1, 2, 3, 4, 5].includes(s.num));
   const hasAssessment = isExp || completedStages.includes(4);
   return {
     score,
     remainingStages,
     hasAssessment,
-    isEligible: score >= JOB_SEARCH_MIN_SCORE && hasAssessment,
+    missing: readiness.missing || [],
+    isEligible: isExp || readiness.complete,
   };
 }
 
@@ -170,7 +170,7 @@ export default function Jobs() {
     // reachable while locked, but the backend is what actually enforces
     // this (POST /candidate/apply/:jobId).
     if (!eligibility.isEligible) {
-      toast(`Job applications need a verification score of at least ${JOB_SEARCH_MIN_SCORE}%.`, "!");
+      toast(`Complete Career Readiness (${eligibility.missing.join(", ") || "Assessment and Communication & Video"}) to apply for jobs.`, "!");
       return;
     }
     setApplyingJobId(jobId);
@@ -326,15 +326,10 @@ export default function Jobs() {
           >
             <div style={{ fontSize: 32, marginBottom: 12 }}><i className="fa-solid fa-lock" /></div>
             <h2 style={{ fontSize: 20, fontWeight: 800, color: "var(--navy, #0A1F3D)", marginBottom: 8 }}>
-              {!eligibility.hasAssessment && eligibility.score >= JOB_SEARCH_MIN_SCORE
-                ? "Complete your Talentera Assessment to unlock job search"
-                : `Job search unlocks with a verification score of ${JOB_SEARCH_MIN_SCORE}%`}
+              Complete Career Readiness to unlock job search
             </h2>
             <p style={{ fontSize: 13.5, color: "#64748B", maxWidth: 480, margin: "0 auto 18px" }}>
-              {!eligibility.hasAssessment && eligibility.score >= JOB_SEARCH_MIN_SCORE
-                ? "Your verification score qualifies, but the Talentera Assessment (Stage 4) is mandatory before you can browse or apply to roles - it's the proctored test employers actually trust."
-                : `To keep this pool trustworthy for employers, browsing and applying to roles is open to
-              candidates who have achieved a verification score of at least ${JOB_SEARCH_MIN_SCORE}% and completed the Talentera Assessment.`}
+              Complete your Assessment and Communication &amp; Video in Career Readiness to unlock full job details and applications. Live Charts and Previous Work Experience are optional.
             </p>
             <div style={{ maxWidth: 320, margin: "0 auto 18px" }}>
               <div style={{ display: "flex", justifyContent: "space-between", fontSize: 12.5, fontWeight: 700, color: "#334155", marginBottom: 6 }}>
