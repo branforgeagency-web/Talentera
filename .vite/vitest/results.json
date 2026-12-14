@@ -1,1 +1,1 @@
-{"version":"2.1.9","results":[[":frontend/tests/careerReadiness.test.js",{"duration":3.624500000000012,"failed":false}]]}
+{"version":"2.1.9","results":[[":frontend/tests/stage6Score.test.js",{"duration":5.650999999999954,"failed":false}],[":frontend/tests/careerReadiness.test.js",{"duration":5.975599999999986,"failed":false}],[":frontend/tests/studentReadiness.test.js",{"duration":3.485900000000015,"failed":false}],[":frontend/tests/jobFilters.test.js",{"duration":3.1988999999999805,"failed":false}]]}

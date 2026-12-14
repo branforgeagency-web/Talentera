@@ -3,7 +3,7 @@ import { createPortal } from "react-dom";
 import api from "../../api/client";
 import { useToast } from "../Toast.jsx";
 import DocumentVaultModal from "../DocumentVaultModal.jsx";
-import AiProctoringScreen from "../AiProctoringScreen.jsx";
+import AiProctoringScreen, { preloadProctoringModel } from "../AiProctoringScreen.jsx";
 import { getDomainSections, getDomainQuestions, DOMAIN_ASSESSMENT_SECTIONS } from "../../data/domainAssessmentBanks";
 
 import Icon from "../Icon.jsx";
@@ -506,6 +506,9 @@ export default function Stage4Assessment({ stage, existingData, candidate, onSav
   const adaptiveBank = { domainName: candidateDomain };
 
   const [serverSections, setServerSections] = useState(null);
+
+  // Start downloading the proctoring face model while the candidate reads the instructions
+  useEffect(() => { preloadProctoringModel().catch(() => {}); }, []);
 
   useEffect(() => {
     let isMounted = true;

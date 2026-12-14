@@ -183,9 +183,12 @@ export default function ExtraRoundsTab({ onChanged }) {
                     </td>
                     <td style={td}><Pill bg={iv ? "#DBEAFE" : "#FEF3C7"} color={iv ? "#1D4ED8" : "#92400E"}>{iv ? "Scheduled" : "Waiting for a date"}</Pill></td>
                     <td style={td}>
-                      <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+                      <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
                         <Btn small kind="ghost" onClick={() => setSched({ a, r })}>{iv ? "Reschedule" : "Set date"}</Btn>
-                        <Btn small onClick={() => setOutcome({ a, r })}>Record outcome</Btn>
+                        <span style={{ fontSize: 11.5, color: iv?.avgScore != null ? "#0F172A" : "#64748B", fontWeight: iv?.avgScore != null ? 700 : 400 }}>
+                          {iv?.avgScore != null ? `Panel score: ${iv.avgScore}% (view-only)` : "Evaluated by Panel Member"}
+                        </span>
+                        <Btn small kind="ghost" onClick={() => setOutcome({ a, r })}>Fallback outcome</Btn>
                       </div>
                     </td>
                   </tr>

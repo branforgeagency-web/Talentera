@@ -3,7 +3,7 @@ import React, { useState, useEffect, useRef, useCallback } from 'react';
 import WorkLocationField from '../components/WorkLocationField.jsx';
 import EmploymentFeedback from '../components/EmploymentFeedback.jsx';
 import ExperienceTracker from "../components/ExperienceTracker.jsx";
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import api from '../api/client';
 import InternationalPrefs from '../components/InternationalPrefs';
@@ -257,6 +257,7 @@ export function calculateRealStageScore(profile) {
 
 export default function FresherDashboard({ profile: propProfile, onEditStage }) {
   const navigate = useNavigate();
+  const routeLocation = useLocation();
   const [academyTestsPending, setAcademyTestsPending] = useState(0);
   const [showAcademyProfile, setShowAcademyProfile] = useState(false);
   useEffect(() => {
@@ -268,7 +269,15 @@ export default function FresherDashboard({ profile: propProfile, onEditStage }) 
       });
   }, []);
   const { logout } = useAuth();
-  const [activeTab, setActiveTab] = useState('dashboard');
+  const [activeTab, setActiveTab] = useState(() => {
+    const q = new URLSearchParams(routeLocation.search).get('tab');
+    return routeLocation.state?.openTab || q || 'dashboard';
+  });
+  useEffect(() => {
+    const q = new URLSearchParams(routeLocation.search).get('tab');
+    const target = routeLocation.state?.openTab || q;
+    if (target) setActiveTab(target);
+  }, [routeLocation.state, routeLocation.search]);
   const [readinessSub, setReadinessSub] = useState('assessment');
   const [resumeSub, setResumeSub] = useState('studio');
   const [companyFilter, setCompanyFilter] = useState('all');
@@ -309,7 +318,7 @@ export default function FresherDashboard({ profile: propProfile, onEditStage }) 
     feedback: <><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z" /><path d="M8.5 11h7M8.5 14.5h4" /></>,
   };
   const renderSubTabs = (items) => (
-    <div style={{ display: 'flex', gap: '12px', flexWrap: 'wrap', marginBottom: '22px', borderBottom: '1px solid rgba(15,23,42,0.08)', paddingBottom: '16px' }}>
+    <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', marginBottom: '18px', borderBottom: '1px solid rgba(15,23,42,0.08)', paddingBottom: '12px' }}>
       {items.map(([key, label]) => (
         <button
           key={key}
@@ -318,19 +327,19 @@ export default function FresherDashboard({ profile: propProfile, onEditStage }) 
           style={{
             display: 'inline-flex',
             alignItems: 'center',
-            gap: '10px',
-            padding: '14px 26px',
+            gap: '7px',
+            padding: '8px 16px',
             borderRadius: '999px',
-            fontSize: '15.5px',
-            fontWeight: 800,
+            fontSize: '13px',
+            fontWeight: 700,
             cursor: 'pointer',
             border: activeTab === key ? '1px solid var(--gold)' : '1px solid rgba(15,23,42,0.12)',
             background: activeTab === key ? 'var(--grad-gold)' : 'var(--white)',
             color: 'var(--navy-deep)',
-            boxShadow: activeTab === key ? '0 4px 14px rgba(245,166,35,0.35)' : 'none',
+            boxShadow: activeTab === key ? '0 3px 10px rgba(245,166,35,0.3)' : 'none',
           }}
         >
-          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{SUBTAB_ICONS[key]}</svg>
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{SUBTAB_ICONS[key]}</svg>
           {label}
           {key === 'documents' && vaultLoaded && ['10th Class Marks Memo', 'Intermediate Marks Memo', 'Graduation Marks Memo'].some((t) => !vaultDocs.some((d) => d.docType === t)) && (
             <span title="Upload your 10th, Intermediate and Graduation marks memos" style={{ display: 'inline-flex', alignItems: 'center', gap: 6, background: '#FEF3C7', color: '#92400E', border: '1px solid #FCD34D', borderRadius: 999, padding: '2px 9px', fontSize: 11, fontWeight: 800, animation: 'docPulse 1.6s ease-in-out infinite' }}>
