@@ -12,6 +12,7 @@ import {
   STAGE_COLORS,
   TOTAL_FIELDS,
   stageDoneFields,
+  itemValue,
   stageTotalFields,
   isFullyOnboarded,
 } from "../data/companyOnboardingStages";
@@ -87,7 +88,7 @@ export default function CompanyDashboardSetup() {
     );
     const mustItems = st.items.filter((i) => i.tag === "must" && !(fresherOnly && (i.id === "expmin" || i.id === "expmax")));
     return mustItems.filter((item) => {
-      const val = stData[item.id];
+      const val = itemValue(stageId, item, stData, updatedCompany);
       if (val === undefined || val === null) return true;
       if (typeof val === "string") return val.trim() === "";
       if (Array.isArray(val)) return val.length === 0;
@@ -154,11 +155,13 @@ export default function CompanyDashboardSetup() {
     };
   }
 
-  const totalDone = ONBOARDING_STAGES.reduce((sum, s) => sum + stageDoneFields(s.id, company[`stage${s.id}`]), 0);
+  const totalDone = ONBOARDING_STAGES.reduce((sum, s) => sum + stageDoneFields(s.id, company[`stage${s.id}`], company), 0);
   const overallPct = Math.round((totalDone / TOTAL_FIELDS) * 100);
 
   async function saveField(itemId, value) {
-    const res = await companyApi.put(`/company/stage/${activeStageId}`, { [itemId]: value });
+    const item = activeStage.items.find((i) => i.id === itemId);
+    const targetStage = (item && item.stage) || activeStageId;
+    const res = await companyApi.put(`/company/stage/${targetStage}`, { [itemId]: value });
     const updated = res.data.company;
     setCompany(updated);
 
@@ -183,21 +186,6 @@ export default function CompanyDashboardSetup() {
         return;
       }
 
-      // If completing Stage 1 (1a or 1b), automatically submit KYC details to employee / staff verification queue
-      // DO NOT submit if already verified, already approved, or already under review!
-      const isAlreadyVerifiedOrReview = company?.kycStatus === "verified" || company?.kycStatus === "under_review" || Boolean(company?.kycVerifiedAt);
-      if ((activeStageId === "1a" || activeStageId === "1b") && !isAlreadyVerifiedOrReview) {
-        try {
-          const res = await companyApi.post("/company/verify-kyc");
-          if (res.data?.company) {
-            setCompany(res.data.company);
-            if (refreshCompany) refreshCompany();
-          }
-          toast("Stage 1 details submitted for Employee KYC verification ✓", "✓");
-        } catch (err) {
-          console.warn("KYC auto-submit note:", err.response?.data?.message || err.message);
-        }
-      }
     }
 
     // Always allow moving backward to previous sections or switching to an earlier stage
@@ -313,7 +301,7 @@ export default function CompanyDashboardSetup() {
           <div className="conb-stage-list">
             {ONBOARDING_STAGES.map((st) => {
               const isActive = activeStageId === st.id;
-              const done = stageDoneFields(st.id, company[`stage${st.id}`]);
+              const done = stageDoneFields(st.id, company[`stage${st.id}`], company);
               const total = stageTotalFields(st.id);
               const isKycStage = st.id === "1a";
               return (
@@ -535,7 +523,7 @@ export default function CompanyDashboardSetup() {
 
           <div className="conb-form-card">
             <div className="conb-form-eyebrow">
-              STAGE {activeStage.key} · {stageDoneFields(activeStageId, activeData)}/{stageTotalFields(activeStageId)} COMPLETE
+              STAGE {activeStage.key} · {stageDoneFields(activeStageId, activeData, company)}/{stageTotalFields(activeStageId)} COMPLETE
             </div>
             <h2 className="conb-form-title">{activeStage.name}</h2>
             <p className="conb-form-sub">{activeStage.sub}</p>
@@ -568,68 +556,6 @@ export default function CompanyDashboardSetup() {
               </div>
             )}
 
-            {activeStageId === "5" && ["No", "Mix"].includes(activeData?.qdefault) && (
-              <div style={{ background: "#ECFDF5", border: "1.5px solid #6EE7B7", borderRadius: 12, padding: "14px 18px", marginBottom: 20 }}>
-                <strong style={{ fontSize: 13.5, color: "#047857", display: "flex", alignItems: "center", gap: 6 }}>
-                  <span><Icon name="note" /></span> {activeData.qdefault === "No" ? "YOUR OWN QUESTION BANK" : "TALENTERA + YOUR OWN QUESTION BANK"}
-                </strong>
-                <p style={{ margin: "4px 0 0", fontSize: 12.5, color: "#065F46", lineHeight: 1.5 }}>
-                  {activeData.qdefault === "No"
-                    ? "Upload your own interview questions below (Excel/CSV). Candidates will be interviewed with your questions instead of Talentera's default bank."
-                    : "Upload your own interview questions below (Excel/CSV). They'll be used alongside Talentera's default bank."}
-                </p>
-                <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center", marginTop: 10 }}>
-                  <span style={{ fontSize: 12, fontWeight: 700, color: "#065F46" }}>Need the format?</span>
-                  {["xlsx", "csv"].map((fmt) => (
-                    <button
-                      key={fmt}
-                      type="button"
-                      onClick={async () => {
-                        try {
-                          const r = await companyApi.get("/company/hiring/exams/template", { params: { format: fmt }, responseType: "blob" });
-                          const url = window.URL.createObjectURL(r.data);
-                          const a = document.createElement("a");
-                          a.href = url; a.download = `Talentera-question-bank-template.${fmt}`;
-                          document.body.appendChild(a); a.click(); a.remove();
-                          window.URL.revokeObjectURL(url);
-                        } catch (e) { toast(e?.response?.data?.message || "Could not download the template.", "error"); }
-                      }}
-                      style={{ background: "#fff", border: "1px solid #6EE7B7", color: "#047857", borderRadius: 8, padding: "6px 12px", fontSize: 12, fontWeight: 800, cursor: "pointer" }}
-                    >
-                      Download template (.{fmt})
-                    </button>
-                  ))}
-                  <span style={{ fontSize: 11.5, color: "#065F46" }}>Includes 10 demo questions and a "How to fill" sheet.</span>
-                </div>
-              </div>
-            )}
-
-            {activeStageId === "5" && !["No", "Mix"].includes(activeData?.qdefault) && (
-              <div
-                style={{
-                  background: "#FFFBEB",
-                  border: "1.5px solid #F59E0B",
-                  borderRadius: 12,
-                  padding: "16px 20px",
-                  marginBottom: 20,
-                  display: "flex",
-                  justifyContent: "space-between",
-                  alignItems: "center",
-                  gap: 16,
-                  flexWrap: "wrap",
-                }}
-              >
-                <div>
-                  <strong style={{ fontSize: 13.5, color: "#92400E", display: "flex", alignItems: "center", gap: 6 }}>
-                    <span><Icon name="zap" /></span> TALENTERA DEFAULT QUESTION BANK ACTIVE
-                  </strong>
-                  <p style={{ margin: "4px 0 0", fontSize: 12.5, color: "#B45309", lineHeight: 1.5 }}>
-                    Your candidate interviews are powered by Talentera's verified AAPC/AHIMA-aligned question bank. Want to use your own questions? Set &ldquo;Use Talentera default bank&rdquo; to No (or Mix) to add your own question bank.
-                  </p>
-                </div>
-              </div>
-            )}
-
             <div className="conb-field-list">
               {activeStage.items
                 .filter((item) => {
@@ -643,10 +569,9 @@ export default function CompanyDashboardSetup() {
                   }
                   return true;
                 })
-                .filter((item) => !(activeStageId === "5" && item.id === "qcustom" && !["No", "Mix"].includes(activeData?.qdefault)))
                 .map((item) => (
                 <React.Fragment key={`${activeStageId}-${item.id}`}>
-                  {item.section && activeStageId === "2" && (
+                  {item.section && (activeStageId === "2" || activeStageId === "3") && (
                     <div className="conb-section-head">
                       <h3 className="conb-section-title">{item.sectionIcon ? `${item.sectionIcon} ` : ""}{item.section}</h3>
                       {item.sectionDesc && <p className="conb-section-desc">{item.sectionDesc}</p>}
@@ -661,9 +586,9 @@ export default function CompanyDashboardSetup() {
                   )}
                   <OnboardingField
                     item={item}
-                    value={activeData[item.id]}
-                    stageValues={activeData}
-                    stageId={activeStageId}
+                    value={itemValue(activeStageId, item, activeData, company)}
+                    stageValues={item.stage ? (company[`stage${item.stage}`] || {}) : activeData}
+                    stageId={item.stage || activeStageId}
                     companyPlan={effectivePlan(company?.plan)}
                     onSave={saveField}
                     showStageErrors={Boolean(stageErrors[activeStageId])}
@@ -672,6 +597,36 @@ export default function CompanyDashboardSetup() {
                 </React.Fragment>
               ))}
             </div>
+
+            {activeStageId === "1a" && (() => {
+              const verified = company.kycStatus === "verified" || Boolean(company.kycVerifiedAt);
+              const review = company.kycStatus === "under_review";
+              const rejected = company.kycStatus === "rejected";
+              const tone = verified ? ["#ECFDF5", "#6EE7B7", "#047857"] : review ? ["#FFFBEB", "#FCD34D", "#92400E"] : rejected ? ["#FEF2F2", "#FCA5A5", "#B91C1C"] : ["#EFF6FF", "#93C5FD", "#1E3A8A"];
+              return (
+                <div className="conb-kyc-submit" style={{ background: tone[0], border: `1.5px solid ${tone[1]}`, borderRadius: 12, padding: "14px 18px", marginTop: 8, marginBottom: 16, display: "flex", justifyContent: "space-between", alignItems: "center", gap: 14, flexWrap: "wrap" }}>
+                  <div style={{ flex: "1 1 320px", minWidth: 0 }}>
+                    <strong style={{ fontSize: 13.5, color: tone[2] }}>
+                      {verified ? "KYC approved by Talentera ✓" : review ? "KYC submitted · Talentera is verifying your details" : rejected ? "KYC needs changes" : "Submit your KYC for verification"}
+                    </strong>
+                    <p style={{ margin: "4px 0 0", fontSize: 12.5, color: tone[2], lineHeight: 1.5 }}>
+                      {verified
+                        ? `Approved${company.kycApprovedBy ? ` by ${company.kycApprovedBy}` : ""}${company.kycVerifiedAt ? ` on ${new Date(company.kycVerifiedAt).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })}` : ""}. You can post jobs.`
+                        : review
+                        ? "Our team checks your GSTIN, PAN and documents, then approves your KYC. You can carry on with the other sections meanwhile."
+                        : rejected
+                        ? `${company.kycRejectionReason || "Please correct the highlighted details."} Update them above and submit again.`
+                        : "Once the details above are filled, submit them. Talentera verifies your company and approves the KYC before you can post jobs."}
+                    </p>
+                  </div>
+                  {!verified && !review && (
+                    <button type="button" className="conb-cta-btn" disabled={submittingKyc} onClick={handleVerifyKyc} style={{ background: "#0B2447", color: "#fff", opacity: submittingKyc ? 0.6 : 1 }}>
+                      {submittingKyc ? "Submitting…" : rejected ? "Resubmit KYC" : "Submit KYC"}
+                    </button>
+                  )}
+                </div>
+              );
+            })()}
 
             <div className="conb-form-footer" style={{ display: "flex", gap: 12, flexWrap: "wrap", alignItems: "center" }}>
               {(() => {
@@ -710,6 +665,12 @@ export default function CompanyDashboardSetup() {
                         if (missing.length > 0) {
                           setStageErrors((prev) => ({ ...prev, [activeStageId]: missing.map((i) => i.name) }));
                           toast(`Please complete required fields: ${missing.map((i) => i.name).join(", ")}`, "!");
+                          return;
+                        }
+                        const kycSent = company.kycStatus === "verified" || company.kycStatus === "under_review" || Boolean(company.kycVerifiedAt);
+                        if (!kycSent) {
+                          toast("Please submit your KYC (Section 1) so Talentera can verify and approve your company.", "!");
+                          goToStage("1a");
                           return;
                         }
                         toast("Registration completed successfully! Redirecting to Job Posts…", "✓");

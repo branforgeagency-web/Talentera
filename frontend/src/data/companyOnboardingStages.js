@@ -1,5 +1,5 @@
 /**
- * Company onboarding wizard — 9 stages, ported field-for-field from the
+ * Company onboarding wizard — 5 stages (Question Bank removed; Custom Rubric + Pre-Candidate Action moved to the main dashboard), ported field-for-field from the
  * prototype (see /home/claude/work/company_flow_spec.md section 4.2).
  *
  * Each stage: { id, name, sub, color, items: [ {id, name, desc?, tag, input, placeholder?, options?, maxlength?} ] }
@@ -105,22 +105,15 @@ export const ONBOARDING_STAGES = [
   {
     id: "3",
     key: "4",
-    name: "Team Setup",
-    sub: "Add the people who will hire alongside you",
+    name: "Team & Communication Setup",
+    sub: "Your hiring team and the official channels used for screening, interviews & candidate updates",
     items: [
-      { id: "tadmin", name: "Admin user details", tag: "must", input: "name-email" },
+      { section: "Team", id: "tadmin", name: "Admin user details", tag: "must", input: "name-email" },
       { id: "trecruiters", name: "Recruiters", desc: "Add each recruiter's name, designation, email and contact number", tag: "opt", input: "people-list" },
       { id: "thiringmanagers", name: "Hiring Managers", desc: "Add each hiring manager's name, designation, email and contact number", tag: "opt", input: "people-list" },
-    ],
-  },
-  {
-    id: "4",
-    key: "5",
-    name: "Company Communication Setup",
-    sub: "Official channels for screening, interviews & candidate updates",
-    items: [
-      { id: "blogo", name: "Company logo", desc: "PNG, JPG or WEBP image · shown on your job posts", tag: "opt", input: "file", accept: "image/png,image/jpeg,image/webp" },
+      { stage: "4", section: "Company Communication", id: "blogo", name: "Company logo", desc: "PNG, JPG or WEBP image · shown on your job posts", tag: "opt", input: "file", accept: "image/png,image/jpeg,image/webp" },
       {
+        stage: "4",
         id: "officialemail",
         name: "Official Email Address",
         desc: "For interview, screening and official communication",
@@ -129,6 +122,7 @@ export const ONBOARDING_STAGES = [
         placeholder: "e.g. careers@company.com",
       },
       {
+        stage: "4",
         id: "bsignature",
         name: "Email Signature",
         desc: "Official signature block appended to candidate communication",
@@ -137,23 +131,35 @@ export const ONBOARDING_STAGES = [
         maxlength: 500,
         placeholder: "e.g. Best regards,\nTalent Acquisition Team\nAcme Healthcare",
       },
-      { id: "bsignaturelogo", name: "Email signature logo", desc: "Upload your logo as an image (PNG, JPG or WEBP) — shown in your email signature", tag: "opt", input: "file", accept: "image/png,image/jpeg,image/webp" },
+      { stage: "4", id: "bsignaturelogo", name: "Email signature logo", desc: "Upload your logo as an image (PNG, JPG or WEBP) — shown in your email signature", tag: "opt", input: "file", accept: "image/png,image/jpeg,image/webp" },
     ],
   },
   {
-    id: "5",
-    key: "6",
-    name: "Question Bank",
-    sub: "Optional — defaults work for 80% of roles",
+    id: "8",
+    key: "5",
+    name: "Settings & Integrations",
+    sub: "Plug Talentera into your existing stack · all optional except billing",
     items: [
-      { id: "qdefault", name: "Use Talentera default bank", tag: "opt", input: "select", options: ["Yes", "No", "Mix"] },
-      { id: "qcustom", name: "Upload custom interview questions", desc: "Excel/CSV", tag: "opt", input: "file" },
+      { id: "scalendar", name: "Calendar integration", desc: "Applies to your entire dashboard", tag: "opt", input: "select", options: ["Google Calendar", "Outlook", "Other", "None"], manualEntryPlaceholder: "Enter your calendar platform (e.g. Zoho Calendar, Apple Calendar)" },
+      { id: "sslack", name: "Slack webhook URL", tag: "opt", input: "url" },
+      { id: "sats", name: "ATS connection", tag: "opt", input: "select", options: ["Workday", "Greenhouse", "SAP SuccessFactors", "Lever", "Zoho Recruit", "Other", "None"], manualEntryPlaceholder: "Enter your ATS name" },
+      { id: "swebhook", name: "Custom webhook URL", tag: "opt", input: "url" },
+      { id: "spaymethod", name: "Default payment method", tag: "must", input: "select", options: ["NEFT", "IMPS", "RTGS", "Cheque", "UPI", "Credit card"] },
+      { id: "sinvemail", name: "Invoice email", tag: "must", input: "email" },
+      { id: "scostctr", name: "Cost centre / budget code", tag: "opt", input: "text" },
+      { id: "spo", name: "PO required for invoices", tag: "opt", input: "select", options: ["Yes", "No"] },
+      { id: "sapproval", name: "Invoice approval workflow", tag: "opt", input: "select", options: ["POC-only", "POC + Finance", "Multi-approver"] },
     ],
   },
+];
+
+// Custom Rubric (main dashboard, next to Job Posts): the old onboarding sections 6 "Custom Rubric" and
+// 7 "Pre-Candidate Action", clubbed into one place. Data stays on company.stage6 / company.stage7.
+export const CUSTOM_RUBRIC_STAGES = [
   {
     id: "6",
-    key: "7",
-    name: "Custom Rubric",
+    key: "R1",
+    name: "Scoring Rubric",
     sub: "Optional — set the criteria and weightage used to analyse student profiles",
     items: [
       { id: "rroles", name: "Roles needing custom scoring weights", desc: "Optional — pick the roles whose scoring should differ from the Talentera default", tag: "opt", input: "multi", options: ROLE_TITLES },
@@ -178,7 +184,7 @@ export const ONBOARDING_STAGES = [
   },
   {
     id: "7",
-    key: "8",
+    key: "R2",
     name: "Pre-Candidate Action",
     sub: "Final pre-flight before candidates start landing in your inbox",
     items: [
@@ -209,23 +215,6 @@ export const ONBOARDING_STAGES = [
       { id: "pcgolive", name: "Go-live confirmation", tag: "must", input: "select", options: ["Yes — open up", "Hold", "Pause"] },
     ],
   },
-  {
-    id: "8",
-    key: "9",
-    name: "Settings & Integrations",
-    sub: "Plug Talentera into your existing stack · all optional except billing",
-    items: [
-      { id: "scalendar", name: "Calendar integration", desc: "Applies to your entire dashboard", tag: "opt", input: "select", options: ["Google Calendar", "Outlook", "Other", "None"], manualEntryPlaceholder: "Enter your calendar platform (e.g. Zoho Calendar, Apple Calendar)" },
-      { id: "sslack", name: "Slack webhook URL", tag: "opt", input: "url" },
-      { id: "sats", name: "ATS connection", tag: "opt", input: "select", options: ["Workday", "Greenhouse", "SAP SuccessFactors", "Lever", "Zoho Recruit", "Other", "None"], manualEntryPlaceholder: "Enter your ATS name" },
-      { id: "swebhook", name: "Custom webhook URL", tag: "opt", input: "url" },
-      { id: "spaymethod", name: "Default payment method", tag: "must", input: "select", options: ["NEFT", "IMPS", "RTGS", "Cheque", "UPI", "Credit card"] },
-      { id: "sinvemail", name: "Invoice email", tag: "must", input: "email" },
-      { id: "scostctr", name: "Cost centre / budget code", tag: "opt", input: "text" },
-      { id: "spo", name: "PO required for invoices", tag: "opt", input: "select", options: ["Yes", "No"] },
-      { id: "sapproval", name: "Invoice approval workflow", tag: "opt", input: "select", options: ["POC-only", "POC + Finance", "Multi-approver"] },
-    ],
-  },
 ];
 
 export const JOB_POSTING_STAGE = {
@@ -247,16 +236,15 @@ export const JOB_POSTING_STAGE = {
     { id: "languages", name: "Languages required", tag: "must", input: "multi", options: ["English", "Hindi", "Tamil", "Telugu", "Kannada", "Malayalam", "Marathi", "Bengali", "Other"] },
     { id: "location", name: "Location", tag: "must", input: "text" },
     { id: "workmode", name: "Work mode", tag: "must", input: "select", options: ["Onsite", "Hybrid", "Remote"] },
-    { id: "jobtype", name: "Job type", desc: "Choose Internship to alert candidates who opted in for internships", tag: "opt", input: "select", options: ["Full-time", "Internship", "Contract"] },
-    { id: "internshipduration", name: "Internship duration (months)", desc: "Only for internships", tag: "opt", input: "number", placeholder: "3" },
+    { id: "jobtype", name: "Job type", tag: "opt", input: "select", options: ["Full-time", "Contract"] },
+    { id: "openings", name: "Number of openings", tag: "must", input: "number" },
+    { id: "notice", name: "Notice period accepted", tag: "opt", input: "select", options: ["Immediate", "15 days", "30 days", "60 days", "90 days", "Negotiable"] },
+    { id: "compensation", section: "Salary & Probation Period", name: "Compensation offered", desc: "Type it in your own words — for freshers and experienced hires", tag: "must", input: "text", placeholder: "e.g. Freshers 3.2 LPA · Experienced 5–7 LPA" },
+    { id: "probation", name: "Probation (months)", tag: "opt", input: "number", placeholder: "3" },
+    { id: "joiningbonus", name: "Joining bonus (₹)", tag: "opt", input: "text", placeholder: "e.g. ₹10,000 or one month's salary" },
     { id: "intl", name: "Domestic or international role", desc: "Choose International to alert candidates who opted in for overseas opportunities", section: "International hiring", tag: "opt", input: "select", options: ["Domestic (India)", "International"] },
     { id: "country", name: "Country (international roles)", desc: "Country where the candidate will work", tag: "opt", input: "select", options: COUNTRIES.filter((c) => c !== "India") },
     { id: "visa", name: "Visa / relocation support", tag: "opt", input: "select", options: ["Visa sponsored by employer", "Relocation assistance provided", "Visa + relocation provided", "Candidate arranges own visa", "Remote from India"] },
-    { id: "compensation", name: "Compensation offered", desc: "Type it in your own words — for freshers and experienced hires", tag: "must", input: "text", placeholder: "e.g. Freshers 3.2 LPA · Experienced 5–7 LPA" },
-    { id: "joiningbonus", name: "Joining bonus (₹)", tag: "opt", input: "text", placeholder: "e.g. ₹10,000 or one month's salary" },
-    { id: "probation", name: "Probation (months)", tag: "opt", input: "number", placeholder: "3" },
-    { id: "notice", name: "Notice period accepted", tag: "opt", input: "select", options: ["Immediate", "15 days", "30 days", "60 days", "90 days", "Negotiable"] },
-    { id: "openings", name: "Number of openings", tag: "must", input: "number" },
     { id: "elgage", name: "Age limit", section: "Eligibility", tag: "opt", input: "text", placeholder: "e.g. 21–30 yrs or up to 28" },
     { id: "elgpassout", name: "Passout year (freshers)", tag: "opt", input: "text", placeholder: "e.g. 2024, 2025" },
     { id: "elgbacklogs", name: "Backlogs", tag: "opt", input: "select", options: ["No backlogs allowed", "Backlogs allowed", "Not applicable"] },
@@ -303,7 +291,7 @@ export const STAGE_BANNERS = {
   "1a": { icon: "fa-solid fa-shield-halved", title: "Verify your business once. Get trusted forever.", desc: "Companies with verified KYC get a permanent trust badge. Candidates apply 3× more often to verified profiles.", unlocks: ["Permanent trust badge", "Fraud protection guaranteed", "Save drafts & multi-user access", "Pay-on-hire pricing locked"] },
   "1b": { icon: "fa-solid fa-phone", title: "We notify you the moment shortlists land.", desc: "Your point of contact gets real-time alerts the second a verified candidate matches.", unlocks: ["Real-time SMS + email alerts", "Direct candidate phone numbers", "Two-way candidate chat", "WhatsApp Business integration"] },
   "2": { icon: "fa-solid fa-building", title: "Stand out to top candidates. 3× more applications.", desc: "A complete company profile is what candidates see before they apply — make it count.", unlocks: ["Public branded hiring page", "Custom URL talentera.in/co/your-name", "Higher candidate match scores", "Featured listings"] },
-  "3": { icon: "fa-solid fa-users", title: "Hire as a team. Move 5× faster.", desc: "Bring recruiters, interviewers and hiring managers in so nothing waits on one inbox.", unlocks: ["Multi-user collaboration", "Role-based permissions (Admin/Recruiter/HM)", "Activity audit log", "Per-user calendar sync"] },
+  "3": { icon: "fa-solid fa-users", title: "Hire as a team. Talk to candidates officially.", desc: "Bring recruiters and hiring managers in, and set the official email and signature candidates will see.", unlocks: ["Multi-user collaboration", "Role-based permissions (Admin/Recruiter/HM)", "Activity audit log", "Per-user calendar sync"] },
   "4": { icon: "fa-solid fa-envelope-open-text", title: "Official hiring communication that candidates trust.", desc: "Use verified professional email addresses and official signatures for all candidate screening and interview coordination.", unlocks: ["Official interview invites", "Auto-signed email signatures", "Anti-phishing verification", "Direct candidate outreach"] },
   "5": { icon: "fa-solid fa-circle-question", title: "1,500 questions ready. Or upload your own.", desc: "Defaults work for 80% of roles — customize only if you need to.", unlocks: ["1,500-question default bank", "Specialty-tagged questions", "Difficulty-calibrated rotation", "Anti-leak shuffling"] },
   "6": { icon: "fa-solid fa-scale-balanced", title: "Score by what matters most to you.", desc: "Only needed if the default scoring weights don't fit a particular role.", unlocks: ["Per-role rubric weights", "Override approval workflow", "Calibration reports", "Bias detection alerts"] },
@@ -314,7 +302,8 @@ export const STAGE_BANNERS = {
 
 export function getStage(id) {
   if (String(id).toLowerCase() === "9") return JOB_POSTING_STAGE;
-  return ONBOARDING_STAGES.find((s) => s.id === String(id).toLowerCase());
+  const key = String(id).toLowerCase();
+  return ONBOARDING_STAGES.find((s) => s.id === key) || CUSTOM_RUBRIC_STAGES.find((s) => s.id === key);
 }
 
 export function stageTotalFields(id) {
@@ -322,11 +311,18 @@ export function stageTotalFields(id) {
   return stage ? stage.items.filter((i) => !i.extra).length : 0;
 }
 
-export function stageDoneFields(id, savedData) {
+// Value of an item, reading from its own stage when it lives on another one (item.stage).
+// `company` is optional; without it only items of `id` itself can be read.
+export function itemValue(id, item, savedData, company) {
+  if (item.stage && item.stage !== String(id)) return company ? (company[`stage${item.stage}`] || {})[item.id] : undefined;
+  return (savedData || {})[item.id];
+}
+
+export function stageDoneFields(id, savedData, company) {
   const stage = getStage(id);
-  if (!stage || !savedData) return 0;
+  if (!stage || (!savedData && !company)) return 0;
   return stage.items.filter((item) => !item.extra).filter((item) => {
-    const v = savedData[item.id];
+    const v = itemValue(id, item, savedData, company);
     if (v === undefined || v === null) return false;
     if (typeof v === "string") return v.trim() !== "";
     if (Array.isArray(v)) return v.length > 0;
@@ -350,6 +346,6 @@ export const TOTAL_FIELDS = ONBOARDING_STAGES.reduce((sum, s) => sum + s.items.f
 // stageDoneFields/TOTAL_FIELDS already do per-stage.
 export function isFullyOnboarded(company) {
   if (!company || (company.kycStatus !== "verified" && !company.kycVerifiedAt)) return false;
-  const totalDone = ONBOARDING_STAGES.reduce((sum, s) => sum + stageDoneFields(s.id, company[`stage${s.id}`]), 0);
+  const totalDone = ONBOARDING_STAGES.reduce((sum, s) => sum + stageDoneFields(s.id, company[`stage${s.id}`], company), 0);
   return totalDone >= TOTAL_FIELDS;
 }
