@@ -107,7 +107,13 @@ export default function CompanyMain() {
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
   const section = SECTIONS.some(([k]) => k === params.get("section")) ? params.get("section") : "overview";
-  const [candTab, setCandTab] = useState("all");
+  const [candTab, setCandTab] = useState(() => (params.get("tab") === "employees" ? "employees" : "all"));
+  const [settingsTab, setSettingsTab] = useState(() => (params.get("tab") === "setup" ? "setup" : "team"));
+  useEffect(() => {
+    const t = params.get("tab");
+    if (section === "candidates" && (t === "employees" || t === "all" || t === "directory")) setCandTab(t);
+    if (section === "settings" && (t === "setup" || t === "team")) setSettingsTab(t);
+  }, [params, section]);
   const [unread, setUnread] = useState(0);
   const goto = useCallback((k, tab) => { setParams(tab ? { section: k, tab } : { section: k }); try { document.querySelector(".cm-body")?.scrollTo({ top: 0 }); window.scrollTo({ top: 0 }); } catch { /* ignore */ } }, [setParams]);
   const loadUnread = useCallback(() => {
@@ -123,8 +129,11 @@ export default function CompanyMain() {
       case "overview": return <><CompanyDetails goto={goto} isHead={isHead} /><RecruitmentOverview onOpen={(t) => {
         if (t === "allocation") goto("panel");
         else if (t === "monitor") goto("reports");
-        else if (t === "admin") goto("settings");
-        else if (t === "candidates") goto("candidates");
+        else if (t === "admin") goto("settings", "team");
+        else if (t === "setup") goto("settings", "setup");
+        else if (t === "employees") goto("candidates", "employees");
+        else if (t === "candidates") goto("candidates", "all");
+        else if (t === "assessments") goto("hiring", "exams");
         else goto("hiring", t);
       }} /></>;
       case "jobs": return <CompanyJobs embedded />;
@@ -134,8 +143,9 @@ export default function CompanyMain() {
           <div className="ac-seg" role="tablist">
             <button type="button" className={candTab === "all" ? "on" : ""} onClick={() => setCandTab("all")}>All candidates · profiles</button>
             <button type="button" className={candTab === "directory" ? "on" : ""} onClick={() => setCandTab("directory")}>Verified talent directory</button>
+            <button type="button" className={candTab === "employees" ? "on" : ""} onClick={() => setCandTab("employees")}>Employees &amp; relieving</button>
           </div>
-          {candTab === "all" ? <AllCandidates /> : <CompanyPortal embedded />}
+          {candTab === "all" ? <AllCandidates /> : candTab === "directory" ? <CompanyPortal embedded /> : <CompanyHiring embedded onlySection="employees" />}
         </>
       );
       case "hiring": return <CompanyHiring embedded />;
@@ -145,8 +155,18 @@ export default function CompanyMain() {
         <>
           {isHead ? (
             <>
-              <Card title="Company profile & KYC"><div style={{ fontSize: 13, color: "#475569", marginBottom: 10 }}>Edit your company profile, KYC documents, team and communication setup.</div><Link to="/companies/dashboard?edit=1"><Btn small kind="navy">Open company profile</Btn></Link></Card>
-              <CompanyTeam embedded />
+              <div className="ac-seg" role="tablist">
+                <button type="button" className={settingsTab === "team" ? "on" : ""} onClick={() => setSettingsTab("team")}>Team Logins &amp; Profile</button>
+                <button type="button" className={settingsTab === "setup" ? "on" : ""} onClick={() => setSettingsTab("setup")}>Setup (Panels, HRs &amp; Extra Rounds)</button>
+              </div>
+              {settingsTab === "team" ? (
+                <>
+                  <Card title="Company profile & KYC"><div style={{ fontSize: 13, color: "#475569", marginBottom: 10 }}>Edit your company profile, KYC documents, team and communication setup.</div><Link to="/companies/dashboard?edit=1"><Btn small kind="navy">Open company profile</Btn></Link></Card>
+                  <CompanyTeam embedded />
+                </>
+              ) : (
+                <CompanyHiring embedded onlySection="setup" />
+              )}
             </>
           ) : <Card title="Settings"><div style={{ color: "#64748B" }}>Only the head admin can change company settings and team logins.</div></Card>}
         </>

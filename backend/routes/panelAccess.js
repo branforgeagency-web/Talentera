@@ -37,6 +37,38 @@ const PW = require("../utils/panelWorkload");
 const Job = require("../models/Job");
 const HiringExam = require("../models/HiringExam");
 const ASM = require("../utils/assessments");
+const CRN = require("../utils/customRounds");
+const { NEW_DEFAULT_INTERVIEW_QUESTIONS } = require("../data/defaultInterviewQuestions");
+
+const EXTRA_CODING_QUESTIONS = [
+  { q: "Explain the difference between CPT Category I, Category II and Category III codes.", a: "Category I covers standard procedures/services; Category II tracks performance/quality measures (optional); Category III tracks emerging/experimental technologies." },
+  { q: "When would you apply Modifier 25 versus Modifier 59 on an outpatient claim?", a: "Modifier 25 is appended to a significant, separately identifiable E/M service on the same day as a procedure; Modifier 59 identifies distinct procedural services not normally reported together." },
+];
+let _presetsCache = null;
+function buildQuestionBankPresets() {
+  if (_presetsCache) return _presetsCache;
+  const domains = ["Medical Coding", "Accounts Receivable", "Medical Billing", "Eligibility & Verification"];
+  const out = {};
+  for (const d of domains) {
+    const seen = new Set();
+    const list = [];
+    for (const item of NEW_DEFAULT_INTERVIEW_QUESTIONS) {
+      if (item.domain !== d || seen.has(item.text)) continue;
+      seen.add(item.text);
+      list.push({ q: String(item.text).slice(0, 200), a: String(item.correctAnswer || "").slice(0, 1000) });
+      if (list.length >= 10) break;
+    }
+    if (d === "Medical Coding") {
+      for (const ex of EXTRA_CODING_QUESTIONS) {
+        if (list.length >= 10) break;
+        if (!seen.has(ex.q)) list.push(ex);
+      }
+    }
+    out[d] = list;
+  }
+  _presetsCache = out;
+  return out;
+}
 
 /** jobId -> title (the company's published role first, then Job records). Never throws. */
 async function jobTitleMap(companyId, jobIds) {
@@ -108,17 +140,36 @@ async function notifyMember(member, count, company) {
   }).catch((e) => logger.warn(`Panel member email failed: ${e.message}`));
 }
 
+function memberCovers(member, roundKey) {
+  const rs = (member && member.rounds) || [];
+  return !rs.length || rs.includes(roundKey);
+}
+
 async function applyAssignments(req, pairs, by, mode = "replace") {
-  // pairs: [{ app, member }]. mode "add" makes the member a co-interviewer; "replace" makes them the only interviewer.
+  // pairs: [{ app, member }]. Assigns the current stage AND pre-assigns any upcoming rounds the member covers
+  // so the candidate flows automatically across their assigned rounds without separate Admin re-allocation.
   const touched = {};
   for (const { app, member } of pairs) {
     const h = H.ensureHiring(app);
-    const key = ownerKey(h.stage);
-    const cur = h[key] || {};
-    const ids = mode === "add" ? [...new Set([...idsOf(cur), String(member._id)])] : [String(member._id)];
-    const names = mode === "add" ? [...new Set([...namesOf(cur), member.name])] : [member.name];
-    h[key] = { ...cur, assignedMemberId: ids[0], assignedMemberName: names[0], assignedMemberIds: ids, assignedMemberNames: names };
-    H.audit(app, by, mode === "add" ? "Co-interviewer added" : "Allocated to panel member", `${member.name} (${h.stage})`);
+    const assignOn = (key, m, assignMode) => {
+      const cur = h[key] || {};
+      const ids = assignMode === "add" ? [...new Set([...idsOf(cur), String(m._id)])] : [String(m._id)];
+      const names = assignMode === "add" ? [...new Set([...namesOf(cur), m.name])] : [m.name];
+      h[key] = { ...cur, assignedMemberId: ids[0], assignedMemberName: names[0], assignedMemberIds: ids, assignedMemberNames: names };
+    };
+    const isFlowStage = ["technical", "hr"].includes(h.stage);
+    const primaryKey = isFlowStage ? ownerKey(h.stage) : (memberCovers(member, "technical") ? "technical" : "hr");
+    assignOn(primaryKey, member, mode);
+    if (primaryKey !== "technical" && memberCovers(member, "technical") && !idsOf(h.technical).length) {
+      assignOn("technical", member, "replace");
+    }
+    if (primaryKey !== "hr" && memberCovers(member, "hr") && !idsOf(h.hr).length) {
+      assignOn("hr", member, "replace");
+    }
+    if (memberCovers(member, "custom") && h.custom && !idsOf(h.custom).length) {
+      assignOn("custom", member, "replace");
+    }
+    H.audit(app, by, mode === "add" ? "Co-interviewer added" : "Allocated to panel member", `${member.name} (${h.stage || primaryKey})`);
     app.markModified("hiring");
     await app.save();
     touched[String(member._id)] = (touched[String(member._id)] || 0) + 1;
@@ -132,8 +183,13 @@ router.post("/members/assign", requireCompanyAuth, adminOnly, adminWrite, async 
     if (!member) return res.status(404).json({ message: "Panel member not found or disabled." });
     const ids = Array.isArray(req.body.appIds) ? req.body.appIds : [];
     const mode = req.body.mode === "add" ? "add" : "replace";
-    const apps = (await loadFlowApps(req.companyId, { _id: { $in: ids } })).filter((a) => !assignedIds(a).includes(String(member._id)) || (mode === "replace" && assignedIds(a).length > 1));
-    if (!apps.length) return res.status(400).json({ message: "Select candidates that are in the Technical or HR round." });
+    const found = await Application.find({ companyId: req.companyId, _id: { $in: ids }, "hiring.stage": { $in: ["applied", "exam", "technical", "hr", "custom"] } }).populate("candidateId");
+    const apps = found.filter((a) => {
+      const curIds = assignedIds(a);
+      if (["technical", "hr"].includes(a.hiring?.stage)) return !curIds.includes(String(member._id)) || (mode === "replace" && curIds.length > 1);
+      return true; // pre-allocation from applied/exam/custom
+    });
+    if (!apps.length) return res.status(400).json({ message: "Select candidates that are eligible for allocation." });
     const { load } = await memberLoads(req.companyId);
     const room = member.interviewLimit > 0 ? member.interviewLimit - (load[String(member._id)] || 0) : Infinity;
     if (apps.length > room) return res.status(400).json({ message: `${member.name} can take ${Math.max(0, room)} more interview(s) (limit ${member.interviewLimit}). Raise their limit or pick fewer candidates.` });
@@ -284,7 +340,7 @@ router.get("/panel/my-interviews", requireCompanyAuth, panelOnly, async (req, re
         finalApproval: h.stage === "offered" ? "offer released" : h.approval?.selected ? "selected by admin - offer pending" : h.stage === "approval" ? "waiting for admin approval" : "",
         offer: h.offer ? { status: h.offer.status, role: h.offer.role, joinDate: h.offer.joinDate } : null,
         hrAssessment: h.hr?.assessment ? { pct: h.hr.assessment.pct, total: h.hr.assessment.total, outOf: h.hr.assessment.outOf, passed: h.hr.assessment.passed } : null,
-        schedule: { mode: r.mode || r.interview?.mode || "", scheduledAt: r.scheduledAt || r.interview?.scheduledAt || null, meetingLink: r.meetingLink || r.interview?.meetingLink || "", office: r.office || r.interview?.location || "", joinOpen: h.stage === round && !r.interviewCompletedAt && !r.completedAt && !r.decision && !myFeedback },
+        schedule: { mode: r.mode || r.interview?.mode || "", scheduledAt: r.scheduledAt || r.interview?.scheduledAt || null, meetingLink: r.meetingLink || r.interview?.meetingLink || (round === "technical" && (r.mode || "virtual") === "virtual" ? (a.interviewMeetingLink || (setup && setup.meetingLink) || "") : ""), office: r.office || r.interview?.location || "", joinOpen: h.stage === round && !r.interviewCompletedAt && !r.completedAt && !r.decision && !myFeedback },
         hrManualQ: (h.hr && h.hr.questions && h.hr.questions.manual) || "",
         hrManualQs: manualsOf(h.hr && h.hr.questions),
         myFeedback, allFeedback,
@@ -293,8 +349,121 @@ router.get("/panel/my-interviews", requireCompanyAuth, panelOnly, async (req, re
         startedAt: (r.panelStarts && r.panelStarts[me]) || null,
       };
     });
-    res.json({ member: { name: req.companyUser.name, responsibility: req.companyUser.responsibility || "", limit: req.companyUser.interviewLimit || 0 }, criteria: (setup && setup.scorecardCriteria) || [], hrCategories: HR_CATEGORIES, hrMarkMax: MARK_MAX, hrPassMark: Number(setup && setup.hrCutoffPct) > 0 ? Number(setup.hrCutoffPct) : DEFAULT_HR_CUTOFF, checklistQuestions: ((setup && setup.checklistQuestions) || []).slice(0, 10), qaQuestions: ((setup && setup.qaQuestions) || []).slice(0, 30).map((x) => ({ q: x.q, a: x.a })), cutoffs: { exam: (setup && setup.examCutoffPct) || 65, technical: (setup && setup.technicalCutoffPct) || 60, hr: (setup && setup.hrCutoffPct) || 60 }, durations: { technical: (setup && setup.technicalDurationMin) || 45, hr: (setup && setup.hrDurationMin) || 30 }, items });
+    res.json({ member: { name: req.companyUser.name, responsibility: req.companyUser.responsibility || "", limit: req.companyUser.interviewLimit || 0 }, criteria: (setup && setup.scorecardCriteria) || [], hrCategories: HR_CATEGORIES, hrMarkMax: MARK_MAX, hrPassMark: Number(setup && setup.hrCutoffPct) > 0 ? Number(setup.hrCutoffPct) : DEFAULT_HR_CUTOFF, checklistQuestions: ((setup && setup.checklistQuestions) || []).slice(0, 10), qaQuestions: ((setup && setup.qaQuestions) || []).slice(0, 30).map((x) => ({ q: x.q, a: x.a })), questionBankPresets: buildQuestionBankPresets(), cutoffs: { exam: (setup && setup.examCutoffPct) || 65, technical: (setup && setup.technicalCutoffPct) || 60, hr: (setup && setup.hrCutoffPct) || 60 }, durations: { technical: (setup && setup.technicalDurationMin) || 45, hr: (setup && setup.hrDurationMin) || 30 }, items });
   } catch (err) { logger.error(`My interviews: ${err.message}`); res.status(500).json({ message: "Could not load your interviews." }); }
+});
+
+// Save reusable technical question bank defaults (10-question checklist and/or Q&A bank) for the company's panel.
+router.put("/panel/question-bank", requireCompanyAuth, panelOnly, async (req, res) => {
+  try {
+    const update = {};
+    if (Array.isArray(req.body.checklistQuestions)) {
+      update.checklistQuestions = req.body.checklistQuestions.map((x) => String(x || "").trim().slice(0, 200)).slice(0, 10);
+    }
+    if (Array.isArray(req.body.qaQuestions)) {
+      update.qaQuestions = req.body.qaQuestions
+        .map((x) => ({ q: String((x && x.q) || "").trim().slice(0, 300), a: String((x && x.a) || "").trim().slice(0, 1000) }))
+        .filter((x) => x.q)
+        .slice(0, 30);
+    }
+    if (!Object.keys(update).length) {
+      return res.status(400).json({ message: "Provide checklistQuestions or qaQuestions to save." });
+    }
+    const saved = await HiringSetup.findOneAndUpdate(
+      { companyId: req.companyId },
+      { $set: update },
+      { upsert: true, new: true }
+    ).lean();
+    res.json({
+      checklistQuestions: (saved && saved.checklistQuestions) || [],
+      qaQuestions: ((saved && saved.qaQuestions) || []).map((x) => ({ q: x.q, a: x.a })),
+    });
+  } catch (err) {
+    logger.error(`Save panel question bank: ${err.message}`);
+    res.status(500).json({ message: "Could not save question bank." });
+  }
+});
+
+// Panel member adds or updates the meeting link (and optional date/time) for their assigned interview,
+// updates the shared application record (visible in Admin Dashboard & Candidate Dashboard), and notifies the student.
+router.put("/panel/:id/meeting-link", requireCompanyAuth, panelOnly, async (req, res) => {
+  try {
+    const me = String(req.companyUser._id);
+    const link = String(req.body.meetingLink || "").trim().slice(0, 400);
+    if (!/^https?:\/\/\S+$/i.test(link)) {
+      return res.status(400).json({ message: "Paste a valid meeting link (Zoom / Meet / Teams) starting with https://" });
+    }
+    let whenIso = null;
+    if (req.body.scheduledAt) {
+      const d = new Date(req.body.scheduledAt);
+      if (Number.isNaN(d.getTime())) return res.status(400).json({ message: "Choose a valid interview date and time." });
+      if (d <= new Date()) return res.status(400).json({ message: "The interview date and time must be in the future." });
+      whenIso = d.toISOString();
+    }
+    const app = await Application.findOne({ _id: req.params.id, companyId: req.companyId }).populate("candidateId");
+    if (!app) return res.status(404).json({ message: "Not found." });
+    const h = H.ensureHiring(app);
+    const round = h.stage === "hr" ? "hr" : h.stage === "custom" ? "custom" : "technical";
+    const r = round === "custom" ? h.custom : h[round];
+    if (!["technical", "hr", "custom"].includes(h.stage) || !r || !idsOf(r).includes(me)) {
+      return res.status(403).json({ message: "This interview is not allocated to you." });
+    }
+    const by = req.companyUser.name || req.companyUser.email || "Panel member";
+    if (round === "technical") {
+      r.mode = "virtual";
+      r.meetingLink = link;
+      if (whenIso) r.scheduledAt = whenIso;
+    } else if (round === "hr") {
+      r.interview = {
+        ...(r.interview || {}),
+        mode: "virtual",
+        modeLabel: "Virtual (camera on)",
+        type: (r.interview && r.interview.type) || "standard",
+        typeLabel: (r.interview && r.interview.typeLabel) || "Standard HR round",
+        meetingLink: link,
+        ...(whenIso ? { scheduledAt: whenIso } : {}),
+      };
+    } else {
+      r.interview = {
+        ...(r.interview || {}),
+        mode: "online",
+        meetingLink: link,
+        ...(whenIso ? { scheduledAt: whenIso } : {}),
+      };
+    }
+    app.interviewType = "Virtual";
+    app.interviewMeetingLink = link;
+    const finalWhen = whenIso || r.scheduledAt || (r.interview && r.interview.scheduledAt) || null;
+    if (finalWhen) {
+      app.interviewScheduledAt = new Date(finalWhen);
+      app.interviewTimeText = finalWhen;
+    }
+    const roundLabel = round === "hr" ? "HR round" : round === "custom" ? (r.name || "Extra round") : "Technical round";
+    H.audit(app, by, "Meeting link updated", `${roundLabel} - ${link}`);
+    app.markModified("hiring");
+    await app.save();
+
+    const company = await Company.findById(req.companyId).select("companyName").lean();
+    const companyName = (company && company.companyName) || "employer";
+    const email = app.candidateId && app.candidateId.email;
+    const name = app.candidateId && app.candidateId.stage1 && app.candidateId.stage1.fullName;
+    const whenText = finalWhen ? new Date(finalWhen).toLocaleString("en-IN", { timeZone: "Asia/Kolkata", dateStyle: "medium", timeStyle: "short" }) : "";
+    const esc = (v) => String(v || "").replace(/</g, "&lt;");
+    await H.notifyCandidate(app, {
+      title: `${roundLabel} meeting link - ${companyName}`,
+      message: `Your ${roundLabel.toLowerCase()} meeting link with ${companyName}${whenText ? ` (${whenText})` : ""} is ready: ${link}`,
+      type: "interview_scheduled",
+      companyName,
+      email,
+      name,
+      emailHtml: `<p style="color:#475569;font-size:15px;line-height:1.5;">Hi ${esc(name || "there")},</p><p style="color:#475569;font-size:15px;line-height:1.5;">Your interviewer (<strong>${esc(by)}</strong>) has shared the meeting link for your <strong>${esc(roundLabel)}</strong> with <strong>${esc(companyName)}</strong>.</p><p style="margin:12px 0;">${whenText ? `<strong>Date &amp; time:</strong> ${esc(whenText)}<br/>` : ""}<strong>Meeting link:</strong> <a href="${esc(link)}">${esc(link)}</a></p><p style="color:#475569;font-size:13px;">You can also tap <strong>Join video interview</strong> under Hiring Rounds in your Talentera dashboard.</p>`,
+    });
+
+    res.json({ meetingLink: link, scheduledAt: finalWhen });
+  } catch (err) {
+    logger.error(`Panel meeting link update: ${err.message}`);
+    res.status(500).json({ message: "Could not save meeting link." });
+  }
 });
 
 // Start Interview: marks the member's interview for the candidate In Progress (the admin sees it in monitoring).
@@ -351,8 +520,9 @@ router.post("/panel/:id/feedback", requireCompanyAuth, panelOnly, async (req, re
       : undefined;
     // Pass mark: a panel member may still recommend "advance" below it, but the admin is told so the override is a conscious decision.
     let passMark = null;
+    let st = null;
     try {
-      const st = await HiringSetup.findOne({ companyId: req.companyId }).select("technicalCutoffPct hrCutoffPct jobConfigs").lean();
+      st = await HiringSetup.findOne({ companyId: req.companyId }).select("technicalCutoffPct hrCutoffPct jobConfigs workflow roundOrder customRounds").lean();
       const jc = H.forJob(st, app.jobId);
       passMark = round === "custom" ? (Number(h.custom.cutoffPct) > 0 ? Number(h.custom.cutoffPct) : 60) : round === "hr" ? (Number(jc.hrCutoffPct) > 0 ? Number(jc.hrCutoffPct) : DEFAULT_HR_CUTOFF) : (Number(jc.technicalCutoffPct) > 0 ? Number(jc.technicalCutoffPct) : 60);
     } catch (_) { passMark = null; }
@@ -381,10 +551,152 @@ router.post("/panel/:id/feedback", requireCompanyAuth, panelOnly, async (req, re
       };
     }
     H.audit(app, req.companyUser.name, `Panel feedback (${round})`, `${recommendation.toUpperCase()}${fb.recommendFinal ? " + recommended for final selection" : ""}${belowPassMark ? ` [BELOW PASS MARK: ${pct}% vs ${passMark}% - admin must confirm override]` : ""} - ${reason.slice(0, 120)}`);
+    let nextStage = h.stage;
+    if (round === "technical" && recommendation === "advance" && req.body.moveToHr !== false) {
+      nextStage = await advanceTechnicalToNext({ app, setup: st, companyId: req.companyId, reason, notes, actorUser: req.companyUser });
+    } else if (round === "custom" && recommendation === "advance" && req.body.autoAdvance === true) {
+      nextStage = await advanceCustomToNext({ app, setup: st, companyId: req.companyId, reason, notes, actorUser: req.companyUser });
+    } else if (round === "hr" && recommendation === "advance" && req.body.moveToApproval === true) {
+      nextStage = await advanceHrToNext({ app, setup: st, companyId: req.companyId, hrA, reason, notes, actorUser: req.companyUser });
+    }
     app.markModified("hiring");
     await app.save();
-    res.json({ feedback: fb });
+    res.json({ feedback: fb, stage: nextStage });
   } catch (err) { logger.error(`Panel feedback: ${err.message}`); res.status(500).json({ message: "Could not save feedback." }); }
+});
+
+function carryPanelMember(target, actorUser, roundKey) {
+  if (!actorUser || idsOf(target).length || !memberCovers(actorUser, roundKey)) return target || {};
+  const id = String(actorUser._id || "");
+  const name = actorUser.name || "";
+  if (!id) return target || {};
+  return { ...(target || {}), assignedMemberId: id, assignedMemberName: name, assignedMemberIds: [id], assignedMemberNames: [name] };
+}
+
+async function enterNextStageFromPanel({ app, setup, companyId, afterKey, reason, actorUser, roundTitle }) {
+  const h = H.ensureHiring(app);
+  const now = new Date().toISOString();
+  let st = setup;
+  if (!st) {
+    try { st = await HiringSetup.findOne({ companyId }).select("workflow roundOrder customRounds jobConfigs").lean(); } catch (_) { st = null; }
+  }
+  st = st || {};
+  const nxt = H.nextRound(H.forJob(st, app.jobId), afterKey);
+  const actor = (actorUser && actorUser.name) || "Panel member";
+  if (CRN.isCustomKey(nxt)) {
+    const def = CRN.findRound(st, nxt);
+    H.setStage(app, "custom");
+    h.custom = carryPanelMember({ roundKey: nxt, roundId: CRN.customId(nxt), name: (def && def.name) || "Extra round", description: (def && def.description) || "", mode: (def && def.mode) || "online", durationMin: (def && def.durationMin) || 30, cutoffPct: (def && def.cutoffPct) || 60, status: "pending", enteredAt: now }, actorUser, "custom");
+    H.audit(app, actor, "Extra round started", h.custom.name);
+  } else {
+    H.setStage(app, nxt);
+    if (nxt === "hr") {
+      h.hr = carryPanelMember({ ...(h.hr || {}), status: (h.hr && h.hr.status) || "pending" }, actorUser, "hr");
+    }
+  }
+  H.audit(app, actor, "Moved to next round by panel", `${nxt === "hr" ? "HR round" : nxt} - ${String(reason || "").slice(0, 120)}`);
+  try {
+    const co = await Company.findById(companyId).select("companyName").lean();
+    const companyName = (co && co.companyName) || "employer";
+    const email = app.candidateId && app.candidateId.email;
+    const name = app.candidateId && app.candidateId.stage1 && app.candidateId.stage1.fullName;
+    const nextLabel = nxt === "approval" ? "final approval" : nxt === "hr" ? "HR round" : ((h.custom && h.custom.name) || "next round");
+    await H.notifyCandidate(app, {
+      title: `${roundTitle} complete - ${companyName}`,
+      message: nxt === "approval" ? `You cleared the ${roundTitle.toLowerCase()}. Your profile is now with management for final approval.` : `You cleared the ${roundTitle.toLowerCase()}. The ${nextLabel} is next - we'll be in touch shortly.`,
+      companyName,
+      email,
+      name,
+    });
+  } catch (_) { /* notification failure shouldn't block progression */ }
+  return h.stage;
+}
+
+async function advanceTechnicalToNext({ app, setup, companyId, reason, notes, actorUser }) {
+  const h = H.ensureHiring(app);
+  const t = h.technical || {};
+  const now = new Date().toISOString();
+  t.attendanceMarkedAt = t.attendanceMarkedAt || t.joinedAt || t.checkedInAt || now;
+  t.interviewCompletedAt = t.interviewCompletedAt || now;
+  t.decision = "pass";
+  t.decisionReason = reason;
+  t.reasonType = "selection";
+  t.status = "completed";
+  t.completedAt = t.completedAt || now;
+  if (notes) t.consensusNotes = String(notes).slice(0, 800);
+  h.technical = t;
+  return enterNextStageFromPanel({ app, setup, companyId, afterKey: "technical", reason, actorUser, roundTitle: "Technical round" });
+}
+
+async function advanceCustomToNext({ app, setup, companyId, reason, notes, actorUser }) {
+  const h = H.ensureHiring(app);
+  const c = h.custom || {};
+  const now = new Date().toISOString();
+  c.decision = "pass";
+  c.decisionReason = reason;
+  c.remarks = String(notes || reason || "").slice(0, 800);
+  c.score = c.avgScore ?? c.score ?? null;
+  c.status = "completed";
+  c.completedAt = now;
+  h.customRounds = [...(h.customRounds || []), { roundKey: c.roundKey, roundId: c.roundId, name: c.name, decision: c.decision, score: c.score, reason, remarks: c.remarks, panelScores: c.panelScores || [], completedAt: now }];
+  h.custom = c;
+  return enterNextStageFromPanel({ app, setup, companyId, afterKey: c.roundKey, reason, actorUser, roundTitle: c.name || "Extra round" });
+}
+
+async function advanceHrToNext({ app, setup, companyId, hrA, reason, notes, actorUser }) {
+  const h = H.ensureHiring(app);
+  const now = new Date().toISOString();
+  const actor = (actorUser && actorUser.name) || "HR Panel";
+  let st = setup;
+  if (!st) {
+    try { st = await HiringSetup.findOne({ companyId }).select("hrCutoffPct workflow roundOrder customRounds jobConfigs").lean(); } catch (_) { st = null; }
+  }
+  st = st || {};
+  const jc = H.forJob(st, app.jobId);
+  const passMark = Number(jc.hrCutoffPct) > 0 ? Number(jc.hrCutoffPct) : DEFAULT_HR_CUTOFF;
+  const sal = (hrA && hrA.categories && hrA.categories.salary) || {};
+  h.hr = {
+    ...(h.hr || {}),
+    offeredCtc: sal.offeredCtc ?? (h.hr && h.hr.offeredCtc) ?? null,
+    currentCtc: sal.currentCtc ?? (h.hr && h.hr.currentCtc) ?? null,
+    expectedCtc: sal.expectedCtc ?? (h.hr && h.hr.expectedCtc) ?? null,
+    notes: String(notes || "").slice(0, 800),
+    decision: "hire",
+    decisionReason: reason,
+    reasonType: "selection",
+    status: "completed",
+    completedAt: now,
+    assessment: hrA ? { ...hrA, passMark, passed: hrA.pct >= passMark, at: now, panelMember: actor } : (h.hr && h.hr.assessment),
+  };
+  return enterNextStageFromPanel({ app, setup: st, companyId, afterKey: "hr", reason, actorUser, roundTitle: "HR round" });
+}
+
+// Panel member moves a candidate directly from Technical round to the HR round (or next configured round).
+router.post("/panel/:id/move-to-hr", requireCompanyAuth, panelOnly, async (req, res) => {
+  try {
+    const me = String(req.companyUser._id);
+    const app = await Application.findOne({ _id: req.params.id, companyId: req.companyId }).populate("candidateId");
+    if (!app) return res.status(404).json({ message: "Not found." });
+    const h = H.ensureHiring(app);
+    if (h.stage !== "technical" || !h.technical || !idsOf(h.technical).includes(me)) {
+      return res.status(403).json({ message: "This candidate is not currently in your Technical round." });
+    }
+    const mine = (h.panelFeedback || []).filter((f) => f.memberId === me && f.round === "technical").slice(-1)[0];
+    if (!(h.technical.scores || []).length && !mine) {
+      return res.status(400).json({ message: "Submit your technical feedback/scores before moving this candidate to the HR round." });
+    }
+    const reason = String(req.body.reason || (mine && mine.reason) || h.technical.decisionReason || "").replace(/\s+/g, " ").trim().slice(0, 800);
+    if (reason.length < 5) {
+      return res.status(400).json({ message: "Provide a selection reason (min 5 characters) before moving to HR." });
+    }
+    const stage = await advanceTechnicalToNext({ app, setup: null, companyId: req.companyId, reason, notes: req.body.notes, actorUser: req.companyUser });
+    app.markModified("hiring");
+    await app.save();
+    res.json({ stage, technical: h.technical });
+  } catch (err) {
+    logger.error(`Panel move to HR: ${err.message}`);
+    res.status(500).json({ message: "Could not move candidate to the HR round." });
+  }
 });
 
 // ---- panel member: notifications, student documents (HR round), admin instructions

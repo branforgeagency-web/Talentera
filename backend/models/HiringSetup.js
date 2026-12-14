@@ -39,6 +39,8 @@ const HiringSetupSchema = new mongoose.Schema(
     hrManualQuestions: { type: [String], default: () => [] },
     // Which kind of assessment the Assessment round uses: "" (any), "technical", "communication" or "ai_video". Per job via jobConfigs.
     assessmentType: { type: String, enum: ["", "technical", "communication", "ai_video"], default: "" },
+    defaultExamId: { type: String, default: "" },
+    autoAllocateExam: { type: Boolean, default: false },
     technicalMaxMarks: { type: Number, default: 100 },
     hrMaxMarks: { type: Number, default: 100 },
     // Per-job-opening overrides, keyed by jobId: { workflow, roundOrder, examCutoffPct, technicalCutoffPct, hrCutoffPct, technicalDurationMin, hrDurationMin }.

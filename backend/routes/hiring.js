@@ -322,7 +322,7 @@ async function enterRound(app, stage, companyId) {
     const cand = app.candidateId && app.candidateId._id ? app.candidateId : await Candidate.findById(app.candidateId);
     const hr = H.pickHr(cand, setup.hrs, load);
     const h = H.ensureHiring(app);
-    h.hr = { hrId: hr ? String(hr._id) : "", hrName: hr ? hr.name : "", hrRole: hr ? hr.role : "", status: "pending" };
+    h.hr = { ...(h.hr || {}), hrId: hr ? String(hr._id) : (h.hr?.hrId || ""), hrName: hr ? hr.name : (h.hr?.hrName || ""), hrRole: hr ? hr.role : (h.hr?.hrRole || ""), status: "pending" };
     const defaultQs = manualsOf(setup.hrManualQuestions);
     if (defaultQs.length) h.hr.questions = { manual: defaultQs[0], manualList: defaultQs, categories: HR_CATEGORIES.map((c) => c.id), savedAt: new Date().toISOString() };
     if (hr) H.audit(app, "System", "HR assigned", hr.name);
@@ -586,6 +586,8 @@ companyRouter.put("/setup", async (req, res) => {
         .slice(0, 30);
     }
     const b = req.body;
+    if (b.defaultExamId !== undefined) setup.defaultExamId = String(b.defaultExamId || "").trim().slice(0, 60);
+    if (b.autoAllocateExam !== undefined) setup.autoAllocateExam = Boolean(b.autoAllocateExam);
     if (b.workflow && typeof b.workflow === "object") {
       const wf = { exam: b.workflow.exam !== false, technical: b.workflow.technical !== false, hr: b.workflow.hr !== false };
       if (!wf.exam && !wf.technical && !wf.hr) return res.status(400).json({ message: "Keep at least one round switched on." });
@@ -941,6 +943,9 @@ companyRouter.post("/applications/select", async (req, res) => {
     apps = apps.filter((a) => (a.hiring?.stage || "applied") === "applied" && (undo ? Boolean(a.hiring?.selected) : !a.hiring?.selected));
     if (!apps.length) return res.status(400).json({ message: undo ? "No selected candidates to move back." : "No applicants to move to Stage 2." });
     const setupForSelect = await getSetup(req.companyId);
+    const defaultExam = !undo && setupForSelect.autoAllocateExam && setupForSelect.defaultExamId
+      ? await HiringExam.findOne({ _id: setupForSelect.defaultExamId, companyId: req.companyId, active: { $ne: false } }).lean()
+      : null;
     await H.runParallel(apps, async (app) => {
       const h = H.ensureHiring(app);
       if (undo) { h.selected = null; H.audit(app, req.body.by || "Company HR", "Moved back to Applicants", ""); }
@@ -950,6 +955,18 @@ companyRouter.post("/applications/select", async (req, res) => {
         if (firstRound !== "exam") {
           await enterRound(app, firstRound, req.companyId);
           H.audit(app, req.body.by || "Company HR", firstRound === "approval" ? "Selected - no rounds are switched on" : "Selected - assessment is not the first round", `Moved to ${roundLabel(firstRound, setupForSelect)}`);
+        } else if (defaultExam) {
+          const expiresAt = new Date(Date.now() + 7 * 86400000).toISOString();
+          const jobCut = Number(setupForSelect.jobConfigs?.[app.jobId]?.examCutoffPct);
+          H.setStage(app, "exam");
+          h.exam = {
+            examId: String(defaultExam._id), title: defaultExam.title, type: defaultExam.type || "technical",
+            source: defaultExam.source || "talentera", durationMin: defaultExam.durationMin || 30,
+            cutoffPct: jobCut > 0 ? jobCut : (defaultExam.cutoffPct || 65),
+            maxMarks: defaultExam.maxMarks || 100, allocatedAt: new Date().toISOString(), expiresAt,
+            attempt: 1, status: "scheduled", retakeRequest: null,
+          };
+          H.audit(app, req.body.by || "Company HR", "Assessment auto-allocated", defaultExam.title);
         } else H.audit(app, req.body.by || "Company HR", "Selected for Stage 2 (assessment)", "");
       }
       app.markModified("hiring");
@@ -1340,14 +1357,13 @@ companyRouter.post("/technical/allocate", async (req, res) => {
 
     const whenRaw = req.body.scheduledAt || setup.interviewScheduledAt || "";
     const when = whenRaw ? new Date(whenRaw) : null;
-    if (!when || Number.isNaN(when.getTime())) return res.status(400).json({ message: "Set the interview date and time before allocating." });
-    if (when <= new Date()) return res.status(400).json({ message: "The interview date and time must be in the future." });
+    if (whenRaw && (!when || Number.isNaN(when.getTime()))) return res.status(400).json({ message: "Choose a valid interview date and time." });
+    if (when && when <= new Date()) return res.status(400).json({ message: "The interview date and time must be in the future." });
     let roundLink = "";
     if (mode === "virtual") {
       roundLink = String(req.body.meetingLink || setup.meetingLink || "").trim().slice(0, 400);
-      if (!roundLink) return res.status(400).json({ message: "Paste the meeting link (Zoom / Meet / Teams) for this virtual interview." });
-      if (!/^https?:\/\/\S+$/i.test(roundLink)) return res.status(400).json({ message: "The meeting link must start with https://" });
-      if (setup.meetingLink !== roundLink) { setup.meetingLink = roundLink; await setup.save(); } // remembered for the next allocation
+      if (roundLink && !/^https?:\/\/\S+$/i.test(roundLink)) return res.status(400).json({ message: "The meeting link must start with https://" });
+      if (roundLink && setup.meetingLink !== roundLink) { setup.meetingLink = roundLink; await setup.save(); } // remembered for the next allocation
     }
     for (const app of apps) {
       const panel = panelFor.get(String(app._id));
@@ -1384,7 +1400,9 @@ companyRouter.post("/technical/allocate", async (req, res) => {
       return H.notifyCandidate(app, {
         title: `Technical interview scheduled - ${company?.companyName || "employer"}`,
         message: mode === "virtual"
-          ? `Your technical interview is set for ${whenText}. Meeting link: ${h2link(app) || roundLink} - or tap "Join video interview" in Hiring Rounds.`
+          ? ((h2link(app) || roundLink)
+            ? `Your technical interview is set for ${whenText}. Meeting link: ${h2link(app) || roundLink} - or tap "Join video interview" in Hiring Rounds.`
+            : `Your technical interview panel (${t.panelName}) has been assigned. Your interviewer will share the meeting link and schedule shortly in Hiring Rounds.`)
           : `Please walk in for your technical interview on ${whenText}${setup.officeAddress ? ` at ${setup.officeAddress}` : ""}. Use your check-in code at reception. Check Hiring Rounds for what to carry.`,
         type: "interview_scheduled", companyName: company?.companyName || "",
         email: app.candidateId?.email, name,
@@ -2160,19 +2178,55 @@ companyRouter.get("/applications/:id/offer-letter", async (req, res) => {
   } catch (err) { res.status(500).json((logger.error(`hiring route failed: ${err && err.message}`), { message: "Could not build the offer letter." })); }
 });
 
-// POST /applications/:id/reconsider { to: "hr"|"approval"|"rejected", note } - take a candidate OFF hold.
+// POST /applications/:id/hold { reason? } - Admin puts an active round on hold (e.g. awaiting panel or candidate availability)
+companyRouter.post("/applications/:id/hold", async (req, res) => {
+  try {
+    const [app] = await loadApps(req.companyId, { ids: [req.params.id] });
+    const cur = app?.hiring?.stage;
+    if (!app || !["applied", "exam", "technical", "hr", "custom", "approval"].includes(cur)) {
+      return res.status(400).json({ message: "This candidate cannot be placed on hold from the current stage." });
+    }
+    const note = String(req.body.reason || req.body.note || "").trim().slice(0, 400);
+    const by = req.companyUser?.name || "Admin";
+    app.hiring.heldFromStage = cur;
+    app.hiring.holdReason = note;
+    H.setStage(app, "hold");
+    H.audit(app, by, "Placed on hold", `${cur}${note ? ` - ${note}` : ""}`);
+    const company = await Company.findById(req.companyId).select("companyName").lean();
+    const companyName = company?.companyName || "employer";
+    await H.notifyCandidate(app, {
+      title: `Update from ${companyName}`,
+      message: "Your application is temporarily on hold. We'll update you as soon as interviews resume.",
+      companyName,
+      email: app.candidateId?.email,
+      name: app.candidateId?.stage1?.fullName,
+    });
+    app.markModified("hiring");
+    await app.save();
+    res.json({ stage: app.hiring.stage });
+  } catch (err) {
+    res.status(500).json((logger.error(`hiring hold failed: ${err && err.message}`), { message: "Could not hold this candidate." }));
+  }
+});
+
+// POST /applications/:id/reconsider { to: "technical"|"hr"|"approval"|"rejected", note } - take a candidate OFF hold.
 // Without this a held candidate had no way back into the pipeline.
 companyRouter.post("/applications/:id/reconsider", async (req, res) => {
   try {
     const [app] = await loadApps(req.companyId, { ids: [req.params.id] });
     if (!app || app.hiring?.stage !== "hold") return res.status(400).json({ message: "This candidate is not on hold." });
-    const to = ["hr", "approval", "rejected"].includes(req.body.to) ? req.body.to : null;
+    const to = ["technical", "hr", "approval", "rejected"].includes(req.body.to) ? req.body.to : null;
     if (!to) return res.status(400).json({ message: "Choose where to move this candidate." });
     const note = String(req.body.note || "").trim().slice(0, 400);
     const company = await Company.findById(req.companyId).select("companyName").lean();
     const companyName = company?.companyName || "employer";
     const email = app.candidateId?.email, name = app.candidateId?.stage1?.fullName;
-    if (to === "hr") {
+    if (to === "technical") {
+      app.hiring.technical = { ...(app.hiring.technical || {}), status: "scheduled", decision: null, completedAt: null };
+      H.setStage(app, "technical");
+      H.audit(app, "Company HR", "Taken off hold", `Moved back to Technical round${note ? ` - ${note}` : ""}`);
+      await H.notifyCandidate(app, { title: `Update from ${companyName}`, message: `Your application is active again - the technical round continues.${note ? ` Note: ${note}` : ""}`, companyName, email, name });
+    } else if (to === "hr") {
       app.hiring.hr = { ...(app.hiring.hr || {}), status: "pending", decision: null, completedAt: null };
       H.setStage(app, "hr");
       H.audit(app, "Company HR", "Taken off hold", `Moved back to HR round${note ? ` - ${note}` : ""}`);

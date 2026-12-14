@@ -16,7 +16,7 @@ const SECTIONS = [
   ["performance", "Panel Performance", "trending"],
 ];
 const ROLES = ["HR", "Technical", "Assessment"];
-const ROUND_LABEL = { technical: "Technical", hr: "HR" };
+const ROUND_LABEL = { technical: "Technical", hr: "HR", custom: "Extra rounds" };
 const REC = { advance: ["Recommends next round", "#DCFCE7", "#166534"], hold: ["Hold", "#FEF3C7", "#92400E"], reject: ["Reject", "#FEE2E2", "#B91C1C"] };
 const blank = { name: "", email: "", mobile: "", designation: "", responsibility: "Technical", rounds: ["technical"], expertise: "", availability: "", interviewLimit: "", branch: "Head office", password: "" };
 const genPassword = () => { const c = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789"; let o = ""; for (let i = 0; i < 10; i += 1) o += c[Math.floor(Math.random() * c.length)]; return `${o}7`; };
@@ -49,8 +49,8 @@ function MemberForm({ value, onChange, isNew }) {
         </Field>
         <Field label="ASSIGN INTERVIEW ROUNDS (one member can take several)">
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-            {["technical", "hr"].map((r) => (
-              <button key={r} type="button" onClick={() => toggleRound(r)} className={`ac-ptab${value.rounds.includes(r) ? " on" : ""}`}>{ROUND_LABEL[r]} round</button>
+            {["technical", "hr", "custom"].map((r) => (
+              <button key={r} type="button" onClick={() => toggleRound(r)} className={`ac-ptab${value.rounds.includes(r) ? " on" : ""}`}>{ROUND_LABEL[r]}</button>
             ))}
           </div>
         </Field>

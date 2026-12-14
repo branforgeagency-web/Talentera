@@ -94,7 +94,15 @@ function HrDocs({ id }) {
 const SCORE_MODES = [["sliders", "Drag to score"], ["checklist", "Yes / No checklist (10)"], ["qa", "Questions & answers"]];
 const keyFor = (i, text) => `${i + 1}) ${String(text || "").trim() || `Question ${i + 1}`}`.slice(0, 100);
 
-function InterviewCard({ it, criteria, checklistQs = [], qaBank = [], hrCats = [], hrPass = 60, reload }) {
+function defaultBankFor(it) {
+  const hint = `${it?.jobTitle || ""} ${it?.candidate?.specialty || ""}`.toLowerCase();
+  if (/ar\b|a\/r|receivable|caller|follow-?up/.test(hint)) return "Accounts Receivable";
+  if (/eligib|verif/.test(hint)) return "Eligibility & Verification";
+  if (/bill|claim|charge|payment/.test(hint)) return "Medical Billing";
+  return "Medical Coding";
+}
+
+function InterviewCard({ it, criteria, checklistQs = [], qaBank = [], questionBankPresets = {}, hrCats = [], hrPass = 60, reload }) {
   const fb = it.myFeedback;
   const [open, setOpen] = useState(false);
   const [scores, setScores] = useState(() => Object.fromEntries(criteria.map((c) => [c, fb?.scores?.[c] ?? 5])));
@@ -103,6 +111,66 @@ function InterviewCard({ it, criteria, checklistQs = [], qaBank = [], hrCats = [
   const [chkQs, setChkQs] = useState(() => Array.from({ length: 10 }, (_, i) => (fb?.mode === "checklist" ? String(fbEntries[i]?.[0] || "").replace(/^\d+\)\s*/, "") : checklistQs[i] || "")));
   const [chkAns, setChkAns] = useState(() => Array.from({ length: 10 }, (_, i) => (fb?.mode === "checklist" && fbEntries[i] ? (Number(fbEntries[i][1]) >= 5 ? 1 : 0) : null)));
   const [qaItems, setQaItems] = useState(() => (fb?.mode === "qa" && fb.qa?.length ? fb.qa.map((x) => ({ q: x.q, a: x.a || "", note: x.note || "", score: x.score ?? 5 })) : qaBank.map((x) => ({ q: x.q, a: x.a || "", note: "", score: 5 }))));
+  const presetKeys = Object.keys(questionBankPresets);
+  const [bankChoice, setBankChoice] = useState(() => {
+    const def = defaultBankFor(it);
+    return presetKeys.includes(def) ? def : (presetKeys[0] || "__saved__");
+  });
+  const [bankBusy, setBankBusy] = useState(false);
+  const [bankMsg, setBankMsg] = useState("");
+  useEffect(() => {
+    if (!fb && checklistQs.some((q) => String(q || "").trim()) && chkQs.every((q) => !String(q || "").trim())) {
+      setChkQs(Array.from({ length: 10 }, (_, i) => checklistQs[i] || ""));
+    }
+  }, [checklistQs]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (!fb && qaBank.length > 0 && qaItems.length === 0) {
+      setQaItems(qaBank.map((x) => ({ q: x.q, a: x.a || "", note: "", score: 5 })));
+    }
+  }, [qaBank]); // eslint-disable-line react-hooks/exhaustive-deps
+  const loadBank = (targetMode) => {
+    const list = bankChoice === "__saved__"
+      ? (targetMode === "checklist" ? checklistQs.map((q) => ({ q, a: "" })) : qaBank)
+      : (questionBankPresets[bankChoice] || []);
+    if (!list.length) { setBankMsg("No questions in that bank yet."); return; }
+    if (targetMode === "checklist") {
+      setChkQs(Array.from({ length: 10 }, (_, i) => (list[i] && list[i].q) || ""));
+    } else {
+      setQaItems(list.map((x) => ({ q: x.q, a: x.a || "", note: "", score: 5 })));
+    }
+    setBankMsg(`Loaded ${Math.min(targetMode === "checklist" ? 10 : list.length, list.length)} questions from ${bankChoice === "__saved__" ? "Company Question Bank" : bankChoice}.`);
+  };
+  const saveBank = async (targetMode) => {
+    setBankBusy(true); setBankMsg("");
+    try {
+      const body = targetMode === "checklist"
+        ? { checklistQuestions: chkQs.map((q) => String(q || "").trim()) }
+        : { qaQuestions: qaItems.map((x) => ({ q: x.q, a: x.a || "" })) };
+      await companyApi.put("/company/hiring/panel/question-bank", body);
+      setBankMsg("Saved to Company Question Bank — future candidates will auto-load these questions.");
+      reload();
+    } catch (e) {
+      setBankMsg(e.response?.data?.message || "Could not save question bank.");
+    } finally {
+      setBankBusy(false);
+    }
+  };
+  const bankBar = (targetMode) => {
+    const hasSaved = targetMode === "checklist" ? checklistQs.some((q) => String(q || "").trim()) : qaBank.length > 0;
+    const canSave = targetMode === "checklist" ? chkQs.some((q) => String(q || "").trim()) : qaItems.length > 0;
+    return (
+      <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center", background: "#F8FAFC", border: "1px solid #E2E8F0", borderRadius: 8, padding: "8px 10px", marginBottom: 10 }}>
+        <span style={{ fontSize: 11.5, fontWeight: 800, color: "#0A1F3D" }}>QUESTION BANK:</span>
+        <select className="pd-input" style={{ width: "auto", minWidth: 210, padding: "5px 8px", fontSize: 12.5 }} value={bankChoice} onChange={(e) => setBankChoice(e.target.value)}>
+          {hasSaved && <option value="__saved__">Company Saved Bank ({targetMode === "checklist" ? checklistQs.filter((q) => q.trim()).length : qaBank.length})</option>}
+          {presetKeys.map((k) => <option key={k} value={k}>{k} ({(questionBankPresets[k] || []).length})</option>)}
+        </select>
+        <button type="button" className="pd-btn gold sm" disabled={bankBusy || (!hasSaved && bankChoice === "__saved__")} onClick={() => loadBank(targetMode)}>Load questions</button>
+        <button type="button" className="pd-btn ghost sm" disabled={bankBusy || !canSave} onClick={() => saveBank(targetMode)}>{bankBusy ? "Saving…" : "Save to Question Bank"}</button>
+        {bankMsg && <div style={{ width: "100%", fontSize: 11.5, color: bankMsg.startsWith("Could not") || bankMsg.startsWith("No ") ? "#B91C1C" : "#15803D", fontWeight: 600 }}>{bankMsg}</div>}
+      </div>
+    );
+  };
   const [newQ, setNewQ] = useState("");
   const [newA, setNewA] = useState("");
   const [showAns, setShowAns] = useState({});
@@ -120,6 +188,47 @@ function InterviewCard({ it, criteria, checklistQs = [], qaBank = [], hrCats = [
   const [notes, setNotes] = useState(fb?.notes || "");
   const [rec, setRec] = useState(fb?.recommendation || "");
   const [reason, setReason] = useState(fb?.reason || "");
+  const toLocalDt = (v) => {
+    if (!v) return "";
+    const d = new Date(v);
+    if (Number.isNaN(d.getTime())) return "";
+    const p = (n) => String(n).padStart(2, "0");
+    return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;
+  };
+  const [linkOpen, setLinkOpen] = useState(false);
+  const [linkVal, setLinkVal] = useState(it.schedule?.meetingLink || "");
+  const [whenVal, setWhenVal] = useState(() => toLocalDt(it.schedule?.scheduledAt));
+  const [linkBusy, setLinkBusy] = useState(false);
+  const [linkMsg, setLinkMsg] = useState("");
+  useEffect(() => {
+    if (it.schedule?.meetingLink && !linkVal) setLinkVal(it.schedule.meetingLink);
+    if (it.schedule?.scheduledAt && !whenVal) setWhenVal(toLocalDt(it.schedule.scheduledAt));
+  }, [it.schedule?.meetingLink, it.schedule?.scheduledAt]); // eslint-disable-line react-hooks/exhaustive-deps
+  const saveMeetingLink = async () => {
+    const trimmed = linkVal.trim();
+    if (!/^https?:\/\/\S+$/i.test(trimmed)) {
+      setLinkMsg("Paste a valid Zoom / Meet / Teams URL starting with https://");
+      return;
+    }
+    if (whenVal && new Date(whenVal) <= new Date()) {
+      setLinkMsg("The interview date and time must be in the future.");
+      return;
+    }
+    setLinkBusy(true); setLinkMsg("");
+    try {
+      await companyApi.put(`/company/hiring/panel/${it.id}/meeting-link`, {
+        meetingLink: trimmed,
+        ...(whenVal ? { scheduledAt: new Date(whenVal).toISOString() } : {}),
+      });
+      setLinkMsg("Meeting link saved — reflected in Admin Dashboard & student notified.");
+      setLinkOpen(false);
+      reload();
+    } catch (e) {
+      setLinkMsg(e.response?.data?.message || "Could not save meeting link.");
+    } finally {
+      setLinkBusy(false);
+    }
+  };
   const [final, setFinal] = useState(!!fb?.recommendFinal);
   const [msg, setMsg] = useState("");
   const [busy, setBusy] = useState(false);
@@ -148,13 +257,45 @@ function InterviewCard({ it, criteria, checklistQs = [], qaBank = [], hrCats = [
     setNewQ(""); setNewA("");
   };
 
-  const save = async () => {
+  const save = async (advance = false) => {
     setBusy(true); setMsg("");
     try {
-      await companyApi.post(`/company/hiring/panel/${it.id}/feedback`, { round: it.round, mode: tech ? mode : undefined, scores: tech ? buildScores() : {}, qa: tech && mode === "qa" ? qaItems : undefined, categories: tech ? undefined : hrAns, manuals: tech ? undefined : hrQs.map((_, i) => hrManuals[i] || { score: "", remarks: "" }), notes, recommendation: rec, reason, recommendFinal: final });
-      setMsg("Feedback saved. The admin can now see your recommendation.");
+      const r = await companyApi.post(`/company/hiring/panel/${it.id}/feedback`, {
+        round: it.round,
+        mode: tech ? mode : undefined,
+        scores: tech ? buildScores() : {},
+        qa: tech && mode === "qa" ? qaItems : undefined,
+        categories: tech ? undefined : hrAns,
+        manuals: tech ? undefined : hrQs.map((_, i) => hrManuals[i] || { score: "", remarks: "" }),
+        notes,
+        recommendation: rec,
+        reason,
+        recommendFinal: final,
+        ...(it.round === "technical" && rec === "advance" ? { moveToHr: true } : {}),
+        ...(it.round === "custom" && rec === "advance" ? { autoAdvance: true } : {}),
+        ...(it.round === "hr" && advance && rec === "advance" ? { moveToApproval: true } : {}),
+      });
+      const nxt = r?.data?.stage;
+      setMsg(
+        it.round === "technical" && rec === "advance" && nxt && nxt !== "technical"
+          ? `Feedback saved — candidate automatically moved to ${nxt === "hr" ? "HR Round" : nxt === "approval" ? "Final Approval" : "next round"}.`
+          : it.round === "custom" && rec === "advance" && nxt && nxt !== "custom"
+            ? `Feedback saved — candidate automatically moved to ${nxt === "hr" ? "HR Round" : nxt === "approval" ? "Final Approval" : "next round"}.`
+            : advance && it.round === "hr"
+              ? "HR evaluation completed — candidate forwarded to Final Approval."
+              : "Feedback saved. The admin can now see your recommendation."
+      );
       reload();
     } catch (e) { setMsg(e.response?.status === 403 && /panel member logins/i.test(e.response?.data?.message || "") ? "Your login is not set as an Interview panel member (its Access level may have changed). Sign out, ask your admin to check Team logins, then sign in again." : (e.response?.data?.message || "Could not save.")); }
+    setBusy(false);
+  };
+  const moveToHrDirect = async () => {
+    setBusy(true); setMsg("");
+    try {
+      await companyApi.post(`/company/hiring/panel/${it.id}/move-to-hr`, { reason: reason || fb?.reason, notes });
+      setMsg("Moved to HR round. Candidate and Admin dashboard updated.");
+      reload();
+    } catch (e) { setMsg(e.response?.data?.message || "Could not move candidate to the HR round."); }
     setBusy(false);
   };
 
@@ -176,7 +317,12 @@ function InterviewCard({ it, criteria, checklistQs = [], qaBank = [], hrCats = [
           <RoundPill r={it.round} name={it.roundName} />
           {s.joinOpen && s.scheduledAt && new Date(s.scheduledAt).toDateString() === new Date().toDateString() && <span className="pd-today">TODAY</span>}
           {s.scheduledAt && <div>{when(s.scheduledAt)}{s.mode ? ` · ${MODE[s.mode] || s.mode}` : ""}</div>}
-          {s.meetingLink && (s.joinOpen ? <a className="pd-link" href={s.meetingLink} target="_blank" rel="noreferrer">Join meeting →</a> : <span className="pd-muted" title="This round is over for this candidate">Meeting closed</span>)}
+          {s.meetingLink ? (
+            <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-end", gap: 2 }}>
+              {s.joinOpen ? <a className="pd-link" href={s.meetingLink} target="_blank" rel="noreferrer">Join meeting →</a> : <span className="pd-muted" title="This round is over for this candidate">Meeting closed</span>}
+              <span style={{ fontSize: 11, color: "#475569", maxWidth: 260, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }} title={s.meetingLink}>{s.meetingLink}</span>
+            </div>
+          ) : (it.active ? <span className="pd-muted">No Zoom link set yet</span> : null)}
           {s.office && <div>{s.office}</div>}
           {it.examPct != null && <div>Exam score: <b>{it.examPct}</b></div>}
         </div>
@@ -186,8 +332,24 @@ function InterviewCard({ it, criteria, checklistQs = [], qaBank = [], hrCats = [
           ? <span className="pd-pill selected">You: {REC[fb.recommendation]}{fb.recommendFinal ? " + final selection" : ""}</span>
           : <span className="pd-pill hold">Feedback pending</span>}
         {it.active && <button type="button" className="pd-btn ghost sm" onClick={() => setOpen((v) => !v)}>{open ? "Close" : fb ? "Edit feedback" : "Give feedback"}</button>}
+        {it.active && it.round === "technical" && fb?.recommendation === "advance" && <button type="button" className="pd-btn gold sm" disabled={busy} onClick={moveToHrDirect}>{busy ? "Moving…" : "Move to HR round →"}</button>}
+        {it.active && <button type="button" className="pd-btn ghost sm" onClick={() => { setLinkOpen((v) => !v); setLinkMsg(""); }}>{linkOpen ? "Hide Zoom link" : s.meetingLink ? "Edit Zoom link" : "+ Add Zoom link"}</button>}
         {!it.active && <span className="pd-muted">Round closed by admin</span>}
       </div>
+      {linkMsg && <div className={`pd-msg ${linkMsg.startsWith("Meeting link saved") ? "ok" : "bad"}`} style={{ marginTop: 8 }}>{linkMsg}</div>}
+      {linkOpen && it.active && (
+        <div style={{ background: "#F8FAFC", border: "1px solid #E2E8F0", borderRadius: 10, padding: 12, marginTop: 10 }}>
+          <div style={{ fontSize: 12, fontWeight: 800, color: "#0A1F3D", marginBottom: 8 }}>ZOOM / VIDEO MEETING LINK (SHOWN TO ADMIN &amp; NOTIFIES STUDENT)</div>
+          <div style={{ display: "grid", gridTemplateColumns: "1fr 220px", gap: 8 }}>
+            <label className="pd-fld"><span>MEETING LINK * (ZOOM / MEET / TEAMS)</span><input className="pd-input" value={linkVal} onChange={(e) => setLinkVal(e.target.value)} placeholder="https://us04web.zoom.us/j/..." /></label>
+            <label className="pd-fld"><span>DATE &amp; TIME (OPTIONAL)</span><input className="pd-input" type="datetime-local" value={whenVal} onChange={(e) => setWhenVal(e.target.value)} /></label>
+          </div>
+          <div style={{ display: "flex", gap: 8, marginTop: 10 }}>
+            <button type="button" className="pd-btn gold sm" disabled={linkBusy || !linkVal.trim()} onClick={saveMeetingLink}>{linkBusy ? "Saving…" : "Save link & notify student"}</button>
+            <button type="button" className="pd-btn ghost sm" disabled={linkBusy} onClick={() => setLinkOpen(false)}>Cancel</button>
+          </div>
+        </div>
+      )}
       {it.round === "hr" && it.active && <div style={{ marginTop: 12 }}><HrDocs id={it.id} /></div>}
       {open && it.active && (
         <div className="pd-form">
@@ -206,7 +368,8 @@ function InterviewCard({ it, criteria, checklistQs = [], qaBank = [], hrCats = [
               ))}
               {mode === "checklist" && (
                 <div>
-                  <div className="pd-note" style={{ margin: "0 0 8px" }}>Type the 10 questions you asked and mark each answer: 1 = correct, 0 = wrong.</div>
+                  <div className="pd-note" style={{ margin: "0 0 8px" }}>Load 10 questions from a Question Bank or type your own, save them to reuse for future interviews, and mark each answer: 1 = correct, 0 = wrong.</div>
+                  {bankBar("checklist")}
                   {chkQs.map((q, i) => (
                     <div key={i} className="pd-chk">
                       <span className="pd-chk-n">{i + 1}.</span>
@@ -220,8 +383,9 @@ function InterviewCard({ it, criteria, checklistQs = [], qaBank = [], hrCats = [
               )}
               {mode === "qa" && (
                 <div>
-                  <div className="pd-note" style={{ margin: "0 0 8px" }}>Score each answer from 0 to 10. Add more questions at any time during the interview.</div>
-                  {qaItems.length === 0 && <div className="pd-muted" style={{ marginBottom: 8 }}>No questions yet. Add your first question below.</div>}
+                  <div className="pd-note" style={{ margin: "0 0 8px" }}>Score each answer from 0 to 10. Load from a Question Bank or add custom questions and save them to reuse across interviews.</div>
+                  {bankBar("qa")}
+                  {qaItems.length === 0 && <div className="pd-muted" style={{ marginBottom: 8 }}>No questions yet. Load from the Question Bank above or add your first question below.</div>}
                   {qaItems.map((x, i) => (
                     <div key={i} className="pd-qa">
                       <div className="pd-qa-head">
@@ -305,8 +469,17 @@ function InterviewCard({ it, criteria, checklistQs = [], qaBank = [], hrCats = [
           <div className="pd-label">REASON FOR {rec === "reject" ? "REJECTION" : rec === "advance" ? "SELECTION" : "YOUR RECOMMENDATION"} *</div>
           <textarea className="pd-input" style={{ minHeight: 56 }} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Required - shown to the admin" />
           {rec === "advance" && <label style={{ display: "block", marginTop: 10, fontSize: 13 }}><input type="checkbox" checked={final} onChange={(e) => setFinal(e.target.checked)} /> Also recommend this candidate for final selection</label>}
-          <button type="button" className="pd-btn gold" style={{ marginTop: 14 }} disabled={busy || !rec || !scoreReady} onClick={save}>{busy ? "Saving…" : "Save feedback"}</button>
-          {msg && <div className={`pd-msg ${msg.startsWith("Feedback") ? "ok" : "bad"}`}>{msg}</div>}
+          <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 14 }}>
+            <button type="button" className="pd-btn gold" disabled={busy || !rec || !scoreReady} onClick={() => save(false)}>
+              {busy ? "Saving…" : ((it.round === "technical" || it.round === "custom") && rec === "advance") ? "Save & advance to next round →" : "Save feedback"}
+            </button>
+            {it.round === "hr" && rec === "advance" && (
+              <button type="button" className="pd-btn" style={{ background: "#15803D", color: "#fff", borderColor: "#15803D" }} disabled={busy || !scoreReady || reason.trim().length < 5} onClick={() => save(true)}>
+                {busy ? "Forwarding…" : "Save & forward to Final Approval →"}
+              </button>
+            )}
+          </div>
+          {msg && <div className={`pd-msg ${msg.startsWith("Feedback") || msg.startsWith("Moved") || msg.startsWith("HR evaluation") ? "ok" : "bad"}`}>{msg}</div>}
         </div>
       )}
     </div>
@@ -457,7 +630,7 @@ export default function PanelInterviews() {
     try { await companyApi.post(`/company/hiring/panel/${i.id}/start`); load(); } catch (e) { setErr(e.response?.data?.message || "Could not start the interview."); return; }
     goTab(i.round);
   };
-  const cards = (list) => (list.length ? list.map((it) => <InterviewCard key={key(it)} it={it} criteria={crit} checklistQs={data?.checklistQuestions || []} qaBank={data?.qaQuestions || []} hrCats={data?.hrCategories || []} hrPass={data?.hrPassMark || 60} reload={load} />) : noneYet);
+  const cards = (list) => (list.length ? list.map((it) => <InterviewCard key={key(it)} it={it} criteria={crit} checklistQs={data?.checklistQuestions || []} qaBank={data?.qaQuestions || []} questionBankPresets={data?.questionBankPresets || {}} hrCats={data?.hrCategories || []} hrPass={data?.hrPassMark || 60} reload={load} />) : noneYet);
   const feedbacks = items.flatMap((i) => (i.allFeedback || []).map((f) => ({ ...f, name: i.candidate.name, id: i.id })));
   const shortlist = items.filter((i) => (i.allFeedback || []).some((f) => f.final) || ["approval", "offered"].includes(i.stage));
   const upcoming = items.filter((i) => i.active && i.schedule.scheduledAt).sort((a, b) => String(a.schedule.scheduledAt).localeCompare(String(b.schedule.scheduledAt))).slice(0, 5);

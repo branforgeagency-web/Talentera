@@ -188,6 +188,7 @@ export default function ExtraRoundsTab({ onChanged }) {
                         <span style={{ fontSize: 11.5, color: iv?.avgScore != null ? "#0F172A" : "#64748B", fontWeight: iv?.avgScore != null ? 700 : 400 }}>
                           {iv?.avgScore != null ? `Panel score: ${iv.avgScore}% (view-only)` : "Evaluated by Panel Member"}
                         </span>
+                        <Btn small kind="ghost" onClick={() => setOutcome({ a, r })}>Fallback outcome</Btn>
                       </div>
                     </td>
                   </tr>

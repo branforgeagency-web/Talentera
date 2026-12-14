@@ -7,6 +7,7 @@ jest.mock("../models/Application");
 jest.mock("../models/CompanyUser");
 jest.mock("../models/Company");
 jest.mock("../models/HiringSetup");
+jest.mock("../models/Notification", () => ({ create: jest.fn().mockResolvedValue({}) }));
 jest.mock("../utils/email", () => ({ sendTransactionalEmail: jest.fn().mockResolvedValue({}), wrapEmailTemplate: (t, b) => b }));
 jest.mock("../utils/logger", () => ({ info: jest.fn(), warn: jest.fn(), error: jest.fn(), debug: jest.fn() }));
 jest.mock("../middleware/auth", () => ({
@@ -131,5 +132,117 @@ describe("pass-mark flag on panel recommendations", () => {
     HiringSetup.findOne = jest.fn().mockReturnValue({ select: () => ({ lean: async () => ({ technicalCutoffPct: 60 }) }) });
     const res = await post(tech(7));
     expect(res.body.feedback.belowPassMark).toBe(false);
+  });
+});
+
+describe("panel question bank", () => {
+  const HiringSetup = require("../models/HiringSetup");
+  test("my-interviews includes 10-question presets per domain", async () => {
+    const res = await listMine(withLink("technical"));
+    expect(res.status).toBe(200);
+    const presets = res.body.questionBankPresets;
+    expect(presets["Accounts Receivable"]).toHaveLength(10);
+    expect(presets["Medical Coding"]).toHaveLength(10);
+    expect(presets["Medical Billing"]).toHaveLength(10);
+    expect(presets["Eligibility & Verification"]).toHaveLength(10);
+  });
+
+  test("panel member can save reusable checklist & Q&A question bank", async () => {
+    const qs = Array.from({ length: 10 }, (_, i) => `AR question ${i + 1}`);
+    HiringSetup.findOneAndUpdate = jest.fn().mockReturnValue({ lean: async () => ({ checklistQuestions: qs, qaQuestions: [{ q: "Q1", a: "A1" }] }) });
+    const res = await request(app).put("/api/company/hiring/panel/question-bank").send({ checklistQuestions: qs, qaQuestions: [{ q: "Q1", a: "A1" }] });
+    expect(res.status).toBe(200);
+    expect(res.body.checklistQuestions).toHaveLength(10);
+    expect(res.body.qaQuestions[0]).toMatchObject({ q: "Q1", a: "A1" });
+  });
+});
+
+describe("panel Zoom / meeting link management", () => {
+  const Company = require("../models/Company");
+  const Notification = require("../models/Notification");
+  test("my-interviews falls back to app.interviewMeetingLink when technical.meetingLink is absent", async () => {
+    const doc = mkApp("technical");
+    doc.interviewMeetingLink = "https://us04web.zoom.us/j/fallback123";
+    const res = await listMine(doc);
+    expect(res.status).toBe(200);
+    expect(res.body.items[0].schedule.meetingLink).toBe("https://us04web.zoom.us/j/fallback123");
+  });
+
+  test("panel member can set Zoom link, update shared application record, and notify the student", async () => {
+    const doc = mkApp("technical");
+    doc.candidateId = { _id: "cand1", email: "student@example.com", stage1: { fullName: "Srujana" } };
+    Application.findOne = jest.fn().mockReturnValue({ populate: async () => doc });
+    Company.findById = jest.fn().mockReturnValue({ select: () => ({ lean: async () => ({ companyName: "Carecode" }) }) });
+    const res = await request(app)
+      .put(`/api/company/hiring/panel/${APP_ID}/meeting-link`)
+      .send({ meetingLink: "https://us04web.zoom.us/j/72764764890?pwd=abc" });
+    expect(res.status).toBe(200);
+    expect(res.body.meetingLink).toBe("https://us04web.zoom.us/j/72764764890?pwd=abc");
+    expect(doc.hiring.technical.meetingLink).toBe("https://us04web.zoom.us/j/72764764890?pwd=abc");
+    expect(doc.interviewMeetingLink).toBe("https://us04web.zoom.us/j/72764764890?pwd=abc");
+    expect(doc.save).toHaveBeenCalled();
+    expect(Notification.create).toHaveBeenCalledWith(expect.objectContaining({
+      recipientId: "cand1",
+      title: expect.stringContaining("meeting link"),
+    }));
+  });
+});
+
+describe("panel member direct transition from Technical to HR", () => {
+  const HiringSetup = require("../models/HiringSetup");
+  const Company = require("../models/Company");
+  test("POST /panel/:id/feedback with moveToHr:true advances candidate from technical to hr", async () => {
+    const doc = mkApp("technical");
+    doc.candidateId = { _id: "cand1", email: "s@example.com", stage1: { fullName: "Srujana" } };
+    Application.findOne = jest.fn().mockReturnValue({ populate: async () => doc });
+    HiringSetup.findOne = jest.fn().mockReturnValue({ select: () => ({ lean: async () => ({ technicalCutoffPct: 60, workflow: { exam: true, technical: true, hr: true } }) }) });
+    Company.findById = jest.fn().mockReturnValue({ select: () => ({ lean: async () => ({ companyName: "Carecode" }) }) });
+    const res = await post({ round: "technical", recommendation: "advance", reason: "Strong RCM fundamentals", scores: { Technical: 8 }, moveToHr: true });
+    expect(res.status).toBe(200);
+    expect(res.body.stage).toBe("hr");
+    expect(doc.hiring.stage).toBe("hr");
+    expect(doc.hiring.technical.decision).toBe("pass");
+    expect(doc.save).toHaveBeenCalled();
+  });
+
+  test("POST /panel/:id/move-to-hr moves scored candidate directly to hr", async () => {
+    const doc = mkApp("technical");
+    doc.candidateId = { _id: "cand1", email: "s@example.com", stage1: { fullName: "Srujana" } };
+    doc.hiring.technical.scores = [{ member: "dharsh", pct: 80 }];
+    doc.hiring.panelFeedback = [{ memberId: ME, memberName: "dharsh", round: "technical", recommendation: "advance", reason: "Good answers" }];
+    Application.findOne = jest.fn().mockReturnValue({ populate: async () => doc });
+    HiringSetup.findOne = jest.fn().mockReturnValue({ select: () => ({ lean: async () => ({ workflow: { exam: true, technical: true, hr: true } }) }) });
+    Company.findById = jest.fn().mockReturnValue({ select: () => ({ lean: async () => ({ companyName: "Carecode" }) }) });
+    const res = await request(app).post(`/api/company/hiring/panel/${APP_ID}/move-to-hr`).send({});
+    expect(res.status).toBe(200);
+    expect(res.body.stage).toBe("hr");
+    expect(doc.hiring.stage).toBe("hr");
+  });
+
+  test("Technical advance automatically moves candidate to HR and carries over panel assignment when HR is unassigned", async () => {
+    const doc = mkApp("technical");
+    doc.candidateId = { _id: "cand1", email: "s@example.com", stage1: { fullName: "Srujana" } };
+    doc.hiring.hr = { questions: { manual: "Notice period?" } }; // no assignedMemberIds yet
+    Application.findOne = jest.fn().mockReturnValue({ populate: async () => doc });
+    HiringSetup.findOne = jest.fn().mockReturnValue({ select: () => ({ lean: async () => ({ technicalCutoffPct: 60, workflow: { exam: true, technical: true, hr: true } }) }) });
+    Company.findById = jest.fn().mockReturnValue({ select: () => ({ lean: async () => ({ companyName: "Carecode" }) }) });
+    const res = await post({ round: "technical", recommendation: "advance", reason: "Cleared technical round", scores: { Technical: 8 } });
+    expect(res.status).toBe(200);
+    expect(res.body.stage).toBe("hr");
+    expect(doc.hiring.stage).toBe("hr");
+    expect(doc.hiring.hr.assignedMemberIds).toContain(ME);
+  });
+
+  test("HR feedback with moveToApproval:true advances directly to approval stage", async () => {
+    const doc = mkApp("hr");
+    doc.candidateId = { _id: "cand1", email: "s@example.com", stage1: { fullName: "Srujana" } };
+    Application.findOne = jest.fn().mockReturnValue({ populate: async () => doc });
+    HiringSetup.findOne = jest.fn().mockReturnValue({ select: () => ({ lean: async () => ({ hrCutoffPct: 60, workflow: { exam: true, technical: true, hr: true } }) }) });
+    Company.findById = jest.fn().mockReturnValue({ select: () => ({ lean: async () => ({ companyName: "Carecode" }) }) });
+    const res = await post({ round: "hr", recommendation: "advance", reason: "Ready for offer", categories: hrCats, manual: { score: 8 }, moveToApproval: true });
+    expect(res.status).toBe(200);
+    expect(res.body.stage).toBe("approval");
+    expect(doc.hiring.stage).toBe("approval");
+    expect(doc.hiring.hr.decision).toBe("hire");
   });
 });

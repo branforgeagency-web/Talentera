@@ -51,16 +51,20 @@ const toIso = (local) => { if (!local) return ""; const d = new Date(local); ret
 const errMsg = (e, d) => e?.response?.data?.message || d;
 
 // Hiring flow: 100 pre-screened applicants -> batch hires in one sprint.
-export default function CompanyHiring({ embedded = false } = {}) {
+export default function CompanyHiring({ embedded = false, onlySection = null } = {}) {
   const navigate = useNavigate();
   const { company, logout } = useCompanyAuth();
   const toast = useToast();
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
   const initialTab = new URLSearchParams(window.location.search).get("tab");
-  // Inside the main dashboard, Overview / All Candidates / Panel members have their own sidebar items.
-  const tabs = embedded ? TABS.filter(([k]) => !["overview", "candidates", "allocation"].includes(k)) : TABS;
-  const [tab, setTab] = useState(initialTab && tabs.some(([k]) => k === initialTab) ? initialTab : (embedded ? "applicants" : "overview"));
+  const hasExtraRounds = Boolean((data?.setup?.customRounds || []).length > 0 || (data?.applications || []).some((a) => a.stage === "custom"));
+  // Inside Hiring Flow (embedded), keep the pipeline focused; Setup/Team/Monitor/Employees live in their dedicated sidebar sections.
+  const HIDDEN_IN_FLOW = new Set(["overview", "candidates", "allocation", "assessments", "employees", "monitor", "admin", "setup"]);
+  const tabs = onlySection
+    ? TABS.filter(([k]) => k === onlySection)
+    : (embedded ? TABS.filter(([k]) => !HIDDEN_IN_FLOW.has(k) && (k !== "custom" || hasExtraRounds)) : TABS.filter(([k]) => k !== "custom" || hasExtraRounds));
+  const [tab, setTab] = useState(onlySection || (initialTab && tabs.some(([k]) => k === initialTab) ? initialTab : (embedded ? "applicants" : "overview")));
   const [jobId, setJobId] = useState("");
   const [busy, setBusy] = useState(false);
   const [sel, setSel] = useState({}); // selected application ids
@@ -290,54 +294,58 @@ export default function CompanyHiring({ embedded = false } = {}) {
       )}
 
       <main style={embedded ? { padding: "0 0 40px" } : { maxWidth: 1240, margin: "0 auto", padding: "28px 24px 80px" }}>
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-end", flexWrap: "wrap", gap: 12, marginBottom: 16 }}>
-          <div>
-            {!embedded && <h1 style={{ fontFamily: "var(--font-display)", fontSize: 26, fontWeight: 800, margin: "0 0 4px" }}>Batch Hiring Flow</h1>}
-            <p style={{ fontSize: 13.5, color: "#64748B", margin: 0 }}>Pre-screened applicants → exam → technical → HR → management approval → offers, all in one place.</p>
-          </div>
-          <Field label="ROLE / JOB">
-            <select value={jobId} onChange={(e) => setJobId(e.target.value)} style={{ ...inputStyle, minWidth: 220 }}>
-              <option value="">All roles</option>
-              {(data?.jobs || []).map((j) => <option key={j.jobId} value={j.jobId}>{j.title} ({j.count})</option>)}
-            </select>
-          </Field>
-        </div>
-
-        {/* Funnel */}
-        <div className="hx-funnel">
-          {funnelSteps.map(([label, n], i) => (
-            <div key={label} className="ro-kpi hx-fun" style={{ "--c": i === 7 ? "#15803D" : "#0A1F3D", "--i": i }}>
-              <b>{n || 0}</b>
-              <small>{label}</small>
+        {!onlySection && (
+          <>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-end", flexWrap: "wrap", gap: 12, marginBottom: 16 }}>
+              <div>
+                {!embedded && <h1 style={{ fontFamily: "var(--font-display)", fontSize: 26, fontWeight: 800, margin: "0 0 4px" }}>Batch Hiring Flow</h1>}
+                <p style={{ fontSize: 13.5, color: "#64748B", margin: 0 }}>Pre-screened applicants → exam → technical → HR → management approval → offers, all in one place.</p>
+              </div>
+              <Field label="ROLE / JOB">
+                <select value={jobId} onChange={(e) => setJobId(e.target.value)} style={{ ...inputStyle, minWidth: 220 }}>
+                  <option value="">All roles</option>
+                  {(data?.jobs || []).map((j) => <option key={j.jobId} value={j.jobId}>{j.title} ({j.count})</option>)}
+                </select>
+              </Field>
             </div>
-          ))}
-        </div>
 
-        <div className="hx-tabs">
-          {tabs.map(([k, label]) => {
-            const count =
-              k === "applicants"
-                ? (byStage.applied || []).filter((a) => !a.selected).length
-                : k === "exams"
-                ? (byStage.exam || []).length + (byStage.applied || []).filter((a) => a.selected).length
-                : k === "technical"
-                ? (byStage.technical || []).length
-                : k === "hr"
-                ? (byStage.hr || []).length
-                : k === "custom"
-                ? (byStage.custom || []).length
-                : k === "approval"
-                ? (byStage.approval || []).length
-                : 0;
+            {/* Funnel */}
+            <div className="hx-funnel">
+              {funnelSteps.map(([label, n], i) => (
+                <div key={label} className="ro-kpi hx-fun" style={{ "--c": i === 7 ? "#15803D" : "#0A1F3D", "--i": i }}>
+                  <b>{n || 0}</b>
+                  <small>{label}</small>
+                </div>
+              ))}
+            </div>
 
-            return (
-              <button key={k} type="button" onClick={() => setTab(k)} className={`hx-tab${tab === k ? " on" : ""}`}>
-                <span>{label}</span>
-                {count > 0 && <span className="hx-count">{count}</span>}
-              </button>
-            );
-          })}
-        </div>
+            <div className="hx-tabs">
+              {tabs.map(([k, label]) => {
+                const count =
+                  k === "applicants"
+                    ? (byStage.applied || []).filter((a) => !a.selected).length
+                    : k === "exams"
+                    ? (byStage.exam || []).length + (byStage.applied || []).filter((a) => a.selected).length
+                    : k === "technical"
+                    ? (byStage.technical || []).length
+                    : k === "hr"
+                    ? (byStage.hr || []).length
+                    : k === "custom"
+                    ? (byStage.custom || []).length
+                    : k === "approval"
+                    ? (byStage.approval || []).length
+                    : 0;
+
+                return (
+                  <button key={k} type="button" onClick={() => setTab(k)} className={`hx-tab${tab === k ? " on" : ""}`}>
+                    <span>{label}</span>
+                    {count > 0 && <span className="hx-count">{count}</span>}
+                  </button>
+                );
+              })}
+            </div>
+          </>
+        )}
 
         {loading ? <div style={{ padding: 40, textAlign: "center", color: "#64748B" }}>Loading your hiring pipeline…</div> : (
           <>
@@ -1135,6 +1143,7 @@ function TechnicalTab({ data, byStage, sel, toggle, toggleAll, selIds, act, busy
   const [when, setWhen] = useState("");
   const [link, setLink] = useState(data.setup?.meetingLink || "");
   const [scoring, setScoring] = useState(null);
+  const [outcomeFor, setOutcomeFor] = useState(null);
   const [resched, setResched] = useState(null); // { app, when, link, mode }
   const saveResched = async () => {
     const r = resched;
@@ -1148,8 +1157,8 @@ function TechnicalTab({ data, byStage, sel, toggle, toggleAll, selIds, act, busy
   const pendingIds = selIds.filter((id) => unassigned.some((a) => a.id === id));
   const toast = useToast();
   const allocate = (ids) => {
-    if (!when || new Date(when) <= new Date()) { toast("Set a future interview date and time first.", "!"); return; }
-    if (mode === "virtual" && !/^https?:\/\/\S+$/i.test(link.trim())) { toast("Paste the meeting link (Zoom / Meet / Teams) starting with https://", "!"); return; }
+    if (when && new Date(when) <= new Date()) { toast("Set a future interview date and time (or leave blank for panel to schedule).", "!"); return; }
+    if (mode === "virtual" && link.trim() && !/^https?:\/\/\S+$/i.test(link.trim())) { toast("Paste a valid meeting link starting with https:// (or leave blank for panel).", "!"); return; }
     return openPreview(ids);
   };
   const [preview, setPreview] = useState(null); // { ids, items, panels, assign }
@@ -1166,7 +1175,7 @@ function TechnicalTab({ data, byStage, sel, toggle, toggleAll, selIds, act, busy
     const r = await allocateNow(ids, preview.assign);
     if (r) setPreview(null);
   };
-  const allocateNow = (ids, assignments) => act(() => companyApi.post("/company/hiring/technical/allocate", { mode, scheduledAt: toIso(when) || undefined, ...(assignments ? { assignments } : {}), ...(mode === "virtual" ? { meetingLink: link.trim() } : {}), jobId, ...(ids ? { applicationIds: ids } : {}) }), (r) => `${r.allocated} candidate${r.allocated === 1 ? "" : "s"} routed to specialty panels.`);
+  const allocateNow = (ids, assignments) => act(() => companyApi.post("/company/hiring/technical/allocate", { mode, ...(when ? { scheduledAt: toIso(when) } : {}), ...(assignments ? { assignments } : {}), ...(mode === "virtual" && link.trim() ? { meetingLink: link.trim() } : {}), jobId, ...(ids ? { applicationIds: ids } : {}) }), (r) => `${r.allocated} candidate${r.allocated === 1 ? "" : "s"} routed to specialty panels.`);
 
   // panel load summary
   const load = {};
@@ -1212,15 +1221,15 @@ function TechnicalTab({ data, byStage, sel, toggle, toggleAll, selIds, act, busy
               ))}
             </div>
           </Field>
-          <Field label="DATE & TIME *"><input type="datetime-local" value={when} onChange={(e) => setWhen(e.target.value)} style={inputStyle} /></Field>
-          {mode === "virtual" && <Field label="MEETING LINK * (ZOOM / MEET / TEAMS)"><input value={link} onChange={(e) => setLink(e.target.value)} placeholder="https://zoom.us/j/..." style={{ ...inputStyle, width: 300 }} /></Field>}
+          <Field label="DATE & TIME (OPTIONAL · PANEL CAN SET)"><input type="datetime-local" value={when} onChange={(e) => setWhen(e.target.value)} style={inputStyle} /></Field>
+          {mode === "virtual" && <Field label="MEETING LINK (OPTIONAL · PANEL SETS IN PANEL DASHBOARD)"><input value={link} onChange={(e) => setLink(e.target.value)} placeholder="Optional — or let panel member add Zoom link" style={{ ...inputStyle, width: 320 }} /></Field>}
           <Btn kind="navy" disabled={busy || unassigned.length === 0 || panels.length === 0} onClick={() => (pendingIds.length ? allocate(pendingIds) : allocate())}>{pendingIds.length ? `Preview & allocate selected (${pendingIds.length})` : `Preview & allocate all ${unassigned.length}`} →</Btn>
         </div>
         {panels.length === 0 && <div style={{ fontSize: 12, color: "#B45309", marginTop: 8 }}>Add your interview panels under Setup first.</div>}
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 10 }}>
           {panels.map((p) => <Pill key={p._id} bg="#EDE9FE" color="#6D28D9">{p.name}: {load[p.name] || 0} candidate{(load[p.name] || 0) === 1 ? "" : "s"} · {(p.members || []).map((m) => m.name).join(", ") || "no members"}</Pill>)}
         </div>
-        <div style={{ fontSize: 11.5, color: "#64748B", marginTop: 8 }}>Candidates are routed to the specialty panel that matches their training background; multi-skill or unmatched go to the floater panel. Virtual rounds use the meeting link you paste above - the candidate gets it in the notification and email, and the Join room button opens the same link; offline rounds get a check-in code for reception.</div>
+        <div style={{ fontSize: 11.5, color: "#64748B", marginTop: 8 }}>Allocate candidates to panel members here; the Panel Member adds the Zoom / meeting link from their Panel Dashboard (which updates this view and notifies the candidate automatically).</div>
       </Card>
       <Card>
         <Table head={[<input key="c" type="checkbox" checked={unassigned.length > 0 && unassigned.every((a) => sel[a.id])} disabled={unassigned.length === 0} onChange={() => toggleAll(unassigned)} />, "CANDIDATE", "PANEL / INTERVIEWER", "PATH / JOIN", "PANEL SCORES", "ACTIONS"]} empty="Candidates who clear Round 1 appear here.">
@@ -1245,7 +1254,9 @@ function TechnicalTab({ data, byStage, sel, toggle, toggleAll, selIds, act, busy
                 <td style={td}>
                   <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
                     {t?.interviewCompletedAt && <Pill bg="#DCFCE7" color="#166534">Interview completed</Pill>}
-                    {(t?.panelId || (t?.scores || []).length > 0) && <Btn small kind="navy" onClick={() => setScoring(a)}>View panel feedback</Btn>}
+                    <Btn small kind="navy" onClick={() => setScoring(a)}>View / fallback scorecard</Btn>
+                    <Btn small kind="ghost" onClick={() => setOutcomeFor(a)}>Outcome</Btn>
+                    <Btn small kind="ghost" disabled={busy} onClick={() => { const r = window.prompt(`Place ${a.candidate.name} on hold? Optional reason:`, ""); if (r !== null) act(() => companyApi.post(`/company/hiring/applications/${a.id}/hold`, { reason: r }), `${a.candidate.name} placed on hold.`); }}>Hold</Btn>
                     {t?.panelId && !t.interviewCompletedAt && !(t.scores || []).length && <Btn small kind="ghost" onClick={() => setResched({ app: a, mode: t.mode || "virtual", link: t.meetingLink || "", when: toLocalInput(t.scheduledAt) })}>Reschedule</Btn>}
                   </div>
                   {a.interviewOutcome && <div style={{ marginTop: 4 }}><Pill bg="#FEF3C7" color="#92400E">{OUTCOME_LABELS[a.interviewOutcome]}</Pill></div>}
@@ -1295,6 +1306,7 @@ function TechnicalTab({ data, byStage, sel, toggle, toggleAll, selIds, act, busy
         </Modal>
       )}
       {scoring && <ScorecardModal app={scoring} setup={data.setup} onClose={() => setScoring(null)} act={act} busy={busy} />}
+      {outcomeFor && <OutcomeModal app={outcomeFor} onClose={() => setOutcomeFor(null)} act={act} busy={busy} />}
     </>
   );
 }
@@ -1339,6 +1351,10 @@ function OutcomeModal({ app, onClose, act, busy }) {
 
 function ScorecardModal({ app, setup, onClose, act, busy }) {
   const [fresh, setFresh] = useState(app.technical);
+  const [fallbackMode, setFallbackMode] = useState(false);
+  const critList = setup?.scorecardCriteria?.length ? setup.scorecardCriteria : ["Technical knowledge", "Coding accuracy", "Problem solving", "Communication"];
+  const [fbScores, setFbScores] = useState(() => Object.fromEntries(critList.map((c) => [c, 5])));
+  const [fbNotes, setFbNotes] = useState("");
   const attended = Boolean(fresh?.joinedAt || fresh?.checkedInAt || fresh?.attendanceMarkedAt);
   const interviewDone = Boolean(fresh?.interviewCompletedAt);
   const canScore = attended && interviewDone;
@@ -1351,6 +1367,15 @@ function ScorecardModal({ app, setup, onClose, act, busy }) {
     if (!window.confirm(`Confirm that the technical interview with ${app.candidate.name} has finished?`)) return;
     const r = await act(() => companyApi.post(`/company/hiring/applications/${app.id}/interview-complete`), "Interview marked completed.");
     if (r?.technical) setFresh(r.technical);
+  };
+  const saveFallbackScore = async () => {
+    const r = await act(() => companyApi.post(`/company/hiring/applications/${app.id}/technical-score`, {
+      memberName: "Admin (Fallback)",
+      mode: "sliders",
+      scores: fbScores,
+      notes: fbNotes,
+    }), "Admin fallback score saved.");
+    if (r?.technical) { setFresh(r.technical); setFbNotes(""); }
   };
   const [selReason, setSelReason] = useState(fresh?.reasonType === "selection" ? fresh.decisionReason || "" : "");
   const [rejReason, setRejReason] = useState(fresh?.reasonType === "rejection" ? fresh.decisionReason || "" : "");
@@ -1370,22 +1395,43 @@ function ScorecardModal({ app, setup, onClose, act, busy }) {
   };
 
   return (
-    <Modal title={`Technical feedback (Read-only) · ${app.candidate.name}`} onClose={onClose} width={620}>
+    <Modal title={`Technical feedback · ${app.candidate.name}`} onClose={onClose} width={620}>
       <div style={{ fontSize: 12, color: "#64748B", marginBottom: 12 }}>
         {app.technical?.panelName || "Technical Panel"} · {app.technical?.mode || "virtual"} · scores submitted by Panel Members are read-only here.
       </div>
-      <PanelHandledBanner round="Technical round" detail="Panel Members submit technical criteria scores and recommendations from their Panel Dashboard. Admin cannot enter or modify technical scores." />
+      <PanelHandledBanner round="Technical round" detail="Panel Members normally handle zoom links, technical scoring, and moving to HR from their Panel Dashboard. If a panel member is unavailable, tick the fallback option below." />
+      <label style={{ display: "flex", alignItems: "center", gap: 8, background: "#FFFBEB", border: "1px solid #FDE68A", borderRadius: 8, padding: "8px 12px", fontSize: 12.5, fontWeight: 700, color: "#92400E", marginBottom: 12, cursor: "pointer" }}>
+        <input type="checkbox" checked={fallbackMode} onChange={(e) => setFallbackMode(e.target.checked)} />
+        Panel member unavailable — score &amp; manage this round as Admin
+      </label>
 
-      {(fresh?.scores || []).length === 0 ? (
+      {!fallbackMode && (fresh?.scores || []).length === 0 ? (
         <div style={{ background: "#FEF3C7", border: "1px solid #FCD34D", color: "#92400E", borderRadius: 8, padding: "12px 14px", fontSize: 12.5, marginBottom: 12 }}>
-          <strong>Awaiting panel evaluation.</strong> No panel member has submitted technical feedback yet. Ask the assigned panel member to submit their evaluation from the Panel Dashboard.
+          <strong>Awaiting panel evaluation.</strong> No panel member has submitted technical feedback yet (or enable Admin fallback above if the panel member is unavailable).
         </div>
-      ) : !canScore && (
+      ) : ((fresh?.scores || []).length > 0 || fallbackMode) && !canScore && (
         <div style={{ background: "#EFF6FF", border: "1px solid #BFDBFE", color: "#1E40AF", borderRadius: 8, padding: "10px 12px", fontSize: 12.5, marginBottom: 12 }}>
-          <strong>Panel evaluation recorded.</strong> Confirm interview attendance and completion before advancing to the next round.
+          <strong>{fallbackMode ? "Step 1 · Attendance & completion" : "Panel evaluation recorded."}</strong> Confirm interview attendance and completion before advancing or scoring.
           <div style={{ display: "flex", gap: 8, marginTop: 8, flexWrap: "wrap" }}>
             {!attended && <Btn small kind="navy" disabled={busy} onClick={markAttended}>Confirm attended</Btn>}
             {attended && !interviewDone && <Btn small kind="green" disabled={busy} onClick={markCompleted}>Confirm interview completed</Btn>}
+          </div>
+        </div>
+      )}
+      {fallbackMode && (
+        <div style={{ background: "#F8FAFC", border: "1px solid #CBD5E1", borderRadius: 10, padding: 12, marginBottom: 12 }}>
+          <div style={{ fontSize: 12, fontWeight: 800, color: "#0F172A", marginBottom: 8 }}>ADMIN FALLBACK SCORING (PANEL UNAVAILABLE)</div>
+          {critList.map((c) => (
+            <div key={c} style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 8 }}>
+              <div style={{ flex: 1, fontSize: 12.5, fontWeight: 700 }}>{c}</div>
+              <input type="range" min="0" max="10" value={fbScores[c] ?? 5} onChange={(e) => setFbScores((s) => ({ ...s, [c]: Number(e.target.value) }))} style={{ width: 170 }} />
+              <strong style={{ width: 26, textAlign: "right" }}>{fbScores[c] ?? 5}</strong>
+            </div>
+          ))}
+          <Field label="NOTES"><textarea value={fbNotes} onChange={(e) => setFbNotes(e.target.value)} rows={2} placeholder="Evaluation notes..." style={{ ...inputStyle, width: "100%" }} /></Field>
+          <div style={{ marginTop: 8 }}>
+            <Btn kind="navy" disabled={busy || !canScore} onClick={saveFallbackScore}>Save score as Admin (Fallback)</Btn>
+            {!canScore && <span style={{ marginLeft: 8, fontSize: 11.5, color: "#B45309" }}>Confirm attendance &amp; interview completion above first.</span>}
           </div>
         </div>
       )}
@@ -1449,6 +1495,7 @@ function HoldActions({ app, act, busy }) {
   };
   return (
     <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+      <Btn small kind="ghost" disabled={busy} onClick={() => move("technical", "Resume Technical round")}>Resume Technical</Btn>
       <Btn small kind="navy" disabled={busy} onClick={() => move("hr", "Resume HR round")}>Resume HR round</Btn>
       <Btn small kind="green" disabled={busy} onClick={() => move("approval", "Send to approval")}>Send to approval</Btn>
       <Btn small kind="red" disabled={busy} onClick={() => move("rejected", "Reject")}>Reject</Btn>
@@ -1542,6 +1589,9 @@ function HrFormModal({ app, onClose, act, busy }) {
   const [paId, setPaId] = useState(panelCards.length ? panelCards[panelCards.length - 1].memberId : "");
   const lockPa = panelCards.find((x) => x.memberId === paId) || null;
   const lk = Boolean(lockPa);
+  const [adminFallback, setAdminFallback] = useState(false);
+  const hrLocked = lk || !adminFallback;
+  const canSubmitHr = lk || adminFallback;
   useEffect(() => {
     if (!lockPa) return;
     setAns((x) => Object.fromEntries(Object.keys(x).map((id) => {
@@ -1658,42 +1708,56 @@ function HrFormModal({ app, onClose, act, busy }) {
           {scheduled && <span style={{ fontSize: 11.5, color: "#166534", fontWeight: 700 }}>Scheduled: {scheduled.typeLabel} · {scheduled.modeLabel} · {fmtDate(scheduled.scheduledAt)}</span>}
         </div>
       </div>
+      {!lk && (
+        <label style={{ display: "flex", alignItems: "center", gap: 8, background: "#FFFBEB", border: "1px solid #FDE68A", borderRadius: 8, padding: "8px 12px", fontSize: 12.5, fontWeight: 700, color: "#92400E", marginBottom: 12, cursor: "pointer" }}>
+          <input type="checkbox" checked={adminFallback} onChange={(e) => setAdminFallback(e.target.checked)} />
+          Panel member unavailable — allow Admin to enter HR evaluation &amp; offer
+        </label>
+      )}
       <div style={{ background: "#EFF6FF", border: "1px solid #BFDBFE", borderRadius: 10, padding: 12, marginBottom: 14 }}>
-        <div style={{ fontSize: 12, fontWeight: 800, color: "#1E3A8A", marginBottom: 6 }}>1 · INTERVIEW QUESTIONS (READ-ONLY)</div>
+        <div style={{ fontSize: 12, fontWeight: 800, color: "#1E3A8A", marginBottom: 6 }}>1 · INTERVIEW QUESTIONS {hrLocked ? "(READ-ONLY)" : "(ADMIN FALLBACK)"}</div>
         <div style={{ fontSize: 12.5, color: "#334155", marginBottom: 8 }}>The 5 standard HR categories below are mandatory and evaluated by the Panel Member in their Panel Dashboard.</div>
         <ol style={{ margin: "0 0 10px 18px", padding: 0, fontSize: 13 }}>{cats.map((c) => <li key={c.id}>{c.title}</li>)}</ol>
         <Field label="MANUAL QUESTIONS">
           <div style={{ display: "grid", gap: 6 }}>
             {manualList.map((q, i) => (
               <div key={i} style={{ display: "flex", gap: 6 }}>
-                <input disabled value={q} maxLength={300} placeholder="None added" style={{ ...inputStyle, width: "100%", background: "#F8FAFC" }} />
+                <input disabled={hrLocked} value={q} maxLength={300} onChange={(e) => setManualList((l) => l.map((x, j) => (j === i ? e.target.value : x)))} placeholder={hrLocked ? "None added" : "Optional manual question"} style={{ ...inputStyle, width: "100%", ...(hrLocked ? { background: "#F8FAFC" } : {}) }} />
+                {!hrLocked && manualList.length > 1 && <Btn small kind="ghost" onClick={() => { setManualList((l) => l.filter((_, j) => j !== i)); setManualAs((l) => l.filter((_, j) => j !== i)); }}>Remove</Btn>}
               </div>
             ))}
+            {!hrLocked && manualList.length < 5 && <div><Btn small kind="ghost" onClick={() => setManualList((l) => [...l, ""])}>+ Add another question</Btn></div>}
           </div>
         </Field>
+        {!hrLocked && (
+          <div style={{ display: "flex", alignItems: "center", gap: 10, marginTop: 10 }}>
+            <Btn small kind="navy" disabled={busy} onClick={saveManual}>{manualSaved ? "Update questions" : "Save questions"}</Btn>
+            {manualSaved && <span style={{ fontSize: 11.5, color: "#166534", fontWeight: 700 }}>Questions ready</span>}
+          </div>
+        )}
       </div>
       <div style={{ background: "#FFFBEB", border: "1px solid #FDE68A", borderRadius: 10, padding: 12, marginBottom: 14 }}>
-        <div style={{ fontSize: 12, fontWeight: 800, color: "#92400E", marginBottom: 8 }}>2 · PANEL INTERVIEW SCORECARD (0-10 · READ-ONLY FOR ADMIN)</div>
+        <div style={{ fontSize: 12, fontWeight: 800, color: "#92400E", marginBottom: 8 }}>2 · HR INTERVIEW SCORECARD (0-10 · {hrLocked ? "READ-ONLY FOR ADMIN" : "ADMIN FALLBACK"})</div>
         {cats.map((c, i) => {
           const a = ans[c.id] || {};
-          const sel = (k, opts) => (<select disabled value={a[k]} style={{ ...inputStyle, width: "100%", background: "#F8FAFC" }}><option value="">Select…</option>{opts.map((o) => <option key={o} value={o}>{o}</option>)}</select>);
+          const sel = (k, opts) => (<select disabled={hrLocked} value={a[k]} onChange={(e) => setA(c.id, k, e.target.value)} style={{ ...inputStyle, width: "100%", ...(hrLocked ? { background: "#F8FAFC" } : {}) }}><option value="">Select…</option>{opts.map((o) => <option key={o} value={o}>{o}</option>)}</select>);
           return (
             <div key={c.id} style={{ marginBottom: 14, paddingBottom: 12, borderBottom: "1px dashed #FCD34D" }}>
               <div style={{ fontSize: 13.5, fontWeight: 800, color: "#0A1F3D" }}>{i + 1}. {c.title}</div>
               <div style={{ fontSize: 12, color: "#475569", margin: "2px 0 6px" }}>{c.prompt}</div>
               <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 8 }}>
                 {c.id === "salary" && <>
-                  <Field label="CURRENT CTC (LPA)"><input type="number" min="0" step="0.1" disabled value={a.currentCtc} style={{ ...inputStyle, width: "100%", background: "#F8FAFC" }} /></Field>
-                  <Field label="EXPECTED CTC (LPA)"><input type="number" min="0" step="0.1" disabled value={a.expectedCtc} style={{ ...inputStyle, width: "100%", background: "#F8FAFC" }} /></Field>
-                  <Field label="CTC YOU WILL OFFER (LPA)"><input type="number" min="0" step="0.1" disabled={!lockPa} value={a.offeredCtc} onChange={(e) => setA(c.id, "offeredCtc", e.target.value)} style={{ ...inputStyle, width: "100%" }} /></Field>
+                  <Field label="CURRENT CTC (LPA)"><input type="number" min="0" step="0.1" disabled={hrLocked} value={a.currentCtc} onChange={(e) => setA(c.id, "currentCtc", e.target.value)} style={{ ...inputStyle, width: "100%", ...(hrLocked ? { background: "#F8FAFC" } : {}) }} /></Field>
+                  <Field label="EXPECTED CTC (LPA)"><input type="number" min="0" step="0.1" disabled={hrLocked} value={a.expectedCtc} onChange={(e) => setA(c.id, "expectedCtc", e.target.value)} style={{ ...inputStyle, width: "100%", ...(hrLocked ? { background: "#F8FAFC" } : {}) }} /></Field>
+                  <Field label="CTC YOU WILL OFFER (LPA)"><input type="number" min="0" step="0.1" disabled={!canSubmitHr} value={a.offeredCtc} onChange={(e) => setA(c.id, "offeredCtc", e.target.value)} style={{ ...inputStyle, width: "100%", ...(!canSubmitHr ? { background: "#F8FAFC" } : {}) }} /></Field>
                 </>}
                 {c.id === "relocation" && <Field label="WILLING TO RELOCATE?">{sel("relocation", c.options)}</Field>}
                 {c.id === "shift" && <Field label="SHIFT PREFERENCE">{sel("shift", c.options)}</Field>}
-                {c.id === "notice" && <Field label="NOTICE PERIOD (DAYS)"><input type="number" min="0" max="365" disabled value={a.noticeDays} placeholder="0 = immediate" style={{ ...inputStyle, width: "100%", background: "#F8FAFC" }} /></Field>}
-                <Field label="MARKS (0-10) · PANEL"><input type="number" min="0" max="10" step="0.5" disabled value={a.score} style={{ ...inputStyle, width: "100%", background: "#F8FAFC" }} /></Field>
+                {c.id === "notice" && <Field label="NOTICE PERIOD (DAYS)"><input type="number" min="0" max="365" disabled={hrLocked} value={a.noticeDays} onChange={(e) => setA(c.id, "noticeDays", e.target.value)} placeholder="0 = immediate" style={{ ...inputStyle, width: "100%", ...(hrLocked ? { background: "#F8FAFC" } : {}) }} /></Field>}
+                <Field label="MARKS (0-10) *"><input type="number" min="0" max="10" step="0.5" disabled={hrLocked} value={a.score} onChange={(e) => setA(c.id, "score", e.target.value)} style={{ ...inputStyle, width: "100%", ...(hrLocked ? { background: "#F8FAFC" } : {}) }} /></Field>
               </div>
               <div style={{ fontSize: 11, color: "#92400E", margin: "2px 0 4px" }}>Marking guide: {c.guide}</div>
-              <input disabled value={a.remarks} placeholder="Panel member remarks (read-only)" style={{ ...inputStyle, width: "100%", background: "#F8FAFC" }} />
+              <input disabled={hrLocked} value={a.remarks} onChange={(e) => setA(c.id, "remarks", e.target.value)} placeholder="Remarks / answer" style={{ ...inputStyle, width: "100%", ...(hrLocked ? { background: "#F8FAFC" } : {}) }} />
             </div>
           );
         })}
@@ -1701,8 +1765,8 @@ function HrFormModal({ app, onClose, act, busy }) {
           <div key={i} style={{ marginBottom: 6 }}>
             <div style={{ fontSize: 13.5, fontWeight: 800, color: "#0A1F3D" }}>{cats.length + 1 + manualList.slice(0, i).filter((x) => String(x || "").trim()).length}. {String(q).trim()} <span style={{ fontSize: 10.5, color: "#92400E" }}>MANUAL</span></div>
             <div style={{ display: "grid", gridTemplateColumns: "140px 1fr", gap: 8, marginTop: 6 }}>
-              <Field label="MARKS (0-10) · PANEL"><input type="number" min="0" max="10" step="0.5" disabled value={manualAt(i).score} style={{ ...inputStyle, width: "100%", background: "#F8FAFC" }} /></Field>
-              <Field label="REMARKS"><input disabled value={manualAt(i).remarks} style={{ ...inputStyle, width: "100%", background: "#F8FAFC" }} /></Field>
+              <Field label="MARKS (0-10) *"><input type="number" min="0" max="10" step="0.5" disabled={hrLocked} value={manualAt(i).score} onChange={(e) => setManualA(i, "score", e.target.value)} style={{ ...inputStyle, width: "100%", ...(hrLocked ? { background: "#F8FAFC" } : {}) }} /></Field>
+              <Field label="REMARKS"><input disabled={hrLocked} value={manualAt(i).remarks} onChange={(e) => setManualA(i, "remarks", e.target.value)} style={{ ...inputStyle, width: "100%", ...(hrLocked ? { background: "#F8FAFC" } : {}) }} /></Field>
             </div>
           </div>
         ) : null))}
@@ -1745,16 +1809,16 @@ function HrFormModal({ app, onClose, act, busy }) {
       </div>
       <Field label="REASON OF SELECTION (TO RECOMMEND HIRE) / REASON OF REJECTION (TO REJECT)" style={{ marginTop: 10 }}><textarea rows={2} value={f.decisionReason} onChange={set("decisionReason")} placeholder="Why is this candidate being selected or rejected?" style={{ ...inputStyle, width: "100%" }} /></Field>
       <Field label="NOTES" style={{ marginTop: 10 }}><textarea rows={2} value={f.notes} onChange={set("notes")} style={{ ...inputStyle, width: "100%" }} /></Field>
-      {!lockPa && (
+      {!canSubmitHr && (
         <div style={{ marginTop: 10, background: "#FEF3C7", border: "1px solid #FCD34D", color: "#92400E", borderRadius: 8, padding: "8px 12px", fontSize: 12 }}>
-          <strong>Awaiting Panel Member HR evaluation.</strong> Assign an HR panel member above — once they submit their scorecard in the Panel Dashboard, you can forward the offer details to Final Approval.
+          <strong>Awaiting Panel Member HR evaluation.</strong> Assign an HR panel member above — or tick &ldquo;Panel member unavailable&rdquo; if conducting fallback HR evaluation as Admin.
         </div>
       )}
       {qMsg && <div style={{ marginTop: 8, fontSize: 12, color: "#B91C1C", fontWeight: 700 }}>{qMsg}</div>}
       <div style={{ display: "flex", gap: 8, marginTop: 14 }}>
-        <Btn kind="green" disabled={busy || !lockPa || !f.bgvMethod || !filled} onClick={() => submit("hire")}>Forward to Final Approval →</Btn>
-        <Btn kind="ghost" disabled={busy || !lockPa} onClick={() => submit("hold")}>Hold</Btn>
-        <Btn kind="red" disabled={busy || !lockPa} onClick={() => submit("reject")}>Reject</Btn>
+        <Btn kind="green" disabled={busy || !canSubmitHr || !f.bgvMethod || !filled} onClick={() => submit("hire")}>Forward to Final Approval →</Btn>
+        <Btn kind="ghost" disabled={busy || !canSubmitHr} onClick={() => submit("hold")}>Hold</Btn>
+        <Btn kind="red" disabled={busy || !canSubmitHr} onClick={() => submit("reject")}>Reject</Btn>
       </div>
     </Modal>
   );
@@ -2201,6 +2265,45 @@ const STAGE_ORDERS = [
   ["tech_exam_hr", "Technical → Assessment → HR"], ["tech_hr_exam", "Technical → HR → Assessment"],
   ["hr_exam_tech", "HR → Assessment → Technical"], ["hr_tech_exam", "HR → Technical → Assessment"],
 ];
+const TECH_PRESET_SAMPLES = {
+  "Accounts Receivable": [
+    "Understands full AR follow-up workflow & claim aging prioritization?",
+    "Explains difference between corrected claim resubmission and formal appeal?",
+    "Knows common denial codes (CO-16, CO-45, CO-97, PR-1)?",
+    "Can verify claim receipt via clearinghouse reports?",
+    "Explains Coordination of Benefits (COB) & primary/secondary payer rules?",
+    "Knows timely filing limits and proof of timely filing requirements?",
+    "Handles payer IVR/portal status checks and reference documentation?",
+    "Understands credit balance and payer/patient refund timelines?",
+    "Knows when & how to escalate unresolved claims to supervisor/provider rep?",
+    "Communicates clearly and professionally for live payer follow-up calls?",
+  ],
+  "Medical Coding": [
+    "Explains Excludes1 vs Excludes2 notes accurately in ICD-10-CM?",
+    "Selects E/M levels properly using MDM or total time?",
+    "Identifies principal diagnosis per UHDDS inpatient guidelines?",
+    "Understands global surgical packages & modifiers (24, 25, 57, 59, 79)?",
+    "Applies diabetes + CKD combination coding (E11.22 + N18 stage)?",
+    "Knows compliant, non-leading physician query requirements?",
+    "Distinguishes ICD-10-CM vs ICD-10-PCS vs CPT/HCPCS usage?",
+    "Understands HCC risk adjustment specificity and M.E.A.T. criteria?",
+    "Identifies bundling / NCCI edits accurately?",
+    "Demonstrates strong medical terminology & anatomy accuracy?",
+  ],
+  "Medical Billing": [
+    "Explains end-to-end RCM flow from registration to payment posting?",
+    "Lists clean claim requirements (demographics, NPI, ICD-10, CPT, POS)?",
+    "Applies COB / birthday rule accurately?",
+    "Tracks timely filing windows and avoids late denials?",
+    "Corrects misposted payments and reconciles EOB/ERA adjustments?",
+    "Explains HMO vs PPO vs EPO vs POS referral & auth differences?",
+    "Reconciles charge capture and charge entry against encounters/superbills?",
+    "Prepares secondary claims accurately with primary EOB data?",
+    "Identifies front-end vs back-end rejection root causes?",
+    "Demonstrates attention to detail and compliance awareness?",
+  ],
+};
+
 function SetupTab({ data, act, busy }) {
   const s = data?.setup || {};
   const [panels, setPanels] = useState(
@@ -2217,14 +2320,24 @@ function SetupTab({ data, act, busy }) {
   const [roundOrder, setRoundOrder] = useState(STAGE_ORDERS.some(([k]) => k === s.roundOrder) ? s.roundOrder : "technical_first");
   const [mand, setMand] = useState({ exam: !!s.mandatory?.exam, technical: !!s.mandatory?.technical, hr: !!s.mandatory?.hr });
   const [atype, setAtype] = useState(s.assessmentType || "");
+  const [defaultExamId, setDefaultExamId] = useState(s.defaultExamId || "");
+  const [autoAllocExam, setAutoAllocExam] = useState(Boolean(s.autoAllocateExam));
   const [techMax, setTechMax] = useState(s.technicalMaxMarks ?? 100);
   const [hrMax, setHrMax] = useState(s.hrMaxMarks ?? 100);
   const [hrQs, setHrQs] = useState(Array.isArray(s.hrManualQuestions) && s.hrManualQuestions.length ? s.hrManualQuestions : [""]);
+  const [chkQs, setChkQs] = useState(() => Array.from({ length: 10 }, (_, i) => (s.checklistQuestions || [])[i] || ""));
+  const [teamPanelMembers, setTeamPanelMembers] = useState([]);
   const [wf, setWf] = useState({ exam: s.workflow?.exam !== false, technical: s.workflow?.technical !== false, hr: s.workflow?.hr !== false });
   const [crit, setCrit] = useState((s.scorecardCriteria || []).join(", "));
   const [office, setOffice] = useState(s.officeAddress || "");
   const [ivDocs, setIvDocs] = useState(s.documentsToCarry || "");
   const [ivNotes, setIvNotes] = useState(s.interviewInstructions || "");
+
+  useEffect(() => {
+    let live = true;
+    fetchPanelMembers(true).then((d) => { if (live) setTeamPanelMembers(d.members || []); }).catch(() => {});
+    return () => { live = false; };
+  }, []);
 
   useEffect(() => {
     if (data?.setup) {
@@ -2242,7 +2355,9 @@ function SetupTab({ data, act, busy }) {
       setRoundOrder(STAGE_ORDERS.some(([k]) => k === s.roundOrder) ? s.roundOrder : "technical_first");
       setMand({ exam: !!s.mandatory?.exam, technical: !!s.mandatory?.technical, hr: !!s.mandatory?.hr });
       setTechMax(s.technicalMaxMarks ?? 100); setHrMax(s.hrMaxMarks ?? 100); setAtype(s.assessmentType || "");
+      setDefaultExamId(s.defaultExamId || ""); setAutoAllocExam(Boolean(s.autoAllocateExam));
       setHrQs(Array.isArray(s.hrManualQuestions) && s.hrManualQuestions.length ? s.hrManualQuestions : [""]);
+      setChkQs(Array.from({ length: 10 }, (_, i) => (s.checklistQuestions || [])[i] || ""));
       setCrit((s.scorecardCriteria || []).join(", "));
       setOffice(s.officeAddress || "");
       setIvDocs(s.documentsToCarry || "");
@@ -2252,6 +2367,12 @@ function SetupTab({ data, act, busy }) {
 
   const upP = (i, k, v) => setPanels((l) => l.map((p, j) => (j === i ? { ...p, [k]: v } : p)));
   const upH = (i, k, v) => setHrs((l) => l.map((p, j) => (j === i ? { ...p, [k]: v } : p)));
+  const toggleMemberPerm = async (m, roundKey) => {
+    const cur = Array.isArray(m.rounds) ? m.rounds : [];
+    const next = cur.includes(roundKey) ? cur.filter((x) => x !== roundKey) : [...cur, roundKey];
+    const r = await act(() => companyApi.put(`/company/team/${m.id}`, { rounds: next }), `Updated ${m.name}'s round permissions.`);
+    if (r) setTeamPanelMembers((prev) => prev.map((x) => (x.id === m.id ? { ...x, rounds: next } : x)));
+  };
 
   const save = () =>
     act(
@@ -2271,8 +2392,11 @@ function SetupTab({ data, act, busy }) {
           mandatory: mand,
           roundOrder,
           assessmentType: atype,
+          defaultExamId,
+          autoAllocateExam: autoAllocExam && Boolean(defaultExamId),
           technicalMaxMarks: Number(techMax),
           hrMaxMarks: Number(hrMax),
+          checklistQuestions: chkQs.map((x) => String(x || "").trim().slice(0, 200)).slice(0, 10),
           hrManualQuestions: hrQs.map((x) => String(x || "").trim()).filter(Boolean),
           technicalCutoffPct: Number(techCut),
           hrCutoffPct: Number(hrCut),
@@ -2283,7 +2407,7 @@ function SetupTab({ data, act, busy }) {
           documentsToCarry: ivDocs,
           interviewInstructions: ivNotes,
         }),
-      "Hiring setup saved. Panel members updated across active interviews."
+      "Complete hiring workflow saved. Panel members can now proceed seamlessly across assigned rounds."
     );
 
   return (
@@ -2318,7 +2442,22 @@ function SetupTab({ data, act, busy }) {
           </select>
           <span style={{ fontSize: 11.5, color: "#64748B" }}>The Assessment round then only accepts assessments of this type. A job opening can have its own type below.</span>
         </div>
-        <div style={{ fontSize: 11.5, color: "#64748B", marginTop: 8 }}>Candidates move through the rounds you keep switched on, in this order. A switched-off round is skipped automatically. Save the setup below to apply. Changes affect candidates who finish a round from now on; candidates already in a round stay there.</div>
+        <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap", marginTop: 12, fontSize: 13.5 }}>
+          <b>Default assessment:</b>
+          <select value={defaultExamId} onChange={(e) => setDefaultExamId(e.target.value)} style={{ ...inputStyle, minWidth: 240 }}>
+            <option value="">None (allocate manually per batch)</option>
+            {(data?.exams || []).filter((e) => e.active !== false).map((e) => (
+              <option key={e._id} value={e._id}>{e.title} ({typeName(e.type)})</option>
+            ))}
+          </select>
+          {defaultExamId && (
+            <label style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 12.5, fontWeight: 700, cursor: "pointer" }}>
+              <input type="checkbox" checked={autoAllocExam} onChange={(e) => setAutoAllocExam(e.target.checked)} />
+              Auto-allocate when applicants are shortlisted
+            </label>
+          )}
+        </div>
+        <div style={{ fontSize: 11.5, color: "#64748B", marginTop: 8 }}>Candidates move through the rounds you keep switched on, in this order. A switched-off round is skipped automatically. Save the setup below to apply. Once a panel member selects a candidate in Technical Round, the candidate advances automatically to HR (or the next configured round).</div>
       </Card>
       <ExtraRoundsSetup setup={data?.setup} act={act} busy={busy} />
       <OfferLetterFile />
@@ -2336,7 +2475,26 @@ function SetupTab({ data, act, busy }) {
         <div style={{ fontSize: 12, color: "#1E3A8A", marginTop: 8, background: "#EFF6FF", borderRadius: 8, padding: "8px 10px" }}>Maximum marks: technical = 10 per criterion ({(crit || "").split(",").filter((x) => x.trim()).length || 0} criteria = {((crit || "").split(",").filter((x) => x.trim()).length || 0) * 10} marks, pass at {techCut}%) · HR = 10 for each of the 5 categories (+10 if you add a manual question) = 50 or 60 marks, pass at {hrCut}% · Assessment = marks of the exam you allocate, pass at its cutoff.</div>
         <div style={{ fontSize: 11.5, color: "#64748B", marginTop: 6 }}>The exam cutoff is set when you allocate an exam (Candidate Performance tab). The technical pass mark is used for panel-average results.</div>
       </Card>
-      <Card title="HR interview questions">
+      <Card
+        title="Technical round questions (10-question checklist)"
+        right={
+          <select value="" onChange={(e) => { const list = TECH_PRESET_SAMPLES[e.target.value]; if (list) setChkQs(list.slice(0, 10)); }} style={{ ...inputStyle, padding: "4px 8px", fontSize: 12 }}>
+            <option value="">Load domain preset…</option>
+            {Object.keys(TECH_PRESET_SAMPLES).map((k) => <option key={k} value={k}>{k} (10)</option>)}
+          </select>
+        }
+      >
+        <div style={{ fontSize: 12.5, color: "#475569", marginBottom: 8 }}>Configure the default 10 technical questions here once so panel members auto-load them without typing per candidate.</div>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(280px, 1fr))", gap: 6 }}>
+          {chkQs.map((q, i) => (
+            <div key={i} style={{ display: "flex", alignItems: "center", gap: 6 }}>
+              <span style={{ width: 22, fontSize: 12, fontWeight: 800, color: "#64748B" }}>{i + 1}.</span>
+              <input value={q} maxLength={200} onChange={(e) => setChkQs((l) => l.map((x, j) => (j === i ? e.target.value : x)))} placeholder={`Question ${i + 1}`} style={{ ...inputStyle, flex: 1 }} />
+            </div>
+          ))}
+        </div>
+      </Card>
+      <Card title="HR round evaluation criteria & questions">
         <div style={{ fontSize: 12.5, color: "#475569", marginBottom: 8 }}>The five standard categories (salary, relocation, shift, joining availability / notice period, communication and role fit) are fixed by Talentera. Add your own manual questions here (up to 5); every candidate who reaches the HR round gets them, and HR can still add more for one candidate.</div>
         <div style={{ display: "grid", gap: 6, maxWidth: 640 }}>
           {hrQs.map((q, i) => (
@@ -2402,6 +2560,32 @@ function SetupTab({ data, act, busy }) {
           </div>
         ))}
         {hrs.length === 0 && <div style={{ fontSize: 12.5, color: "#94A3B8" }}>No HRs added yet.</div>}
+      </Card>
+      <Card title="Panel member round permissions">
+        <div style={{ fontSize: 12.5, color: "#475569", marginBottom: 10 }}>
+          Choose which interview rounds each panel member can conduct. Once candidates are allocated, panel members automatically proceed through all their permitted rounds (Technical → HR → Extra) without requiring separate Admin approval at each step.
+        </div>
+        {teamPanelMembers.length === 0 ? (
+          <div style={{ fontSize: 12.5, color: "#94A3B8" }}>No panel member logins yet. Add them under Settings → Team Logins or Panel Members.</div>
+        ) : (
+          <div style={{ display: "grid", gap: 8 }}>
+            {teamPanelMembers.map((m) => {
+              const rs = Array.isArray(m.rounds) ? m.rounds : [];
+              return (
+                <div key={m.id} style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 10, padding: "8px 10px", background: "#F8FAFC", border: "1px solid #E2E8F0", borderRadius: 8 }}>
+                  <div>
+                    <strong style={{ fontSize: 13 }}>{m.name}</strong> <span style={{ fontSize: 11.5, color: "#64748B" }}>({m.responsibility || "Technical"})</span>
+                  </div>
+                  <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                    {[["technical", "Technical"], ["hr", "HR"], ["custom", "Extra rounds"]].map(([rk, rl]) => (
+                      <button key={rk} type="button" disabled={busy} onClick={() => toggleMemberPerm(m, rk)} className={`ac-ptab${rs.includes(rk) ? " on" : ""}`}>{rl}</button>
+                    ))}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
       </Card>
       <Btn kind="gold" disabled={busy} onClick={save}>Save setup</Btn>
     </>
