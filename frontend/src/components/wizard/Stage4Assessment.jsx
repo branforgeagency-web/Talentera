@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef, useMemo } from "react";
+import { createPortal } from "react-dom";
 import api from "../../api/client";
 import { useToast } from "../Toast.jsx";
 import DocumentVaultModal from "../DocumentVaultModal.jsx";
@@ -2920,7 +2921,7 @@ export default function Stage4Assessment({ stage, existingData, candidate, onSav
       {/* ══════════════════════════════════════════════════════════════════ */}
       {/* PRACTICE TEST MODAL                                                */}
       {/* ══════════════════════════════════════════════════════════════════ */}
-      {isPracticeRunning && (
+      {isPracticeRunning && (typeof document !== "undefined" ? createPortal(
         <div style={{ position: "fixed", top: 0, left: 0, right: 0, bottom: 0, background: "rgba(15,27,61,0.85)", zIndex: 9999, display: "grid", placeItems: "center", padding: 20 }}>
           <div style={{ background: "#FFFFFF", borderRadius: 16, width: "100%", maxWidth: 640, padding: 24, boxShadow: "0 20px 50px rgba(0,0,0,0.3)" }}>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 14 }}>
@@ -3014,12 +3015,12 @@ export default function Stage4Assessment({ stage, existingData, candidate, onSav
             </div>
           </div>
         </div>
-      )}
+      , document.body) : null)}
 
       {/* ══════════════════════════════════════════════════════════════════ */}
       {/* RETAKE REQUEST MODAL                                               */}
       {/* ══════════════════════════════════════════════════════════════════ */}
-      {showRetakeModal && (
+      {showRetakeModal && (typeof document !== "undefined" ? createPortal(
         <div style={{ position: "fixed", top: 0, left: 0, right: 0, bottom: 0, background: "rgba(15,27,61,0.8)", zIndex: 9999, display: "grid", placeItems: "center", padding: 20 }}>
           <div style={{ background: "#FFFFFF", borderRadius: 16, width: "100%", maxWidth: 540, padding: 24 }}>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 12 }}>
@@ -3069,7 +3070,7 @@ export default function Stage4Assessment({ stage, existingData, candidate, onSav
             </form>
           </div>
         </div>
-      )}
+      , document.body) : null)}
 
       {/* ══════════════════════════════════════════════════════════════════ */}
       {/* DOCUMENT VAULT MODAL                                               */}
@@ -3084,7 +3085,7 @@ export default function Stage4Assessment({ stage, existingData, candidate, onSav
       {/* ══════════════════════════════════════════════════════════════════ */}
       {/* POST-SUBMISSION SCORE REPORT CELEBRATION MODAL                    */}
       {/* ══════════════════════════════════════════════════════════════════ */}
-      {showCompletionModal && (
+      {showCompletionModal && (typeof document !== "undefined" ? createPortal(
         <div
           style={{
             position: "fixed",
@@ -3276,7 +3277,7 @@ export default function Stage4Assessment({ stage, existingData, candidate, onSav
             </div>
           </div>
         </div>
-      )}
+      , document.body) : null)}
 
     </div>
   );

@@ -26,6 +26,7 @@ const esc = (v) =>
 function describeJob(fields = {}, company = {}) {
   const f = fields || {};
   const companyName = company.companyName || company.stage1a?.legalname || "a Talentera hiring partner";
+  const companyEmail = String(company.email || company.stage1a?.email || "").trim();
   const compMin = f.compmin, compMax = f.compmax;
   const salary = compMin && compMax ? `₹${compMin} – ₹${compMax} LPA` : compMin ? `From ₹${compMin} LPA` : "";
   const hasExp = (v) => v !== undefined && v !== null && v !== "";
@@ -33,6 +34,7 @@ function describeJob(fields = {}, company = {}) {
   return {
     title: f.roletitle || "New role",
     companyName,
+    companyEmail,
     location: f.location || "",
     workMode: f.workmode || "",
     specialty: f.specialty || "",
@@ -72,6 +74,7 @@ function buildEmail(job, candidate) {
 
   const rows = [
     ["Company", job.companyName],
+    ["Contact Email", job.companyEmail],
     ["Location", [job.location, job.workMode].filter(Boolean).join(" · ")],
     ["Specialty", job.specialty],
     ["Salary", job.salary],
@@ -119,7 +122,15 @@ async function sendToCandidates(jobInfo, label) {
       const results = await Promise.all(
         batch.map((c) => {
           const { subject, html } = buildEmail(jobInfo, c);
-          return sendTransactionalEmail({ to: c.email, toName: c.stage1?.fullName, subject, html });
+          return sendTransactionalEmail({
+            to: c.email,
+            toName: c.stage1?.fullName,
+            subject,
+            html,
+            fromName: jobInfo.companyName ? `${jobInfo.companyName} via Talentera` : undefined,
+            replyTo: jobInfo.companyEmail || undefined,
+            replyToName: jobInfo.companyName || undefined,
+          });
         })
       );
       results.forEach((r) => (r.sent ? sent++ : failed++));
@@ -141,7 +152,7 @@ async function announcePostedJob(jobOrId) {
       { new: true }
     ).lean();
     if (!claimed) return false;
-    const company = await Company.findById(claimed.companyId).select("companyName stage1a").lean();
+    const company = await Company.findById(claimed.companyId).select("companyName email stage1a").lean();
     const info = describeJob(claimed.fields, company || {});
     if (/^international/i.test(String(claimed.fields?.intl || ""))) {
       setImmediate(() => intl.announceInternationalJob(intl.describeIntl(claimed.fields, company || {}, claimed.jobId)));
@@ -168,7 +179,7 @@ async function announceOnboardingJd(companyOrId) {
       { $set: { jdCandidateAlertSentAt: new Date() } },
       { new: true }
     )
-      .select("companyName stage1a stage9 jobId")
+      .select("companyName email stage1a stage9 jobId")
       .lean();
     if (!claimed) return false;
     const info = describeJob(claimed.stage9, claimed);

@@ -26,6 +26,7 @@ function describeIntl(fields = {}, company = {}, jobId = "") {
     jobId: String(jobId || ""),
     title: f.roletitle || "International role",
     companyName: company.companyName || company.stage1a?.legalname || "a Talentera hiring partner",
+    companyEmail: String(company.email || company.stage1a?.email || "").trim(),
     country: String(f.country || "").trim(),
     location: f.location || "",
     workMode: f.workmode || "",
@@ -69,14 +70,22 @@ async function notifyOne(candidate, job) {
     });
   } catch (e) { logger.warn(`[INTL] bell failed: ${e.message}`); return false; }
   if (candidate.email) {
-    const rows = [["Company", job.companyName], ["Country", job.country], ["City / location", job.location], ["Work mode", job.workMode], ["Visa / relocation", job.visa], ["Compensation", job.compensation], ["Openings", job.openings], ["Experience", job.experience]]
+    const rows = [["Company", job.companyName], ["Contact Email", job.companyEmail], ["Country", job.country], ["City / location", job.location], ["Work mode", job.workMode], ["Visa / relocation", job.visa], ["Compensation", job.compensation], ["Openings", job.openings], ["Experience", job.experience]]
       .filter(([, v]) => v)
       .map(([k, v]) => `<tr><td style="padding:6px 12px 6px 0;color:#64748B;font-size:13px;">${k}</td><td style="padding:6px 0;color:#0F172A;font-size:13px;font-weight:600;">${esc(v)}</td></tr>`).join("");
     const body = `<p style="color:#334155;font-size:14px;">Hi ${esc(candidate.stage1?.fullName || "there")},</p>
 <p style="color:#334155;font-size:14px;line-height:1.6;">An international opportunity matching your preferences is now open on Talentera.</p>
 <div style="border:1px solid #E2E8F0;border-radius:10px;padding:14px 16px;margin:14px 0;"><div style="font-size:16px;font-weight:800;color:#0A1F3D;margin-bottom:6px;">${esc(job.title)}</div><table style="border-collapse:collapse;">${rows}</table></div>
 <p style="color:#94A3B8;font-size:11px;">You are receiving this because you chose to get international opportunities. You can turn this off in Settings.</p>`;
-    sendTransactionalEmail({ to: candidate.email, toName: candidate.stage1?.fullName, subject: `International opening: ${job.title}${job.country ? ` in ${job.country}` : ""} - ${job.companyName}`, html: wrapEmailTemplate("International opportunity for you", body, { cta: { label: "View & Apply", url: `${appUrl()}/jobs` }, preheader: `${job.companyName} - ${job.country}` }) })
+    sendTransactionalEmail({
+      to: candidate.email,
+      toName: candidate.stage1?.fullName,
+      subject: `International opening: ${job.title}${job.country ? ` in ${job.country}` : ""} - ${job.companyName}`,
+      html: wrapEmailTemplate("International opportunity for you", body, { cta: { label: "View & Apply", url: `${appUrl()}/jobs` }, preheader: `${job.companyName} - ${job.country}` }),
+      fromName: job.companyName ? `${job.companyName} via Talentera` : undefined,
+      replyTo: job.companyEmail || undefined,
+      replyToName: job.companyName || undefined,
+    })
       .catch((e) => logger.warn(`[INTL] email failed for ${candidate.email}: ${e.message}`));
   }
   return true;
@@ -100,7 +109,7 @@ async function notifyCandidateOfOpenJobs(candidateId) {
   try {
     const cand = await Candidate.findById(candidateId).select(CAND_SELECT).lean();
     if (!cand || !cand.internationalOptIn) return 0;
-    const jobs = await Job.find({ published: true, approvalStatus: "approved", isDraft: { $ne: true }, "fields.intl": /^international/i }).populate("companyId", "companyName stage1a").lean();
+    const jobs = await Job.find({ published: true, approvalStatus: "approved", isDraft: { $ne: true }, "fields.intl": /^international/i }).populate("companyId", "companyName email stage1a").lean();
     let n = 0;
     for (const j of jobs) {
       const info = describeIntl(j.fields, j.companyId || {}, j.jobId);

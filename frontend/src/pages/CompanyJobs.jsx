@@ -27,11 +27,6 @@ function isFresherJob(f) {
   const lvl = String(f.level || "").trim().toLowerCase();
   if (lvl === "fresher only" || lvl === "fresher" || lvl.includes("fresher")) return true;
   if (f.isFresher === true) return true;
-  if (f.expmin !== "" && f.expmin !== undefined && f.expmin !== null) {
-    const min = Number(f.expmin);
-    const max = (f.expmax !== "" && f.expmax !== undefined && f.expmax !== null) ? Number(f.expmax) : min;
-    if (min === 0 && max <= 1) return true;
-  }
   return false;
 }
 
@@ -128,10 +123,6 @@ export default function CompanyJobs({ embedded = false } = {}) {
           next.notice = "";
           next.expmin = "";
           next.expmax = "";
-        }
-      } else if (id === "expmin") {
-        if (value !== "" && Number(value) === 0 && (next.expmax === "" || Number(next.expmax) <= 1)) {
-          next.notice = "";
         }
       }
       return next;

@@ -119,7 +119,8 @@ body {
 /* ---------- Main canvas ---------- */
 .page-head { margin-bottom: 22px; }
 .page-title { letter-spacing: -0.02em; }
-.page.active { animation: mxRise .45s var(--mx-ease) both; }
+.page.active { animation: mxFadeIn .3s ease-out; }
+@keyframes mxFadeIn { from { opacity: 0; } to { opacity: 1; } }
 @keyframes mxRise { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
 
 .card {
