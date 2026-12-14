@@ -610,9 +610,14 @@ export default function Stage4Assessment({ stage, existingData, candidate, onSav
   const [setupStream, setSetupStream] = useState(null);
   const [showLivePreview, setShowLivePreview] = useState(false);
   const setupVideoRef = useRef(null);
+  const isTestRunningRef = useRef(false);
+  const isCheckingSetupRef = useRef(false);
 
   // Real Hardware & Live Permission Detection Runner
   const runSystemHardwareCheck = async () => {
+    // Do not open a competing probe camera/mic stream while AiProctoringScreen or an existing check owns the devices.
+    if (isTestRunningRef.current || isCheckingSetupRef.current) return;
+    isCheckingSetupRef.current = true;
     setIsCheckingSetup(true);
 
     // 1. Browser Check
@@ -741,6 +746,7 @@ export default function Stage4Assessment({ stage, existingData, candidate, onSav
       monitor: monitorRes,
       lighting: lightingRes,
     });
+    isCheckingSetupRef.current = false;
     setIsCheckingSetup(false);
   };
 
@@ -844,6 +850,7 @@ export default function Stage4Assessment({ stage, existingData, candidate, onSav
 
   // Modals & Runners
   const [isTestRunning, setIsTestRunning] = useState(false);
+  isTestRunningRef.current = isTestRunning;
   const [isPracticeRunning, setIsPracticeRunning] = useState(false);
   // Set once the candidate finishes the 3-question warm-up (remembered for this browser session)
   const practiceStorageKey = `talentera_s4_practice_done_${candidate?._id || candidate?.email || "me"}`;
@@ -1058,25 +1065,8 @@ export default function Stage4Assessment({ stage, existingData, candidate, onSav
     }
   };
 
-  // 20-minute Test Timer Effect
-  useEffect(() => {
-    let timer = null;
-    if (isTestRunning && timeRemaining > 0) {
-      timer = setInterval(() => {
-        setTimeRemaining((prev) => {
-          if (prev <= 1) {
-            clearInterval(timer);
-            handleAutoSubmit("Timer Expired (20:00 limit)");
-            return 0;
-          }
-          return prev - 1;
-        });
-      }, 1000);
-    }
-    return () => {
-      if (timer) clearInterval(timer);
-    };
-  }, [isTestRunning, timeRemaining]);
+  // Countdown timer and tab-switch anti-cheat for the live test are handled by AiProctoringScreen
+  // so it submits answersRef.current rather than racing with an empty local userAnswers object.
 
   // Practice Timer Effect
   useEffect(() => {
@@ -1090,32 +1080,6 @@ export default function Stage4Assessment({ stage, existingData, candidate, onSav
       if (pTimer) clearInterval(pTimer);
     };
   }, [isPracticeRunning, practiceTimeRemaining]);
-
-  // Anti-Cheat Tab Switching Listener
-  useEffect(() => {
-    if (!isTestRunning) return;
-
-    function handleVisibilityChange() {
-      if (document.hidden) {
-        setTabSwitchWarnings((prev) => prev + 1);
-        setShowTabWarningBanner(true);
-        toast("Anti-Cheat Violation: Tab switch detected. Auto-submitting assessment...", "!");
-        handleAutoSubmit("Anti-Cheat Policy Violation: Tab Switch Detected");
-      }
-    }
-
-    function handleWindowBlur() {
-      setShowTabWarningBanner(true);
-    }
-
-    document.addEventListener("visibilitychange", handleVisibilityChange);
-    window.addEventListener("blur", handleWindowBlur);
-
-    return () => {
-      document.removeEventListener("visibilitychange", handleVisibilityChange);
-      window.removeEventListener("blur", handleWindowBlur);
-    };
-  }, [isTestRunning]);
 
   // Active Practice Camera & Mic Stream Lifecycle (Proctored test is handled by AiProctoringScreen)
   useEffect(() => {

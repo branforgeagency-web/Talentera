@@ -96,9 +96,12 @@ function buildEmail(job, candidate) {
     <a href="${APP_URL}/jobs" style="display:inline-block;background:#F5B41A;color:#0F172A;text-decoration:none;font-weight:800;font-size:14px;padding:11px 22px;border-radius:10px;">View &amp; Apply →</a>
     <p style="color:#94A3B8;font-size:11px;margin-top:18px;">You're receiving this because job alerts are on for your Talentera account.</p>`;
 
+  const footerNote = job.companyEmail
+    ? `Posted by ${esc(job.companyName)}. Replies go directly to ${esc(job.companyEmail)}.`
+    : undefined;
   return {
     subject: `New job on Talentera: ${job.title} at ${job.companyName}${job.location ? ` — ${job.location}` : ""}`,
-    html: wrapEmailTemplate("New job posted for you", body),
+    html: wrapEmailTemplate("New job posted for you", body, { footerNote }),
   };
 }
 

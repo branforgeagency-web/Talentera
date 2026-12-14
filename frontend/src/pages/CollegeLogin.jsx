@@ -2,6 +2,7 @@ import React, { useState } from "react";
 import ForgotPasswordModal from "../components/ForgotPasswordModal.jsx";
 import { Link, useNavigate } from "react-router-dom";
 import { useToast } from "../components/Toast.jsx";
+import PasswordField from "../components/PasswordField.jsx";
 
 export default function CollegeLogin() {
   const navigate = useNavigate();
@@ -337,12 +338,12 @@ export default function CollegeLogin() {
               >
                 PASSWORD <span style={{ color: "#F87171" }}>*</span>
               </label>
-              <input
-                type="password"
+              <PasswordField
                 required
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="••••••••"
+                iconColor="rgba(255,255,255,0.65)"
                 style={{
                   width: "100%",
                   padding: "12px 14px",

@@ -5,6 +5,7 @@ import { startOtpWidget } from "../utils/msg91Widget.js";
 import { safeJson } from "../utils/safeJson.js";
 
 import Icon from "../components/Icon.jsx";
+import PasswordField from "../components/PasswordField.jsx";
 export default function AcademyLogin() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
@@ -372,13 +373,13 @@ export default function AcademyLogin() {
             >
               PASSWORD {authMode === "signup" && <span style={{ textTransform: "none", letterSpacing: 0, fontWeight: 400, color: "rgba(255,255,255,0.4)" }}>(min 6 chars)</span>}
             </label>
-            <input
-              type="password"
+            <PasswordField
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               minLength={6}
               placeholder="••••••••"
               required
+              iconColor="rgba(255,255,255,0.65)"
               style={{
                 width: "100%",
                 padding: "12px 14px",

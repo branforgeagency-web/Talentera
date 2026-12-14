@@ -81,7 +81,11 @@ async function notifyOne(candidate, job) {
       to: candidate.email,
       toName: candidate.stage1?.fullName,
       subject: `International opening: ${job.title}${job.country ? ` in ${job.country}` : ""} - ${job.companyName}`,
-      html: wrapEmailTemplate("International opportunity for you", body, { cta: { label: "View & Apply", url: `${appUrl()}/jobs` }, preheader: `${job.companyName} - ${job.country}` }),
+      html: wrapEmailTemplate("International opportunity for you", body, {
+        cta: { label: "View & Apply", url: `${appUrl()}/jobs` },
+        preheader: `${job.companyName} - ${job.country}`,
+        footerNote: job.companyEmail ? `Posted by ${esc(job.companyName)}. Replies go directly to ${esc(job.companyEmail)}.` : undefined,
+      }),
       fromName: job.companyName ? `${job.companyName} via Talentera` : undefined,
       replyTo: job.companyEmail || undefined,
       replyToName: job.companyName || undefined,

@@ -3,6 +3,7 @@ import ForgotPasswordModal from "../components/ForgotPasswordModal.jsx";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { useAuth } from "../context/AuthContext.jsx";
 import AuthLayout from "../components/AuthLayout.jsx";
+import PasswordField from "../components/PasswordField.jsx";
 
 import { safeJson } from "../utils/safeJson.js";
 import { dashboardPathFor } from "../utils/candidateType.js";
@@ -74,12 +75,12 @@ export default function Login() {
         </div>
         <div className="form-group">
           <label>PASSWORD</label>
-          <input
-            type="password"
+          <PasswordField
             value={password}
             onChange={(e) => setPassword(e.target.value)}
             placeholder="••••••••"
             required
+            iconColor="rgba(255,255,255,0.65)"
           />
         </div>
         {error && <div className="error-text">{error}</div>}

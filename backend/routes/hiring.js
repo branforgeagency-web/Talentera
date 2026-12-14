@@ -971,7 +971,7 @@ companyRouter.get("/assessments", async (req, res) => {
       assessments: exams.map((x) => ({
         id: String(x._id), title: x.title, type: x.type || "technical", source: x.source, description: x.description || "", durationMin: x.durationMin, cutoffPct: x.cutoffPct,
         maxMarks: x.maxMarks || 100, active: x.active !== false, retakePolicy: x.retakePolicy || { allowed: true, maxAttempts: 2 },
-        questionCount: (x.questions || []).length, stats: stat[String(x._id)] || { allocated: 0, completed: 0, passed: 0, pending: 0, retakes: 0 }, createdAt: x.createdAt,
+        questionCount: (x.questions || []).length || Number(x.questionCount) || 0, stats: stat[String(x._id)] || { allocated: 0, completed: 0, passed: 0, pending: 0, retakes: 0 }, createdAt: x.createdAt,
       })),
     });
   } catch (err) { logger.error(`Assessments list: ${err.message}`); res.status(500).json({ message: "Could not load assessments." }); }
