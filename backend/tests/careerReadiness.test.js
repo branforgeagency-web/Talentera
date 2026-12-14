@@ -3,13 +3,13 @@ const { careerReadiness } = require("../utils/careerReadiness");
 describe("careerReadiness", () => {
   const fresher = { isExperienced: false, stage6Optional: false };
 
-  test("a fresher with nothing done is gated and missing all three activities", () => {
+  test("a fresher with nothing done is gated and missing Assessment and Communication & Video", () => {
     const r = careerReadiness({ completedStages: [1, 2, 3] }, fresher);
     expect(r.gated).toBe(true);
     expect(r.complete).toBe(false);
-    expect(r.total).toBe(3);
+    expect(r.total).toBe(2);
     expect(r.completed).toBe(0);
-    expect(r.missing).toEqual(["Assessment", "Communication & Video", "Live Chart"]);
+    expect(r.missing).toEqual(["Assessment", "Communication & Video"]);
   });
 
   test("skipped stages do not count as done", () => {
@@ -21,23 +21,26 @@ describe("careerReadiness", () => {
     expect(r.completed).toBe(0);
   });
 
-  test("all three really completed unlocks job access", () => {
+  test("Assessment and Communication & Video alone unlock job access (Live Chart is optional)", () => {
     const r = careerReadiness(
-      { completedStages: [1, 2, 3, 4, 5, 6], stage4: { score: 80, passed: true }, stage5: { overallScore: 70 }, stage6: { totalCharts: 12 } },
+      { completedStages: [1, 2, 3, 4, 5], stage4: { score: 80, passed: true }, stage5: { overallScore: 70 } },
       fresher
     );
     expect(r.complete).toBe(true);
-    expect(r.completed).toBe(3);
+    expect(r.completed).toBe(2);
+    expect(r.total).toBe(2);
+    expect(r.items.find((i) => i.key === "live").required).toBe(false);
     expect(r.missing).toEqual([]);
   });
 
-  test("Live Chart is replaced by a practice activity (not required) for billing / AR / self-trained candidates", () => {
+  test("Live Chart is replaced by a practice activity label for billing / AR / self-trained candidates", () => {
     const r = careerReadiness(
       { completedStages: [1, 2, 3, 4, 5], stage4: { score: 70 }, stage5: { overallScore: 60 } },
       { isExperienced: false, stage6Optional: true }
     );
     expect(r.total).toBe(2);
     expect(r.items.find((i) => i.key === "live").label).toBe("Practice Activity");
+    expect(r.items.find((i) => i.key === "live").required).toBe(false);
     expect(r.complete).toBe(true);
   });
 

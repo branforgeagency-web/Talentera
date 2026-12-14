@@ -43,7 +43,7 @@ function careerReadiness(candidate, { isExperienced = false, stage6Optional = fa
       key: "live",
       stage: 6,
       label: stage6Optional ? "Practice Activity" : "Live Chart",
-      required: !isExperienced && !stage6Optional,
+      required: false,
       done: (done.includes(6) && !s6.skipped) || Number(s6.totalCharts || 0) > 0,
     },
   ];

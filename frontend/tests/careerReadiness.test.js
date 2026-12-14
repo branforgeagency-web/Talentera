@@ -2,12 +2,12 @@ import { describe, it, expect } from "vitest";
 import { careerReadinessStatus } from "../src/utils/careerReadiness.js";
 
 describe("careerReadinessStatus (mirrors backend/utils/careerReadiness.js)", () => {
-  it("gates a fresher until assessment, video and live chart are really done", () => {
+  it("gates a fresher until assessment and video are really done (live chart is optional)", () => {
     const s = careerReadinessStatus({ candidateType: "fresher", completedStages: [1, 2, 3] });
     expect(s.gated).toBe(true);
     expect(s.complete).toBe(false);
-    expect(s.total).toBe(3);
-    expect(s.missing).toEqual(["Assessment", "Communication & Video", "Live Chart"]);
+    expect(s.total).toBe(2);
+    expect(s.missing).toEqual(["Assessment", "Communication & Video"]);
   });
 
   it("does not count skipped stages", () => {
@@ -22,16 +22,17 @@ describe("careerReadinessStatus (mirrors backend/utils/careerReadiness.js)", () 
     expect(s.complete).toBe(false);
   });
 
-  it("billing candidates get a Practice Activity instead of a required Live Chart", () => {
+  it("unlocks freshers as soon as assessment and communication & video are done", () => {
     const s = careerReadinessStatus({
       candidateType: "fresher",
       completedStages: [1, 2, 3, 4, 5],
-      stage2: { domain: "Medical Billing" },
+      stage2: { domain: "Medical Coding" },
       stage4: { score: 70 },
       stage5: { overallScore: 60 },
     });
     expect(s.total).toBe(2);
-    expect(s.items[2].label).toBe("Practice Activity");
+    expect(s.items[2].label).toBe("Live Chart");
+    expect(s.items[2].required).toBe(false);
     expect(s.complete).toBe(true);
   });
 

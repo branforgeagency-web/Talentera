@@ -42,7 +42,7 @@ export default function CareerReadiness({ candidate, initialSub, onProfileChange
         <h1 className="page-title">{experienced ? CAREER_READINESS_LABEL_EXPERIENCED : CAREER_READINESS_LABEL}</h1>
         <p className="page-sub">{experienced
           ? 'Your work history is your proof. Save your Employment Timeline and RCM Domain & Technical Expertise to unlock full job details and applications. A self-introduction video is an optional extra.'
-          : 'Prove your skills here instead of during registration: a domain assessment, a communication video and live-chart (or domain) practice. Finish them to unlock full job details and applications.'}</p>
+          : 'Prove your skills here instead of during registration: finish the domain assessment and communication video to unlock full job details and applications. Live chart practice and previous work experience are optional extras.'}</p>
       </div>
       {accessLoaded && (
         <div className={'cr-lock ' + (access.complete ? 'open' : '')}>
