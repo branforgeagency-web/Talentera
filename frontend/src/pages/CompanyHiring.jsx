@@ -426,7 +426,10 @@ function ApplicantsTab({ data, apps, byStage, sel, toggle, toggleAll, selIds, ac
 }
 
 
-function AllocateExamCard({ data, waiting, act, busy, jobId, setTab }) {
+// How the candidate takes the exam, in words a recruiter recognises
+const examModeLabel = (src) => (src === "manual" ? "On-site / written" : src === "integration" || String(src || "").startsWith("integration") ? "Online · your own tool" : src === "private" ? "Online · your question bank" : "Online · Talentera Library");
+
+function AllocateExamCard({ data, waiting, act, busy, jobId, setTab, bare = false, onDone }) {
   const [examId, setExamId] = useState("");
   const [specialty, setSpecialty] = useState("");
   const [deadlineDate, setDeadlineDate] = useState("");
@@ -443,15 +446,17 @@ function AllocateExamCard({ data, waiting, act, busy, jobId, setTab }) {
     if (!chosen) { toast("Select the exam you want to allocate first.", "!"); return; }
     if (!deadlineIso) { toast("Choose the exam deadline (date and time) first.", "!"); return; }
     if (new Date(deadlineIso) <= new Date()) { toast("The deadline must be in the future.", "!"); return; }
-    return act(() => companyApi.post(`/company/hiring/exams/${chosen}/allocate`, { jobId, deadline: deadlineIso, ...body }), (r) => `Exam allocated to ${r.allocated} candidate${r.allocated === 1 ? "" : "s"}. They have been notified.`);
+    return Promise.resolve(act(() => companyApi.post(`/company/hiring/exams/${chosen}/allocate`, { jobId, deadline: deadlineIso, ...body }), (r) => `Exam allocated to ${r.allocated} candidate${r.allocated === 1 ? "" : "s"}. They have been notified.`)).then((r) => { if (r && onDone) onDone(); return r; });
   };
+  const Wrap = bare ? React.Fragment : Card;
+  const wrapProps = bare ? {} : { title: `Allocate an exam · ${waiting.length} selected candidate${waiting.length === 1 ? "" : "s"} waiting` };
   return (
-    <Card title={`Allocate an exam · ${waiting.length} selected candidate${waiting.length === 1 ? "" : "s"} waiting`}>
+    <Wrap {...wrapProps}>
       {exams.length === 0 ? (
         <div style={{ fontSize: 13, color: "#64748B" }}>{wantType ? `The workflow sets the assessment type to ${typeName(wantType)}, and you have no ${typeName(wantType)} assessment yet. Add one in Assessments & Evaluations, or change the type in the workflow setup.` : "You have no exam yet. Add one in the exam library below."}</div>
       ) : (
         <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "flex-end" }}>
-          <Field label="EXAM *"><select value={chosen} onChange={(e) => setExamId(e.target.value)} style={{ ...inputStyle, minWidth: 220 }}><option value="">Select an exam…</option>{exams.map((e) => <option key={e._id} value={e._id}>{e.title} · {typeName(e.type)} · {e.source}</option>)}</select></Field>
+          <Field label="EXAM *"><select value={chosen} onChange={(e) => setExamId(e.target.value)} style={{ ...inputStyle, minWidth: 220 }}><option value="">Select an exam…</option>{exams.map((e) => <option key={e._id} value={e._id}>{e.title} · {examModeLabel(e.source)} · {typeName(e.type)}</option>)}</select></Field>
           <Field label="ONLY SPECIALTY (OPTIONAL)"><input value={specialty} onChange={(e) => setSpecialty(e.target.value)} placeholder="e.g. AR, HCC, billing" style={{ ...inputStyle, width: 170 }} /></Field>
           <Field label="DEADLINE · DATE *"><input type="date" value={deadlineDate} min={new Date().toISOString().slice(0, 10)} onChange={(e) => setDeadlineDate(e.target.value)} style={{ ...inputStyle, width: 150 }} /></Field>
           <Field label="DEADLINE · TIME *"><input type="time" value={deadlineTime} onChange={(e) => setDeadlineTime(e.target.value)} style={{ ...inputStyle, width: 120 }} /></Field>
@@ -475,7 +480,7 @@ function AllocateExamCard({ data, waiting, act, busy, jobId, setTab }) {
       <div style={{ fontSize: 11.5, color: "#64748B", marginTop: 10 }}>
         Each candidate gets an in-app notice and email with the deadline you set above, and can then start the assessment from their Hiring Rounds. Talentera Library assessments automatically adapt to the applicant's specialty (e.g. Medical Billers receive the Medical Billing syllabus, Coders receive Medical Coding).
       </div>
-    </Card>
+    </Wrap>
   );
 }
 
@@ -836,6 +841,28 @@ function ResultsTab({ data, apps, act, busy, jobId, reload, setTab }) {
   const [score, setScore] = useState("");
   const [viewId, setViewId] = useState(null);
   const [reallocateFor, setReallocateFor] = useState(null);
+  const [bulkOpen, setBulkOpen] = useState(false);
+  // Ticked rows in the status table -> "Bulk allocate" once 2 or more are ticked
+  const [checked, setChecked] = useState({});
+  const [bulkPick, setBulkPick] = useState(null); // { examId, date, time } while the bulk popup is open
+  const canTick = (a) => !a.exam?.completedAt && a.stage !== "rejected" && a.status !== "rejected";
+  const tickable = list.filter(canTick);
+  const tickedIds = tickable.filter((a) => checked[a.id]).map((a) => a.id);
+  const openBulk = () => {
+    const tomorrow = new Date(Date.now() + 24 * 3600 * 1000);
+    setBulkPick({ examId: "", date: tomorrow.toISOString().slice(0, 10), time: "20:00" });
+  };
+  const confirmBulk = async () => {
+    if (!bulkPick.examId) { toast("Select the exam you want to allocate.", "!"); return; }
+    if (!bulkPick.date || !bulkPick.time) { toast("Choose the exam deadline (date and time) first.", "!"); return; }
+    const deadlineIso = new Date(`${bulkPick.date}T${bulkPick.time}`).toISOString();
+    if (new Date(deadlineIso) <= new Date()) { toast("The deadline must be in the future.", "!"); return; }
+    const r = await act(
+      () => companyApi.post(`/company/hiring/exams/${bulkPick.examId}/allocate`, { jobId, deadline: deadlineIso, applicationIds: tickedIds }),
+      (res) => `Exam allocated to ${res.allocated} of ${tickedIds.length} selected candidate${tickedIds.length === 1 ? "" : "s"}.`
+    );
+    if (r) { setBulkPick(null); setChecked({}); if (reload) reload(); }
+  };
   const exams = allExams.filter((e) => !typeFor(reallocateFor) || (e.type || "technical") === typeFor(reallocateFor));
   const [reallocateExamId, setReallocateExamId] = useState("");
   const [reallocateDate, setReallocateDate] = useState("");
@@ -890,7 +917,17 @@ function ResultsTab({ data, apps, act, busy, jobId, reload, setTab }) {
   };
   return (
     <>
-      <AllocateExamCard data={data} waiting={waitingSel} act={act} busy={busy} jobId={jobId} setTab={setTab} />
+      {waitingSel.length > 0 && (
+        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, flexWrap: "wrap", background: "#FFFBEB", border: "1px solid #FCD34D", borderRadius: 12, padding: "12px 16px", marginBottom: 14 }}>
+          <span style={{ fontSize: 13, color: "#92400E", fontWeight: 700 }}>{waitingSel.length} selected candidate{waitingSel.length === 1 ? "" : "s"} waiting for an exam</span>
+          <Btn kind="gold" small onClick={() => setBulkOpen(true)}>Allocate exam</Btn>
+        </div>
+      )}
+      {bulkOpen && (
+        <Modal title={`Allocate an exam · ${waitingSel.length} waiting candidate${waitingSel.length === 1 ? "" : "s"}`} onClose={() => setBulkOpen(false)} width={640}>
+          <AllocateExamCard bare data={data} waiting={waitingSel} act={act} busy={busy} jobId={jobId} setTab={setTab} onDone={() => { setBulkOpen(false); if (reload) reload(); }} />
+        </Modal>
+      )}
       <Card title="Assessment status" right={<Btn kind="ghost" small disabled={busy} onClick={() => act(() => companyApi.post("/company/hiring/exam-gate", { jobId }), (r) => `Cutoff gate re-run on ${r.processed} result(s).`)}>Re-run cutoff gate</Btn>}>
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
           {["Not allocated", "Allocated", "In progress", "Submitted", "Under review", "Evaluated", "Below cutoff", "Rejected"].map((k) => (
@@ -900,11 +937,26 @@ function ResultsTab({ data, apps, act, busy, jobId, reload, setTab }) {
         <div style={{ fontSize: 12, color: "#64748B", marginTop: 8 }}>Scores stay hidden here - open <strong>View results</strong> on a submitted assessment to see the score, topic breakdown, proctoring flags and recording. Auto-decision: at or above the cutoff → Round 2 · below → polite auto-reject, kept in your future pool.{" "}{(live.completed || 0)} submitted so far.</div>
       </Card>
       <Card>
-        <Table head={["CANDIDATE", "ASSESSMENT", "STATUS", "RESULTS", "NEXT"]} empty="No candidates yet.">
+        {tickedIds.length >= 2 && (
+          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, flexWrap: "wrap", background: "#EFF6FF", border: "1px solid #BFDBFE", borderRadius: 10, padding: "10px 14px", marginBottom: 12 }}>
+            <span style={{ fontSize: 13, fontWeight: 700, color: "#1E3A8A" }}>{tickedIds.length} candidates selected</span>
+            <div style={{ display: "flex", gap: 8 }}>
+              <Btn small kind="ghost" onClick={() => setChecked({})}>Clear</Btn>
+              <Btn small kind="gold" disabled={busy} onClick={openBulk}>Bulk allocate ({tickedIds.length})</Btn>
+            </div>
+          </div>
+        )}
+        <Table head={[
+          <input key="all" type="checkbox" aria-label="Select all" disabled={tickable.length === 0} checked={tickable.length > 0 && tickedIds.length === tickable.length} onChange={(ev) => setChecked(ev.target.checked ? Object.fromEntries(tickable.map((a) => [a.id, true])) : {})} />,
+          "CANDIDATE", "ASSESSMENT", "STATUS", "RESULTS", "NEXT",
+        ]} empty="No candidates yet.">
           {list.map((a) => {
             const e = a.exam; const st = examStatus(a); const [bg, col] = EXAM_STATUS_STYLE[st];
             return (
               <tr key={a.id}>
+                <td style={{ ...td, width: 34 }}>
+                  <input type="checkbox" aria-label={`Select ${a.candidate?.name || "candidate"}`} disabled={!canTick(a)} title={canTick(a) ? "" : "Exam already completed"} checked={Boolean(checked[a.id]) && canTick(a)} onChange={() => setChecked((c) => ({ ...c, [a.id]: !c[a.id] }))} />
+                </td>
                 {nameCell(a)}
                 <td style={td}>{e?.title || <span style={{ color: "#94A3B8" }}>—</span>}{e?.allocatedAt && <div style={{ fontSize: 10.5, color: "#94A3B8" }}>{e.source} · due {fmtDate(e.expiresAt)}</div>}</td>
                 <td style={td}><Pill bg={bg} color={col}>{st}</Pill></td>
@@ -973,6 +1025,30 @@ function ResultsTab({ data, apps, act, busy, jobId, reload, setTab }) {
           <Btn kind="gold" disabled={busy || score === ""} onClick={async () => { const r = await act(() => companyApi.post(`/company/hiring/applications/${scoreFor.id}/exam-score`, { score: Number(score) }), "Score recorded."); if (r) setScoreFor(null); }}>Save score</Btn>
         </Modal>
       )}
+      {bulkPick && (
+        <Modal title={`Bulk allocate · ${tickedIds.length} candidates`} onClose={() => setBulkPick(null)} width={480}>
+          <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+            <div style={{ fontSize: 12.5, color: "#475569" }}>
+              {tickable.filter((a) => checked[a.id]).map((a) => a.candidate?.name || "Candidate").join(", ")}
+            </div>
+            <Field label="EXAM *">
+              <select value={bulkPick.examId} onChange={(ev) => setBulkPick((b) => ({ ...b, examId: ev.target.value }))} style={{ ...inputStyle, width: "100%" }}>
+                <option value="">Select an exam…</option>
+                {allExams.map((ex) => <option key={ex._id} value={ex._id}>{ex.title} · {examModeLabel(ex.source)} ({ex.durationMin} min, {ex.cutoffPct}% cutoff)</option>)}
+              </select>
+            </Field>
+            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
+              <Field label="DEADLINE · DATE *"><input type="date" min={new Date().toISOString().slice(0, 10)} value={bulkPick.date} onChange={(ev) => setBulkPick((b) => ({ ...b, date: ev.target.value }))} style={{ ...inputStyle, width: "100%" }} /></Field>
+              <Field label="DEADLINE · TIME *"><input type="time" value={bulkPick.time} onChange={(ev) => setBulkPick((b) => ({ ...b, time: ev.target.value }))} style={{ ...inputStyle, width: "100%" }} /></Field>
+            </div>
+            <div style={{ fontSize: 11.5, color: "#64748B" }}>Candidates who already have an exam get this one instead, with the new deadline. Each candidate gets an in-app notice and email.</div>
+            <div style={{ display: "flex", justifyContent: "flex-end", gap: 8 }}>
+              <Btn kind="ghost" onClick={() => setBulkPick(null)}>Cancel</Btn>
+              <Btn kind="gold" disabled={busy || !bulkPick.examId} onClick={confirmBulk}>Allocate to {tickedIds.length}</Btn>
+            </div>
+          </div>
+        </Modal>
+      )}
       {reallocateFor && (
         <Modal
           title={`${reallocateFor.exam?.allocatedAt ? "Exam Re-Allocation" : "Allocate Exam"} · ${reallocateFor.candidate?.name}`}
@@ -998,7 +1074,7 @@ function ResultsTab({ data, apps, act, busy, jobId, reload, setTab }) {
                 >
                   {exams.map((ex) => (
                     <option key={ex._id} value={ex._id}>
-                      {ex.title} · {ex.source} ({ex.durationMin} min, {ex.cutoffPct}% cutoff)
+                      {ex.title} · {examModeLabel(ex.source)} ({ex.durationMin} min, {ex.cutoffPct}% cutoff)
                     </option>
                   ))}
                 </select>

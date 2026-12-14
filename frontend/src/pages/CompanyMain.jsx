@@ -12,12 +12,14 @@ import CompanyJobs from "./CompanyJobs.jsx";
 import CompanyPortal from "./CompanyPortal.jsx";
 import CompanyHiring from "./CompanyHiring.jsx";
 import CompanyTeam from "./CompanyTeam.jsx";
+import CustomRubric from "../components/company/CustomRubric.jsx";
 import "../styles/companyMain.css";
 
 // Main company dashboard (after registration / KYC): one sidebar, each item hosts the existing screen.
 const SECTIONS = [
   ["overview", "Recruitment Overview", "home"],
   ["jobs", "Job Posts", "briefcase"],
+  ["rubric", "Custom Rubric", "target"],
   ["candidates", "Candidates", "users"],
   ["hiring", "Hiring Flow", "flow"],
   ["panel", "Panel Members", "headset"],
@@ -126,6 +128,7 @@ export default function CompanyMain() {
         else goto("hiring", t);
       }} /></>;
       case "jobs": return <CompanyJobs embedded />;
+      case "rubric": return <CustomRubric isHead={isHead} />;
       case "candidates": return (
         <>
           <div className="ac-seg" role="tablist">
@@ -142,7 +145,7 @@ export default function CompanyMain() {
         <>
           {isHead ? (
             <>
-              <Card title="Company profile & KYC"><div style={{ fontSize: 13, color: "#475569", marginBottom: 10 }}>Edit your company profile, KYC documents, communication and question bank.</div><Link to="/companies/dashboard?edit=1"><Btn small kind="navy">Open company profile</Btn></Link></Card>
+              <Card title="Company profile & KYC"><div style={{ fontSize: 13, color: "#475569", marginBottom: 10 }}>Edit your company profile, KYC documents, team and communication setup.</div><Link to="/companies/dashboard?edit=1"><Btn small kind="navy">Open company profile</Btn></Link></Card>
               <CompanyTeam embedded />
             </>
           ) : <Card title="Settings"><div style={{ color: "#64748B" }}>Only the head admin can change company settings and team logins.</div></Card>}
@@ -153,7 +156,7 @@ export default function CompanyMain() {
     }
   };
 
-  const sub = { overview: "Track and manage your hiring process at a glance", jobs: "Create, publish and manage requisitions", candidates: "Verified talent and your hiring candidates", hiring: "Batch hiring: exam, technical, HR, approval and offers", panel: "Interview panel and allocation", reports: "Monitor every candidate in one place", settings: "Company profile and team logins", notifications: "Everything that needs your attention" }[section];
+  const sub = { overview: "Track and manage your hiring process at a glance", jobs: "Create, publish and manage requisitions", rubric: "Scoring rubric and pre-candidate actions for your job posts", candidates: "Verified talent and your hiring candidates", hiring: "Batch hiring: exam, technical, HR, approval and offers", panel: "Interview panel and allocation", reports: "Monitor every candidate in one place", settings: "Company profile and team logins", notifications: "Everything that needs your attention" }[section];
   return (
     <div className="cm-shell">
       <aside className="cm-side">
