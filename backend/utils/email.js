@@ -16,7 +16,7 @@ function isBrevoConfigured() {
  * isn't configured, this logs instead of throwing, so local dev and demo
  * environments keep working without an API key.
  */
-async function sendTransactionalEmail({ to, toName, subject, html }) {
+async function sendTransactionalEmail({ to, toName, subject, html, fromName, fromEmail, replyTo, replyToName }) {
   if (!to || !to.includes("@")) {
     return { sent: false, reason: "invalid_recipient" };
   }
@@ -26,18 +26,22 @@ async function sendTransactionalEmail({ to, toName, subject, html }) {
     return { sent: false, reason: "not_configured" };
   }
 
-  const senderEmail = process.env.BREVO_SENDER_EMAIL || "noreply@talentera.in";
-  const senderName = process.env.BREVO_SENDER_NAME || "Talentera";
+  const senderEmail = fromEmail || process.env.BREVO_SENDER_EMAIL || "noreply@talentera.in";
+  const senderName = fromName || process.env.BREVO_SENDER_NAME || "Talentera";
+  const payload = {
+    sender: { name: senderName, email: senderEmail },
+    to: [{ email: to, name: toName || undefined }],
+    subject,
+    htmlContent: html,
+  };
+  if (replyTo && String(replyTo).includes("@")) {
+    payload.replyTo = { email: String(replyTo).trim(), name: replyToName || undefined };
+  }
 
   try {
     await axios.post(
       BREVO_URL,
-      {
-        sender: { name: senderName, email: senderEmail },
-        to: [{ email: to, name: toName || undefined }],
-        subject,
-        htmlContent: html,
-      },
+      payload,
       {
         headers: {
           "api-key": process.env.BREVO_API_KEY,

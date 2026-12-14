@@ -1843,14 +1843,14 @@ export default function FresherDashboard({ profile: propProfile, onEditStage }) 
           <p className="page-sub">Add every job you take. Talentera builds a verified career passport that companies trust more than any resume.</p>
         </div>
         <button className="profile-cta" onClick={() => setShowAddJobForm(!showAddJobForm)} id="addJobBtn" style={{"background":"var(--gold)","color":"var(--navy)","padding":"14px 24px","fontSize":"14px","borderRadius":"12px","display":"flex","alignItems":"center","gap":"8px"}}>
-          <span style={{"fontSize":"18px","lineHeight":"1"}}><i className="fa-solid fa-plus" /></span> Add New Employment
+          <span style={{"fontSize":"18px","lineHeight":"1"}}><i className="fa-solid fa-plus" /></span> Add Previous Work Experience
         </button>
       </div>
 
       {showAddJobForm && (
       <div className="add-employment-form" id="addJobForm" style={{"background":"linear-gradient(135deg,var(--gold-pale),#FFF9E0)","border":"2px solid var(--gold)","borderRadius":"16px","padding":"28px 30px","marginBottom":"20px"}}>
         <div style={{"display":"flex","justifyContent":"space-between","alignItems":"center","marginBottom":"20px"}}>
-          <h2 style={{"fontSize":"18px","fontWeight":"800","color":"var(--navy)","margin":"0","display":"flex","alignItems":"center","gap":"10px"}}><><i className="fa-solid fa-briefcase" style={{ marginRight: 8 }} />Add Your New Job at a Company</></h2>
+          <h2 style={{"fontSize":"18px","fontWeight":"800","color":"var(--navy)","margin":"0","display":"flex","alignItems":"center","gap":"10px"}}><><i className="fa-solid fa-briefcase" style={{ marginRight: 8 }} />Add Previous Work Experience</></h2>
           <button onClick={() => setShowAddJobForm(!showAddJobForm)} style={{"background":"transparent","color":"var(--gray-mute)","fontSize":"22px","fontWeight":"800","cursor":"pointer","padding":"0 8px"}}><i className="fa-solid fa-xmark" /></button>
         </div>
 
@@ -1902,8 +1902,9 @@ export default function FresherDashboard({ profile: propProfile, onEditStage }) 
 
         <div style={{"display":"grid","gridTemplateColumns":"1fr 1fr 1fr","gap":"14px","marginBottom":"14px"}}>
           <div>
-            <label style={{"display":"block","fontSize":"11.5px","fontWeight":"800","color":"var(--navy)","marginBottom":"6px","letterSpacing":".5px"}}>UAN Number</label>
-            <input type="text" value={employmentForm.uan} onChange={(e) => setEmploymentForm({ ...employmentForm, uan: e.target.value })} placeholder="12-digit UAN" style={{"width":"100%","padding":"11px 14px","border":"1.5px solid var(--border)","borderRadius":"9px","fontSize":"13.5px","background":"var(--white)"}}/>
+            <label style={{"display":"block","fontSize":"11.5px","fontWeight":"800","color":"var(--navy)","marginBottom":"6px","letterSpacing":".5px"}}>UAN Number <span style={{"fontWeight":"600","color":"var(--gray-mute)"}}>(Optional)</span></label>
+            <input type="text" value={employmentForm.uan} onChange={(e) => setEmploymentForm({ ...employmentForm, uan: e.target.value })} placeholder="12-digit UAN (skip if no PF)" style={{"width":"100%","padding":"11px 14px","border":"1.5px solid var(--border)","borderRadius":"9px","fontSize":"13.5px","background":"var(--white)"}}/>
+            <div style={{"fontSize":"11px","color":"var(--gray-mute)","marginTop":"4px"}}>Leave blank if your employer does not provide PF.</div>
           </div>
           <div>
             <label style={{"display":"block","fontSize":"11.5px","fontWeight":"800","color":"var(--navy)","marginBottom":"6px","letterSpacing":".5px"}}><><i className="fa-solid fa-user" style={{ marginRight: 6 }} />Reporting Manager</></label>
@@ -1943,7 +1944,7 @@ export default function FresherDashboard({ profile: propProfile, onEditStage }) 
         </div>
       </div>
       ) : (
-      <div className="card" style={{"textAlign":"center","padding":"30px","color":"var(--gray-mute)"}}>No current employment on record. Click "Add New Employment" once you join a company.</div>
+      <div className="card" style={{"textAlign":"center","padding":"30px","color":"var(--gray-mute)"}}>No current employment on record. Click "Add Previous Work Experience" to record prior or current employment.</div>
       )}
 
       <ExperienceTracker reloadKey={(profile?.stage8?.employmentHistory || []).map((j) => `${j.id}:${j.endDate || ""}`).join("|")} onToast={triggerToast} onChanged={async () => { try { const r = await api.get('/candidate/profile'); setProfile(r.data?.candidate || r.data); } catch (e) { /* ignore */ } }} />

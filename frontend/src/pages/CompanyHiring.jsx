@@ -488,6 +488,19 @@ function ExamsTab({ data, act, busy }) {
   const [cut, setCut] = useState(65);
   const [title, setTitle] = useState("");
   const [file, setFile] = useState(null);
+  const defaultCut = data.setup?.examCutoffPct || 65;
+  const [intTitle, setIntTitle] = useState("External assessment");
+  const [intCount, setIntCount] = useState(20);
+  const [intDur, setIntDur] = useState(30);
+  const [intCut, setIntCut] = useState(defaultCut);
+  const [intQuestions, setIntQuestions] = useState([]);
+  const [manTitle, setManTitle] = useState("On-site written exam");
+  const [manCount, setManCount] = useState(20);
+  const [manDur, setManDur] = useState(30);
+  const [manCut, setManCut] = useState(defaultCut);
+  const [manQuestions, setManQuestions] = useState([]);
+  const [examEditor, setExamEditor] = useState(null);
+  const [newQ, setNewQ] = useState({ topic: "General", question: "", optA: "", optB: "", optC: "", optD: "", correct: 0 });
   const base = (companyApi.defaults.baseURL || "/api").replace(/\/$/, "");
   const key = data.setup?.integrationKey || "";
   const hostBase = base.startsWith("http") ? base : `${window.location.origin}${base}`;
@@ -511,6 +524,105 @@ function ExamsTab({ data, act, busy }) {
     fd.append("durationMin", dur);
     fd.append("cutoffPct", cut);
     act(() => companyApi.post("/company/hiring/exams/upload", fd), (r) => `Private bank saved - ${r.exam.questionCount} questions${r.skipped ? ` (${r.skipped} rows skipped)` : ""}.`).then((r) => { if (r) { setFile(null); setTitle(""); } });
+  };
+
+  const openSavedExam = async (examRow) => {
+    setNewQ({ topic: "General", question: "", optA: "", optB: "", optC: "", optD: "", correct: 0 });
+    setExamEditor({ mode: "saved", _id: examRow._id, title: examRow.title, source: examRow.source, durationMin: examRow.durationMin || 30, cutoffPct: examRow.cutoffPct || 65, questionCount: examRow.questionCount || 0, questions: [], loading: true });
+    try {
+      const r = await companyApi.get(`/company/hiring/exams/${examRow._id}`);
+      const ex = r.data?.exam || {};
+      setExamEditor({
+        mode: "saved",
+        _id: ex._id || examRow._id,
+        source: ex.source || examRow.source,
+        title: ex.title || examRow.title,
+        durationMin: ex.durationMin || 30,
+        cutoffPct: ex.cutoffPct || 65,
+        questionCount: ex.questionCount || 0,
+        questions: ex.questions || [],
+        loading: false,
+      });
+    } catch (e) {
+      toast(errMsg(e, "Could not load exam questions."), "!");
+      setExamEditor(null);
+    }
+  };
+
+  const openDraftQuestions = (source) => {
+    setNewQ({ topic: "General", question: "", optA: "", optB: "", optC: "", optD: "", correct: 0 });
+    if (source === "integration") {
+      setExamEditor({ mode: "draft", source: "integration", title: intTitle, durationMin: intDur, cutoffPct: intCut, questionCount: intCount, questions: intQuestions });
+    } else {
+      setExamEditor({ mode: "draft", source: "manual", title: manTitle, durationMin: manDur, cutoffPct: manCut, questionCount: manCount, questions: manQuestions });
+    }
+  };
+
+  const appendDraftQuestion = () => {
+    const qText = newQ.question.trim();
+    const opts = [newQ.optA, newQ.optB, newQ.optC, newQ.optD].map((o) => o.trim()).filter(Boolean);
+    if (!qText || opts.length < 2) {
+      toast("Enter the question text and at least two answer options.", "!");
+      return;
+    }
+    const correctIdx = Math.max(0, Math.min(opts.length - 1, Number(newQ.correct) || 0));
+    const entry = { topic: newQ.topic.trim() || "General", question: qText, options: opts, correct: correctIdx };
+    setExamEditor((prev) => {
+      if (!prev) return prev;
+      const nextQs = [...(prev.questions || []), entry];
+      return { ...prev, questions: nextQs, questionCount: nextQs.length };
+    });
+    setNewQ({ topic: newQ.topic || "General", question: "", optA: "", optB: "", optC: "", optD: "", correct: 0 });
+  };
+
+  const saveExamEditor = async () => {
+    if (!examEditor) return;
+    if (examEditor.mode === "draft") {
+      const qs = examEditor.questions || [];
+      if (examEditor.source === "integration") {
+        setIntTitle(examEditor.title);
+        setIntDur(examEditor.durationMin);
+        setIntCut(examEditor.cutoffPct);
+        setIntCount(qs.length || examEditor.questionCount);
+        setIntQuestions(qs);
+      } else {
+        setManTitle(examEditor.title);
+        setManDur(examEditor.durationMin);
+        setManCut(examEditor.cutoffPct);
+        setManCount(qs.length || examEditor.questionCount);
+        setManQuestions(qs);
+      }
+      setExamEditor(null);
+      return;
+    }
+    const saved = await act(
+      () => companyApi.put(`/company/hiring/exams/${examEditor._id}`, {
+        title: examEditor.title,
+        durationMin: Number(examEditor.durationMin) || 30,
+        cutoffPct: Number(examEditor.cutoffPct) || 65,
+        questionCount: (examEditor.questions || []).length || Number(examEditor.questionCount) || 0,
+        questions: examEditor.questions || [],
+      }),
+      "Exam updated."
+    );
+    if (saved) setExamEditor(null);
+  };
+
+  const createExternalExam = async (source) => {
+    const isManual = source === "manual";
+    const t = (isManual ? manTitle : intTitle).trim() || (isManual ? "On-site written exam" : "External assessment");
+    const qs = isManual ? manQuestions : intQuestions;
+    const d = Math.max(1, Number(isManual ? manDur : intDur) || 30);
+    const c = Math.max(1, Math.min(100, Number(isManual ? manCut : intCut) || 65));
+    const qCnt = qs.length || Math.max(0, Number(isManual ? manCount : intCount) || 0);
+    const r = await act(
+      () => companyApi.post("/company/hiring/exams/external", { source, title: t, durationMin: d, cutoffPct: c, questionCount: qCnt, questions: qs }),
+      isManual ? "Manual exam created." : "Integration exam created."
+    );
+    if (r) {
+      if (isManual) { setManQuestions([]); setManTitle("On-site written exam"); }
+      else { setIntQuestions([]); setIntTitle("External assessment"); }
+    }
   };
 
   return (
@@ -547,8 +659,15 @@ function ExamsTab({ data, act, busy }) {
 
           <div style={optionCard}>
             <div style={{ fontWeight: 800, marginBottom: 4 }}>Option 3 · Plug in your own tool</div>
-            <div style={{ fontSize: 12, color: "#64748B", marginBottom: 8 }}>Already use Mettl, iMocha, HackerRank or HireVue? Candidates take the exam there; your tool posts the score to Talentera.</div>
-            <Btn kind="navy" small disabled={busy} onClick={() => act(() => companyApi.post("/company/hiring/exams/external", { source: "integration", title: "External assessment" }), "Integration exam created.")}>Create integration exam</Btn>
+            <div style={{ fontSize: 12, color: "#64748B", marginBottom: 10 }}>Already use Mettl, iMocha, HackerRank or HireVue? Candidates take the exam there; your tool posts the score to Talentera.</div>
+            <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "flex-end" }}>
+              <Field label="EXAM NAME"><input value={intTitle} onChange={(e) => setIntTitle(e.target.value)} placeholder="External assessment" style={{ ...inputStyle, width: 180 }} /></Field>
+              <Field label="QUESTIONS"><input type="number" min="0" max="500" disabled={intQuestions.length > 0} value={intQuestions.length || intCount} onChange={(e) => setIntCount(e.target.value)} style={{ ...inputStyle, width: 78 }} /></Field>
+              <Field label="MINUTES"><input type="number" min="1" max="300" value={intDur} onChange={(e) => setIntDur(e.target.value)} style={{ ...inputStyle, width: 78 }} /></Field>
+              <Field label="CUTOFF %"><input type="number" min="1" max="100" value={intCut} onChange={(e) => setIntCut(e.target.value)} style={{ ...inputStyle, width: 78 }} /></Field>
+              <Btn kind="ghost" small disabled={busy} onClick={() => openDraftQuestions("integration")}>{intQuestions.length ? `Questions (${intQuestions.length})` : "+ Add questions"}</Btn>
+              <Btn kind="navy" small disabled={busy} onClick={() => createExternalExam("integration")}>Create integration exam</Btn>
+            </div>
             <pre style={{ background: "#0F172A", color: "#E2E8F0", fontSize: 10.5, padding: 10, borderRadius: 8, overflowX: "auto", marginTop: 10, whiteSpace: "pre-wrap" }}>{`POST ${hostBase}/hiring-public/integration-score
 x-api-key: ${key || "(save your setup to generate a key)"}
 { "candidateEmail": "a@b.com", "score": 78, "tool": "Mettl" }`}</pre>
@@ -556,8 +675,15 @@ x-api-key: ${key || "(save your setup to generate a key)"}
 
           <div style={optionCard}>
             <div style={{ fontWeight: 800, marginBottom: 4 }}>Option 4 · Manual bypass</div>
-            <div style={{ fontSize: 12, color: "#64748B", marginBottom: 8 }}>Prefer a paper exam on-site? Run it your way, then type each score into Exam results. Works, but Option 2 gives the same control without the paperwork.</div>
-            <Btn kind="ghost" small disabled={busy} onClick={() => act(() => companyApi.post("/company/hiring/exams/external", { source: "manual", title: "On-site written exam" }), "Manual exam created.")}>Create manual exam</Btn>
+            <div style={{ fontSize: 12, color: "#64748B", marginBottom: 10 }}>Prefer a paper exam on-site? Run it your way, then type each score into Exam results. Works, but Option 2 gives the same control without the paperwork.</div>
+            <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "flex-end" }}>
+              <Field label="EXAM NAME"><input value={manTitle} onChange={(e) => setManTitle(e.target.value)} placeholder="On-site written exam" style={{ ...inputStyle, width: 180 }} /></Field>
+              <Field label="QUESTIONS"><input type="number" min="0" max="500" disabled={manQuestions.length > 0} value={manQuestions.length || manCount} onChange={(e) => setManCount(e.target.value)} style={{ ...inputStyle, width: 78 }} /></Field>
+              <Field label="MINUTES"><input type="number" min="1" max="300" value={manDur} onChange={(e) => setManDur(e.target.value)} style={{ ...inputStyle, width: 78 }} /></Field>
+              <Field label="CUTOFF %"><input type="number" min="1" max="100" value={manCut} onChange={(e) => setManCut(e.target.value)} style={{ ...inputStyle, width: 78 }} /></Field>
+              <Btn kind="ghost" small disabled={busy} onClick={() => openDraftQuestions("manual")}>{manQuestions.length ? `Questions (${manQuestions.length})` : "+ Add questions"}</Btn>
+              <Btn kind="navy" small disabled={busy} onClick={() => createExternalExam("manual")}>Create manual exam</Btn>
+            </div>
           </div>
         </div>
       </Card>
@@ -568,16 +694,94 @@ x-api-key: ${key || "(save your setup to generate a key)"}
             <tr key={e._id}>
               <td style={{ ...td, fontWeight: 800 }}>{e.title}</td>
               <td style={td}><Pill>{e.source}</Pill></td>
-              <td style={td}>{e.questionCount || "—"}</td>
+              <td style={td}>{e.questionCount ? e.questionCount : "—"}</td>
               <td style={td}>{e.durationMin ? `${e.durationMin} min` : "—"}</td>
               <td style={td}>{e.cutoffPct}%</td>
               <td style={td}>{fmtDay(e.createdAt)}</td>
-              <td style={td}><Btn kind="red" small disabled={busy} onClick={() => window.confirm("Delete this exam?") && act(() => companyApi.delete(`/company/hiring/exams/${e._id}`), "Exam deleted.")}>Delete</Btn></td>
+              <td style={{ ...td, whiteSpace: "nowrap" }}>
+                <div style={{ display: "flex", gap: 6 }}>
+                  <Btn kind="ghost" small disabled={busy} onClick={() => openSavedExam(e)}>Questions / Edit</Btn>
+                  <Btn kind="red" small disabled={busy} onClick={() => window.confirm("Delete this exam?") && act(() => companyApi.delete(`/company/hiring/exams/${e._id}`), "Exam deleted.")}>Delete</Btn>
+                </div>
+              </td>
             </tr>
           ))}
         </Table>
         <div style={{ fontSize: 11.5, color: "#64748B", marginTop: 8 }}>Your private questions are visible only to your company admins; Talentera does not show question text to staff or other companies.</div>
       </Card>
+
+      {examEditor && (
+        <Modal title={`${examEditor.mode === "draft" ? "Configure" : "Edit"} ${examEditor.source} exam`} onClose={() => setExamEditor(null)} width={680}>
+          {examEditor.loading ? (
+            <div style={{ padding: 24, textAlign: "center", color: "#64748B", fontSize: 13 }}>Loading exam details...</div>
+          ) : (
+            <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+              <div style={{ display: "grid", gridTemplateColumns: "2fr 1fr 1fr 1fr", gap: 10 }}>
+                <Field label="EXAM NAME"><input value={examEditor.title} onChange={(e) => setExamEditor((p) => ({ ...p, title: e.target.value }))} style={{ ...inputStyle, width: "100%" }} /></Field>
+                <Field label="QUESTIONS"><input type="number" min="0" max="500" disabled={(examEditor.questions || []).length > 0} value={(examEditor.questions || []).length || examEditor.questionCount} onChange={(e) => setExamEditor((p) => ({ ...p, questionCount: e.target.value }))} style={{ ...inputStyle, width: "100%" }} /></Field>
+                <Field label="MINUTES"><input type="number" min="1" max="300" value={examEditor.durationMin} onChange={(e) => setExamEditor((p) => ({ ...p, durationMin: e.target.value }))} style={{ ...inputStyle, width: "100%" }} /></Field>
+                <Field label="CUTOFF %"><input type="number" min="1" max="100" value={examEditor.cutoffPct} onChange={(e) => setExamEditor((p) => ({ ...p, cutoffPct: e.target.value }))} style={{ ...inputStyle, width: "100%" }} /></Field>
+              </div>
+
+              <div style={{ border: "1px solid #E2E8F0", borderRadius: 10, padding: 12, background: "#F8FAFC" }}>
+                <div style={{ fontWeight: 800, fontSize: 12.5, color: "#0F172A", marginBottom: 8 }}>
+                  Question list ({(examEditor.questions || []).length})
+                </div>
+                {(examEditor.questions || []).length === 0 ? (
+                  <div style={{ fontSize: 12, color: "#64748B", marginBottom: 8 }}>
+                    No individual questions added yet. Add questions below or keep the question count above for external/paper exams.
+                  </div>
+                ) : (
+                  <div style={{ display: "flex", flexDirection: "column", gap: 8, maxHeight: 200, overflowY: "auto", marginBottom: 10 }}>
+                    {examEditor.questions.map((q, idx) => (
+                      <div key={idx} style={{ background: "#fff", border: "1px solid #E2E8F0", borderRadius: 8, padding: "8px 10px", fontSize: 12, display: "flex", justifyContent: "space-between", gap: 10, alignItems: "flex-start" }}>
+                        <div>
+                          <div style={{ fontWeight: 700, color: "#0F172A" }}>{idx + 1}. {q.question}</div>
+                          <div style={{ color: "#64748B", marginTop: 2 }}>
+                            {(q.options || []).map((o, oi) => `${String.fromCharCode(65 + oi)}) ${o}${oi === q.correct ? " ✓" : ""}`).join(" · ")}
+                          </div>
+                        </div>
+                        <button type="button" onClick={() => setExamEditor((p) => { const next = (p.questions || []).filter((_, i) => i !== idx); return { ...p, questions: next, questionCount: next.length }; })} style={{ border: "none", background: "none", color: "#B91C1C", fontWeight: 700, fontSize: 11.5, cursor: "pointer" }}>Remove</button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                <div style={{ borderTop: "1px dashed #CBD5E1", paddingTop: 10, display: "flex", flexDirection: "column", gap: 8 }}>
+                  <div style={{ fontWeight: 700, fontSize: 12, color: "#334155" }}>Add a question</div>
+                  <div style={{ display: "grid", gridTemplateColumns: "1fr 2fr", gap: 8 }}>
+                    <input value={newQ.topic} onChange={(e) => setNewQ((p) => ({ ...p, topic: e.target.value }))} placeholder="Topic (e.g. Anatomy)" style={inputStyle} />
+                    <input value={newQ.question} onChange={(e) => setNewQ((p) => ({ ...p, question: e.target.value }))} placeholder="Question text" style={inputStyle} />
+                  </div>
+                  <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
+                    <input value={newQ.optA} onChange={(e) => setNewQ((p) => ({ ...p, optA: e.target.value }))} placeholder="Option A" style={inputStyle} />
+                    <input value={newQ.optB} onChange={(e) => setNewQ((p) => ({ ...p, optB: e.target.value }))} placeholder="Option B" style={inputStyle} />
+                    <input value={newQ.optC} onChange={(e) => setNewQ((p) => ({ ...p, optC: e.target.value }))} placeholder="Option C (optional)" style={inputStyle} />
+                    <input value={newQ.optD} onChange={(e) => setNewQ((p) => ({ ...p, optD: e.target.value }))} placeholder="Option D (optional)" style={inputStyle} />
+                  </div>
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
+                    <label style={{ fontSize: 12, fontWeight: 700, color: "#334155", display: "flex", alignItems: "center", gap: 6 }}>
+                      Correct answer:
+                      <select value={newQ.correct} onChange={(e) => setNewQ((p) => ({ ...p, correct: Number(e.target.value) }))} style={inputStyle}>
+                        <option value={0}>Option A</option>
+                        <option value={1}>Option B</option>
+                        <option value={2}>Option C</option>
+                        <option value={3}>Option D</option>
+                      </select>
+                    </label>
+                    <Btn kind="ghost" small onClick={appendDraftQuestion}>+ Add to list</Btn>
+                  </div>
+                </div>
+              </div>
+
+              <div style={{ display: "flex", justifyContent: "flex-end", gap: 8 }}>
+                <Btn kind="ghost" onClick={() => setExamEditor(null)}>Cancel</Btn>
+                <Btn kind="gold" disabled={busy} onClick={saveExamEditor}>{examEditor.mode === "draft" ? "Apply to exam" : "Save changes"}</Btn>
+              </div>
+            </div>
+          )}
+        </Modal>
+      )}
     </>
   );
 }

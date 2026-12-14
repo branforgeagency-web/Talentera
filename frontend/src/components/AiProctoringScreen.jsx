@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef, useCallback } from "react";
+import { createPortal } from "react-dom";
 import { FilesetResolver, FaceLandmarker } from "@mediapipe/tasks-vision";
 import {
   AlertTriangle,
@@ -82,6 +83,7 @@ export default function AiProctoringScreen({
   const consecutiveNormalsRef = useRef(0);
   const lastInfractionTimestampRef = useRef(0);
   const warningShownAtRef = useRef(0); // timestamp the warning banner last became visible - used to enforce a minimum on-screen duration
+  const proctorGraceUntilRef = useRef(Date.now() + 4000); // short warmup grace window while camera/model settles
 
   // ──────────────────────────────────────────────────────────────────────────
   // 2. QUESTION & TIMER STATE
@@ -348,6 +350,7 @@ export default function AiProctoringScreen({
         }
 
         landmarkerRef.current = landmarker;
+        proctorGraceUntilRef.current = Date.now() + 3000;
         setModelLoading(false);
       } catch (err) {
         console.error("MediaPipe initialization error:", err);
@@ -645,6 +648,9 @@ export default function AiProctoringScreen({
 
           // Log infraction with a 3.5s cooldown so continuous turning counts as 1 infraction rather than flooding state
           const now = Date.now();
+          if (now < proctorGraceUntilRef.current) {
+            return;
+          }
           // Background movement alone is the least reliable signal (curtains, lighting, camera noise), so it
           // is shown as a notice but only counts toward the 10-warning limit once per 20 s and at most 3 times
           // in total - it can never auto-disconnect an honest candidate on its own.
@@ -796,14 +802,13 @@ export default function AiProctoringScreen({
   // ──────────────────────────────────────────────────────────────────────────
   // 10. RENDER COMPONENT
   // ──────────────────────────────────────────────────────────────────────────
-  return (
+  const screenContent = (
     <div
       style={{
         position: "fixed",
-        top: 0,
-        left: 0,
-        right: 0,
-        bottom: 0,
+        inset: 0,
+        width: "100vw",
+        height: "100vh",
         zIndex: 99999,
         display: "flex",
         flexDirection: "column",
@@ -1765,4 +1770,6 @@ export default function AiProctoringScreen({
 
     </div>
   );
+
+  return typeof document !== "undefined" ? createPortal(screenContent, document.body) : screenContent;
 }

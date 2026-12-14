@@ -458,7 +458,7 @@ companyRouter.get("/overview", async (req, res) => {
       company: { name: company?.companyName || "" },
       jobs: Object.keys(jobCounts).map((id) => ({ jobId: id, title: titles[id] || "Untitled role", count: jobCounts[id] })),
       setup,
-      exams: exams.map((e) => ({ _id: e._id, title: e.title, type: e.type || "technical", source: e.source, durationMin: e.durationMin, cutoffPct: e.cutoffPct, questionCount: (e.questions || []).length, createdAt: e.createdAt })),
+      exams: exams.map((e) => ({ _id: e._id, title: e.title, type: e.type || "technical", source: e.source, durationMin: e.durationMin, cutoffPct: e.cutoffPct, questionCount: (e.questions || []).length || Number(e.questionCount) || 0, createdAt: e.createdAt })),
       library: libraryCatalog(),
       applications: shaped,
       funnel: funnelOf(apps),
@@ -809,22 +809,103 @@ companyRouter.post("/exams/upload", upload.single("doc"), async (req, res) => {
   }
 });
 
-// POST /exams/external { title, source: "integration"|"manual", cutoffPct } - Options 3 & 4 (scores come from outside)
+function sanitizeExamQuestions(raw) {
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .map((q) => {
+      const text = String(q?.question || "").trim();
+      const options = Array.isArray(q?.options) ? q.options.map((o) => String(o || "").trim()).filter(Boolean) : [];
+      if (!text || options.length < 2) return null;
+      const correct = Math.max(0, Math.min(options.length - 1, Number(q?.correct) || 0));
+      return {
+        topic: String(q?.topic || "General").trim() || "General",
+        question: text.slice(0, 1000),
+        options: options.slice(0, 6),
+        correct,
+      };
+    })
+    .filter(Boolean);
+}
+
+// POST /exams/external { title, source: "integration"|"manual", durationMin, cutoffPct, questionCount, questions } - Options 3 & 4
 companyRouter.post("/exams/external", async (req, res) => {
   try {
     const source = req.body.source === "manual" ? "manual" : "integration";
     const setup = await getSetup(req.companyId);
+    const questions = sanitizeExamQuestions(req.body.questions);
+    const durationMin = Math.max(1, Math.min(300, Number(req.body.durationMin) || 30));
+    const cutoffPct = Math.max(1, Math.min(100, Number(req.body.cutoffPct) || setup.examCutoffPct || 65));
+    const questionCount = questions.length || Math.max(0, Math.min(500, Number(req.body.questionCount) || 0));
     const exam = await HiringExam.create({
       companyId: req.companyId,
-      title: String(req.body.title || (source === "manual" ? "On-site written exam" : "External assessment")).slice(0, 120),
+      title: String(req.body.title || (source === "manual" ? "On-site written exam" : "External assessment")).trim().slice(0, 120) || (source === "manual" ? "On-site written exam" : "External assessment"),
       source,
-      durationMin: 0,
-      cutoffPct: Number(req.body.cutoffPct) || setup.examCutoffPct || 65,
-      questions: [],
+      durationMin,
+      cutoffPct,
+      questionCount,
+      questions,
     });
-    res.json({ exam: { _id: exam._id, title: exam.title, source, questionCount: 0 } });
+    res.json({ exam: { _id: exam._id, title: exam.title, source, durationMin: exam.durationMin, cutoffPct: exam.cutoffPct, questionCount: questions.length || exam.questionCount || 0 } });
   } catch (err) {
     res.status(500).json((logger.error(`hiring route failed: ${err && err.message}`), { message: "Could not create the exam." }));
+  }
+});
+
+// GET /exams/:id - return exam details & company's private question list for viewing/editing
+companyRouter.get("/exams/:id", async (req, res) => {
+  try {
+    const exam = await HiringExam.findOne({ _id: req.params.id, companyId: req.companyId }).lean();
+    if (!exam) return res.status(404).json({ message: "Exam not found." });
+    res.json({
+      exam: {
+        _id: exam._id,
+        title: exam.title,
+        source: exam.source,
+        durationMin: exam.durationMin,
+        cutoffPct: exam.cutoffPct,
+        questionCount: (exam.questions || []).length || Number(exam.questionCount) || 0,
+        questions: exam.questions || [],
+      },
+    });
+  } catch (err) {
+    res.status(500).json((logger.error(`hiring route failed: ${err && err.message}`), { message: "Could not load the exam." }));
+  }
+});
+
+// PUT /exams/:id - update title, durationMin, cutoffPct, questionCount, and/or questions
+companyRouter.put("/exams/:id", async (req, res) => {
+  try {
+    const exam = await HiringExam.findOne({ _id: req.params.id, companyId: req.companyId });
+    if (!exam) return res.status(404).json({ message: "Exam not found." });
+    if (req.body.title !== undefined) {
+      const nextTitle = String(req.body.title || "").trim().slice(0, 120);
+      if (nextTitle) exam.title = nextTitle;
+    }
+    if (req.body.durationMin !== undefined) {
+      exam.durationMin = Math.max(1, Math.min(300, Number(req.body.durationMin) || 30));
+    }
+    if (req.body.cutoffPct !== undefined) {
+      exam.cutoffPct = Math.max(1, Math.min(100, Number(req.body.cutoffPct) || 65));
+    }
+    if (Array.isArray(req.body.questions)) {
+      exam.questions = sanitizeExamQuestions(req.body.questions);
+      exam.questionCount = exam.questions.length || Math.max(0, Math.min(500, Number(req.body.questionCount) || 0));
+    } else if (req.body.questionCount !== undefined && !(exam.questions || []).length) {
+      exam.questionCount = Math.max(0, Math.min(500, Number(req.body.questionCount) || 0));
+    }
+    await exam.save();
+    res.json({
+      exam: {
+        _id: exam._id,
+        title: exam.title,
+        source: exam.source,
+        durationMin: exam.durationMin,
+        cutoffPct: exam.cutoffPct,
+        questionCount: (exam.questions || []).length || Number(exam.questionCount) || 0,
+      },
+    });
+  } catch (err) {
+    res.status(500).json((logger.error(`hiring route failed: ${err && err.message}`), { message: "Could not update the exam." }));
   }
 });
 
