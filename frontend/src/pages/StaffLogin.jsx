@@ -4,6 +4,7 @@ import { useNavigate, Link } from "react-router-dom";
 import { safeJson } from "../utils/safeJson.js";
 
 import Icon from "../components/Icon.jsx";
+import PasswordField from "../components/PasswordField.jsx";
 export default function StaffLogin() {
   const navigate = useNavigate();
   const [username, setUsername] = useState("");
@@ -234,13 +235,14 @@ export default function StaffLogin() {
               </label>
               <div style={{ display: "flex", alignItems: "center", gap: 10, background: "#F8FAFC", border: "1.5px solid #E2E8F0", borderRadius: 10, padding: "0 14px" }}>
                 <span style={{ color: "#94A3B8" }}><Icon name="lock" /></span>
-                <input
-                  type="password"
+                <PasswordField
                   placeholder="••••••••"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   required
-                  style={{ flex: 1, border: "none", background: "transparent", outline: "none", padding: "14px 0", fontSize: 14, fontFamily: "inherit", color: "var(--navy)" }}
+                  wrapperStyle={{ flex: 1 }}
+                  activeIconColor="#1D4ED8"
+                  style={{ width: "100%", border: "none", background: "transparent", outline: "none", padding: "14px 0", fontSize: 14, fontFamily: "inherit", color: "var(--navy)" }}
                 />
               </div>
             </div>

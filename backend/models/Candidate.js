@@ -91,6 +91,8 @@ const CandidateSchema = new mongoose.Schema(
     // Stage 7: Build Resume - skippable -> { skipped: true }
     stage7: { type: mongoose.Schema.Types.Mixed, default: null },
     manualResume: { type: mongoose.Schema.Types.Mixed, default: null },
+    // Fresher Career Readiness: optional previous work experience in other domains -> { entries: [...], updatedAt }
+    otherDomainExperience: { type: mongoose.Schema.Types.Mixed, default: null },
     // Stage 8: Track (employment status)
     stage8: { type: mongoose.Schema.Types.Mixed, default: null },
 

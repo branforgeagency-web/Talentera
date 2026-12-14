@@ -63,6 +63,7 @@ async function sendTransactionalEmail({ to, toName, subject, html, fromName, fro
 function wrapEmailTemplate(title, bodyHtml, opts = {}) {
   const cta = opts && opts.cta && opts.cta.url ? opts.cta : null;
   const pre = opts && opts.preheader ? `<div style="display:none;max-height:0;overflow:hidden;opacity:0;">${opts.preheader}</div>` : "";
+  const footerNote = opts && opts.footerNote ? opts.footerNote : "This is an automated message from Talentera. Please do not reply to this email.";
   const button = cta
     ? `<table role="presentation" cellpadding="0" cellspacing="0" style="margin:22px 0 4px;"><tr><td style="background:#F5B41A;border-radius:8px;"><a href="${cta.url}" style="display:inline-block;padding:12px 26px;font-family:Arial,Helvetica,sans-serif;font-size:14px;font-weight:700;color:#0F172A;text-decoration:none;">${cta.label || "Open Talentera"}</a></td></tr></table>`
     : "";
@@ -80,7 +81,7 @@ function wrapEmailTemplate(title, bodyHtml, opts = {}) {
         </td></tr>
         <tr><td style="padding:18px 28px 24px;">
           <div style="border-top:1px solid #E2E8F0;padding-top:14px;color:#94A3B8;font-size:11.5px;line-height:1.5;">
-            This is an automated message from Talentera. Please do not reply to this email.<br/>Talentera &middot; The Era of Talent Begins Here
+            ${footerNote}<br/>Talentera &middot; The Era of Talent Begins Here
           </div>
         </td></tr>
       </table>

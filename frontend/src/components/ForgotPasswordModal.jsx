@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import api from "../api/client";
+import PasswordField from "./PasswordField.jsx";
 
 const maskEmail = (m) => {
   const [u, d] = String(m || "").split("@");
@@ -119,11 +120,11 @@ export default function ForgotPasswordModal({ open, onClose, identifier, forgotP
             </div>
             <div style={{ marginBottom: 14 }}>
               <label style={lbl}>NEW PASSWORD</label>
-              <input style={input} type="password" placeholder="At least 6 characters" value={pass} onChange={(e) => setPass(e.target.value)} required />
+              <PasswordField style={input} placeholder="At least 6 characters" value={pass} onChange={(e) => setPass(e.target.value)} required iconColor={c.sub} />
             </div>
             <div style={{ marginBottom: 18 }}>
               <label style={lbl}>CONFIRM NEW PASSWORD</label>
-              <input style={input} type="password" placeholder="Re-enter the password" value={pass2} onChange={(e) => setPass2(e.target.value)} required />
+              <PasswordField style={input} placeholder="Re-enter the password" value={pass2} onChange={(e) => setPass2(e.target.value)} required iconColor={c.sub} />
             </div>
             <button type="submit" style={primary} disabled={busy}>{busy ? "Updating…" : "Update password →"}</button>
             <div style={{ textAlign: "right", marginTop: 12, fontSize: 12.5 }}>

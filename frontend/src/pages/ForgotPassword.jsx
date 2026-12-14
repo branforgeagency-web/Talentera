@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import AuthLayout from "../components/AuthLayout.jsx";
+import PasswordField from "../components/PasswordField.jsx";
 import api from "../api/client";
 
 /**
@@ -99,11 +100,11 @@ export default function ForgotPassword() {
           </div>
           <div className="form-group">
             <label>NEW PASSWORD</label>
-            <input type="password" value={newPassword} onChange={(e) => setNewPassword(e.target.value)} placeholder="••••••••" required />
+            <PasswordField value={newPassword} onChange={(e) => setNewPassword(e.target.value)} placeholder="••••••••" required iconColor="rgba(255,255,255,0.65)" />
           </div>
           <div className="form-group">
             <label>CONFIRM NEW PASSWORD</label>
-            <input type="password" value={confirmPassword} onChange={(e) => setConfirmPassword(e.target.value)} placeholder="••••••••" required />
+            <PasswordField value={confirmPassword} onChange={(e) => setConfirmPassword(e.target.value)} placeholder="••••••••" required iconColor="rgba(255,255,255,0.65)" />
           </div>
           {error && <div className="error-text">{error}</div>}
           <button type="submit" className="btn btn-gold" style={{ width: "100%", justifyContent: "center", marginTop: 8 }} disabled={submitting}>

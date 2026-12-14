@@ -3,6 +3,7 @@ import Stage4Assessment from '../wizard/Stage4Assessment.jsx';
 import Stage5VideoPitch from '../wizard/Stage5VideoPitch.jsx';
 import Stage6LiveCharts from '../wizard/Stage6LiveCharts.jsx';
 import PracticeActivity from './PracticeActivity.jsx';
+import OtherDomainExperience from './OtherDomainExperience.jsx';
 import { getStage, isExperiencedCandidate, isLiveChartExemptDomain } from '../../data/wizardStages';
 import { careerReadinessStatus, experiencedJobAccess, CAREER_READINESS_LABEL, CAREER_READINESS_LABEL_EXPERIENCED } from '../../utils/careerReadiness.js';
 import './CareerReadiness.css';
@@ -127,6 +128,8 @@ export default function CareerReadiness({ candidate, initialSub, onProfileChange
     { key: 'assessment', label: 'Assessment', icon: 'fa-clipboard-list', item: itemFor('assessment') },
     { key: 'video', label: 'Communication & Video', icon: 'fa-video', item: itemFor('video') },
     { key: 'live', label: exempt ? 'Practice Activity' : 'Live Chart', icon: exempt ? 'fa-dumbbell' : 'fa-laptop-code', item: itemFor('live') },
+    // Optional: previous work in other domains. Not part of careerReadinessStatus, so it never gates jobs.
+    { key: 'otherexp', label: 'Previous Work Experience', icon: 'fa-briefcase', item: { required: false, done: (candidate?.otherDomainExperience?.entries || []).length > 0 } },
   ];
 
   return (
@@ -152,6 +155,7 @@ export default function CareerReadiness({ candidate, initialSub, onProfileChange
       <div className="cr-stage">
         {sub === 'assessment' && <Stage4Assessment {...stageProps(4)} onSaveExit={onExit} />}
         {sub === 'video' && <Stage5VideoPitch {...stageProps(5)} />}
+        {sub === 'otherexp' && <OtherDomainExperience candidate={candidate} onSaved={handleSaved} />}
         {sub === 'live' && (exempt ? <PracticeActivity domain={candidate?.stage2?.domain} /> : <Stage6LiveCharts {...stageProps(6)} />)}
       </div>
     </div>

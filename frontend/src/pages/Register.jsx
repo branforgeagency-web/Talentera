@@ -4,6 +4,7 @@ import { useAuth } from "../context/AuthContext.jsx";
 import { startOtpWidget } from "../utils/msg91Widget.js";
 import api from "../api/client";
 import ForgotPasswordModal from "../components/ForgotPasswordModal.jsx";
+import PasswordField from "../components/PasswordField.jsx";
 import { dashboardPathFor } from "../utils/candidateType.js";
 
 export default function Register() {
@@ -380,13 +381,13 @@ export default function Register() {
             >
               PASSWORD <span style={{ textTransform: "none", letterSpacing: 0, fontWeight: 400, color: "rgba(255,255,255,0.4)" }}>(min 6 chars)</span>
             </label>
-            <input
-              type="password"
+            <PasswordField
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               minLength={6}
               placeholder="••••••••"
               required
+              iconColor="rgba(255,255,255,0.65)"
               style={{
                 width: "100%",
                 padding: "12px 14px",

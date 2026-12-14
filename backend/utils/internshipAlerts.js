@@ -62,7 +62,11 @@ async function notifyOne(candidate, job) {
       to: candidate.email,
       toName: candidate.stage1?.fullName,
       subject: `Internship: ${job.title} - ${job.companyName}`,
-      html: wrapEmailTemplate("Internship opportunity for you", body, { cta: { label: "View & Apply", url: `${appUrl()}/jobs` }, preheader: `${job.companyName} internship` }),
+      html: wrapEmailTemplate("Internship opportunity for you", body, {
+        cta: { label: "View & Apply", url: `${appUrl()}/jobs` },
+        preheader: `${job.companyName} internship`,
+        footerNote: job.companyEmail ? `Posted by ${esc(job.companyName)}. Replies go directly to ${esc(job.companyEmail)}.` : undefined,
+      }),
       fromName: job.companyName ? `${job.companyName} via Talentera` : undefined,
       replyTo: job.companyEmail || undefined,
       replyToName: job.companyName || undefined,

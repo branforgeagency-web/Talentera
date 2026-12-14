@@ -2979,6 +2979,43 @@ router.put("/manual-resume", async (req, res) => {
   }
 });
 
+// PUT /api/candidate/other-domain-experience - fresher's optional previous work experience in other domains.
+// Every field is optional and it never affects job access or the verification score.
+const OTHER_DOMAIN_FIELDS = [
+  "companyName", "designation", "secondaryDomain", "secondaryPreviousCurrentDomain", "secondarySpecialtyHandled",
+  "secondaryUsHealthcareExperience", "secondaryDomesticInternationalProcess", "secondaryClientPayerProviderExposure",
+  "secondarySoftwareToolsUsed", "secondaryYearsInDomain", "rolesResponsibilities",
+];
+router.put("/other-domain-experience", async (req, res) => {
+  try {
+    const raw = Array.isArray(req.body?.entries) ? req.body.entries.slice(0, 10) : [];
+    const clean = (v) => String(v ?? "").trim().slice(0, 2000);
+    const entries = raw
+      .map((e) => {
+        const out = {};
+        OTHER_DOMAIN_FIELDS.forEach((k) => {
+          const v = e?.[k];
+          if (Array.isArray(v)) {
+            const list = v.map(clean).filter(Boolean).slice(0, 50);
+            if (list.length) out[k] = list;
+          } else if (clean(v)) out[k] = clean(v);
+        });
+        return out;
+      })
+      .filter((e) => Object.keys(e).length > 0);
+
+    const candidate = await Candidate.findById(req.candidateId);
+    if (!candidate) return res.status(404).json({ message: "Candidate profile not found." });
+    candidate.otherDomainExperience = { entries, updatedAt: new Date() };
+    candidate.markModified("otherDomainExperience");
+    await candidate.save();
+    res.json({ success: true, candidate });
+  } catch (err) {
+    logger.error(`Save other-domain experience error: ${err.message}`);
+    res.status(500).json({ message: err.message || "Failed to save previous work experience." });
+  }
+});
+
 // PUT /api/candidate/resume-template - switch between 12+ verified resume templates
 router.put("/resume-template", async (req, res) => {
   const { template } = req.body;
