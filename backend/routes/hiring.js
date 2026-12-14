@@ -85,12 +85,22 @@ function candidateSummary(c) {
   };
 }
 
+// An assessment the candidate never really took: the deadline passed without starting it, or the time ran
+// out with not a single answer saved (older records were auto-graded 0% and rejected - shown as not attempted).
+function examAttemptState(ex) {
+  if (!ex || !ex.allocatedAt) return {};
+  const noAnswers = !ex.answers || Object.keys(ex.answers).length === 0;
+  const notAttempted = Boolean(ex.notAttempted) || Boolean(ex.completedAt && noAnswers && !Number(ex.correct) && !Number(ex.score) && (ex.source === "talentera" || ex.source === "library" || ex.source === "private"));
+  const timeExpired = notAttempted || ex.status === "expired" || Boolean(!ex.startedAt && !ex.completedAt && ex.expiresAt && new Date(ex.expiresAt) < new Date());
+  return { notAttempted, timeExpired };
+}
+
 // Never leak the candidate's answers / raw proctor payload to the company list.
 function shapeApp(app, titles) {
   const h = app.hiring || {};
   const c = app.candidateId && app.candidateId._id ? app.candidateId : null;
   const cs = c ? candidateSummary(c) : { id: app.candidateId, name: "Candidate", city: "", experience: "", specialty: "", talentScore: 0, email: "" };
-  let exam = h.exam ? { ...h.exam, answers: undefined } : null;
+  let exam = h.exam ? { ...h.exam, ...examAttemptState(h.exam), answers: undefined, pool: undefined } : null;
   if (exam) {
     // If candidate was rejected in assessment or overall application is rejected
     if (app.status === "rejected" || h.stage === "rejected" || h.rejection?.round === "exam") {
@@ -2451,7 +2461,7 @@ candidateRouter.get("/", async (req, res) => {
       } catch (e) { progress = null; }
       const company = app.companyId;
       const titles = await jobTitles(company, [app]);
-      const exam = h.exam ? { ...h.exam, answers: undefined, order: undefined, topicBreakdown: h.exam.topicBreakdown || [] } : null;
+      const exam = h.exam ? { ...h.exam, ...examAttemptState(h.exam), answers: undefined, order: undefined, pool: undefined, topicBreakdown: h.exam.topicBreakdown || [] } : null;
       let retake = null;
       if (h.exam && h.exam.completedAt) {
         const ed = h.exam.examId && /^[a-f0-9]{24}$/i.test(String(h.exam.examId)) ? await HiringExam.findById(h.exam.examId).select("retakePolicy").lean() : null;
@@ -2459,7 +2469,7 @@ candidateRouter.get("/", async (req, res) => {
         retake = { canRequest: gate.ok, message: gate.ok ? "" : gate.message, status: (h.exam.retakeRequest && h.exam.retakeRequest.status) || "", attempt: Number(h.exam.attempt) || 1, maxAttempts: Number((ed && ed.retakePolicy && ed.retakePolicy.maxAttempts) || 2) };
       }
       out.push({
-        id: app._id, company: company?.companyName || "Employer", companyLogo: (company && (company.companyLogo || company.logo || company.stage4?.blogo?.docUrl || company.stage2?.logo?.docUrl || company.stage2?.logosquare?.docUrl)) || null, role: titles[app.jobId] || "Role", stage: h.stage, progress,
+        id: app._id, company: company?.companyName || "Employer", companyLogo: (company && (company.companyLogo || company.logo || company.stage4?.blogo?.docUrl || company.stage2?.logo?.docUrl || company.stage2?.logosquare?.docUrl)) || null, role: titles[app.jobId] || "Role", stage: (exam && exam.notAttempted && h.stage === "rejected" && (!h.rejection || h.rejection.round === "exam")) ? "expired" : h.stage, progress,
         exam,
         retake,
         technical: h.technical ? { mode: h.technical.mode, panelName: h.technical.panelName, scheduledAt: h.technical.scheduledAt, meetingLink: h.technical.meetingLink, checkinToken: h.technical.checkinToken, office: h.technical.office, checkedInAt: h.technical.checkedInAt, joinedAt: h.technical.joinedAt || null, interviewCompletedAt: h.technical.interviewCompletedAt || null, documentsToCarry: h.technical.documentsToCarry || "", instructions: h.technical.instructions || "", status: h.technical.status, avgScore: h.technical.avgScore ?? null, decision: h.technical.decision || null, completedAt: h.technical.completedAt || null, cutoffPct: await technicalCutoffFor(app.companyId, app.jobId), scores: (h.technical.scores || []).map((x) => ({ member: x.member, pct: x.pct, notes: x.notes || "", mode: x.mode || "sliders", criteria: x.criteria || {}, qa: x.qa || [] })) } : null,
@@ -2475,6 +2485,13 @@ candidateRouter.get("/", async (req, res) => {
     res.status(500).json({ message: "Could not load your hiring rounds." });
   }
 });
+
+// The question set this candidate actually got. Library exams can switch to the candidate's own domain;
+// that set is drawn once at the first start and frozen on the attempt (e.pool), so resuming shows the
+// same questions and grading uses the same answer key. Older attempts without a pool use the exam's own questions.
+function examPool(e, exam) {
+  return Array.isArray(e && e.pool) && e.pool.length ? e.pool : ((exam && exam.questions) || []);
+}
 
 async function ownApp(req) {
   return Application.findOne({ _id: req.params.id, candidateId: req.candidateId }).populate("candidateId", "email stage1 stage2 rcmDomainSelection specialty");
@@ -2495,10 +2512,10 @@ candidateRouter.post("/exams/:id/start", async (req, res) => {
 
     // Domain-matching for library assessments:
     // If a candidate is a Medical Biller or AR specialist, ensure they receive questions matching their actual domain.
-    let examTitle = exam.title;
-    let questionsPool = exam.questions || [];
+    let examTitle = e.title || exam.title;
+    let questionsPool = examPool(e, exam);
 
-    if (exam.source === "library") {
+    if (exam.source === "library" && !e.startedAt) {
       const cand = app.candidateId || {};
       const candText = [
         cand.stage1?.currentRole,
@@ -2511,7 +2528,7 @@ candidateRouter.post("/exams/:id/start", async (req, res) => {
       ].filter(Boolean).join(" ").toLowerCase();
 
       const isBillingCand = candText.includes("billing") || candText.includes("biller");
-      const isARCand = candText.includes("receivable") || candText.includes("ar") || candText.includes("a/r");
+      const isARCand = /\breceivables?\b|\ba\s*\/?\s*r\b|\bar[\s-]*(calling|caller|follow[\s-]*up|executive|analyst|specialist)\b/.test(candText);
 
       let matchedDomain = null;
       if (isBillingCand && exam.domain !== "Medical Billing") {
@@ -2535,13 +2552,25 @@ candidateRouter.post("/exams/:id/start", async (req, res) => {
       e.proctorFlags = [];
       e.answers = {};
       e.order = buildExamOrder(questionsPool); // every candidate gets their own question + option order
+      if (questionsPool !== (exam.questions || [])) { e.pool = questionsPool; e.title = examTitle; }
       H.audit(app, "Candidate", "Exam started", "");
       app.markModified("hiring");
       await app.save();
     }
     const endsAt = new Date(new Date(e.startedAt).getTime() + (exam.durationMin || 30) * 60000);
     if (endsAt < new Date(Date.now() - 60000)) {
-      // time is up before they came back - grade what was saved
+      // time is up before they came back
+      if (!e.answers || Object.keys(e.answers).length === 0) {
+        // nothing answered: not an attempt - record it as time expired, never as a 0% fail / rejection
+        e.status = "expired";
+        e.notAttempted = true;
+        e.expiredAt = new Date().toISOString();
+        H.audit(app, "System", "Exam time expired", "No answers saved - not attempted");
+        app.markModified("hiring");
+        await app.save();
+        return res.status(400).json({ message: "The time for this assessment ran out before any answer was saved, so it is marked as not attempted. Ask the company to allocate it again." });
+      }
+      // some answers were saved - grade what was saved
       const g = H.gradeExam(questionsPool, toOriginalAnswers(e.order, e.answers || {}));
       await completeExam(app, { ...g, source: "talentera", by: "System (time expired)" });
       return res.status(400).json({ message: "Time is up - your saved answers were submitted." });
@@ -2549,7 +2578,7 @@ candidateRouter.post("/exams/:id/start", async (req, res) => {
     res.json({
       title: examTitle, durationMin: exam.durationMin, endsAt: endsAt.toISOString(), saved: e.answers || {},
       questions: Array.isArray(e.order) && e.order.length
-        ? e.order.map((o) => { const q = questionsPool[o.q] || exam.questions[o.q]; return { topic: q.topic, question: q.question, options: o.opts.map((i) => q.options[i]) }; })
+        ? e.order.filter((o) => questionsPool[o.q]).map((o) => { const q = questionsPool[o.q]; return { topic: q.topic, question: q.question, options: o.opts.map((i) => q.options[i]) }; })
         : questionsPool.map((q) => ({ topic: q.topic, question: q.question, options: q.options })),
     });
   } catch (err) {
@@ -2587,7 +2616,7 @@ candidateRouter.post("/exams/:id/submit", async (req, res) => {
     const exam = await HiringExam.findById(e.examId);
     if (!exam) return res.status(404).json({ message: "The exam is no longer available." });
     const answers = req.body.answers && typeof req.body.answers === "object" ? req.body.answers : (e.answers || {});
-    const g = H.gradeExam(exam.questions, toOriginalAnswers(e.order, answers));
+    const g = H.gradeExam(examPool(e, exam), toOriginalAnswers(e.order, answers));
     const flags = e.proctorFlags || [];
     const result = await completeExam(app, { ...g, source: "talentera", by: "Candidate" });
     res.json({ score: result.score, passed: result.passed, correct: g.correct, total: g.total, topicBreakdown: g.topicBreakdown, cutoffPct: result.cutoffPct, flags: flags.length });

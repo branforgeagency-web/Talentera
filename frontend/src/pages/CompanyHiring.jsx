@@ -348,10 +348,10 @@ export default function CompanyHiring({ embedded = false } = {}) {
                 <div style={{ minWidth: 0 }}><ResultsTab {...common} /></div>
               </div>
             )}
-            {tab === "assessments" && <AssessmentsEvaluations onChanged={load} />}
+            {tab === "assessments" && <><PanelHandledBanner round="Assessments & Evaluations" detail="Assessment evaluations and sign-offs are handled by Panel Members in their Panel Dashboard. Admin can configure tests, manage retakes, and view scores here (read-only)." /><AssessmentsEvaluations onChanged={load} /></>}
             {tab === "technical" && <TechnicalTab {...common} />}
-            {tab === "hr" && <HrTab {...common} />}
-            {tab === "custom" && <ExtraRoundsTab onChanged={load} />}
+            {tab === "hr" && <><PanelHandledBanner round="HR round" detail="HR interviews and the 5-category evaluations are handled by Panel Members in their Panel Dashboard. Admin view is read-only for HR scores; once evaluated by panel, you can enter offer proposal details to forward to Final Approval." /><HrTab {...common} /></>}
+            {tab === "custom" && <><PanelHandledBanner round="Extra rounds" detail="Extra round interviews, scoring, and evaluations are handled by Panel Members in their Panel Dashboard. Admin can schedule dates and view results here (read-only)." /><ExtraRoundsTab onChanged={load} /></>}
             {tab === "approval" && <ApprovalTab {...common} />}
             {tab === "offers" && <OffersTab {...common} />}
             {tab === "employees" && <EmployeesTab {...common} />}
@@ -802,6 +802,8 @@ const EXAM_STATUS_STYLE = {
   Passed: ["#DCFCE7", "#166534"],
   "Below cutoff": ["#FEE2E2", "#B91C1C"],
   Rejected: ["#FEE2E2", "#B91C1C"],
+  "Not attempted": ["#F1F5F9", "#475569"],
+  "Time expired": ["#F1F5F9", "#475569"],
 };
 function examStatus(a) {
   const e = a.exam;
@@ -810,6 +812,10 @@ function examStatus(a) {
   if (!e || !e.allocatedAt) {
     return isRejected ? "Rejected" : "Not allocated";
   }
+
+  // Never started / time ran out with nothing answered - not a fail
+  if (e.notAttempted) return "Not attempted";
+  if (e.timeExpired && !e.completedAt) return "Time expired";
 
   if (e.passed === false || (e.score !== undefined && e.score !== null && e.cutoffPct && e.score < Number(e.cutoffPct))) {
     return "Below cutoff";
@@ -845,7 +851,8 @@ function ResultsTab({ data, apps, act, busy, jobId, reload, setTab }) {
   // Ticked rows in the status table -> "Bulk allocate" once 2 or more are ticked
   const [checked, setChecked] = useState({});
   const [bulkPick, setBulkPick] = useState(null); // { examId, date, time } while the bulk popup is open
-  const canTick = (a) => !a.exam?.completedAt && a.stage !== "rejected" && a.status !== "rejected";
+  // Unfinished exams, plus "not attempted" ones (time ran out with nothing answered) which can be given again
+  const canTick = (a) => Boolean(a.exam?.notAttempted) || (!a.exam?.completedAt && a.stage !== "rejected" && a.status !== "rejected");
   const tickable = list.filter(canTick);
   const tickedIds = tickable.filter((a) => checked[a.id]).map((a) => a.id);
   const openBulk = () => {
@@ -858,7 +865,7 @@ function ResultsTab({ data, apps, act, busy, jobId, reload, setTab }) {
     const deadlineIso = new Date(`${bulkPick.date}T${bulkPick.time}`).toISOString();
     if (new Date(deadlineIso) <= new Date()) { toast("The deadline must be in the future.", "!"); return; }
     const r = await act(
-      () => companyApi.post(`/company/hiring/exams/${bulkPick.examId}/allocate`, { jobId, deadline: deadlineIso, applicationIds: tickedIds }),
+      () => companyApi.post(`/company/hiring/exams/${bulkPick.examId}/allocate`, { jobId, deadline: deadlineIso, applicationIds: tickedIds, reallocate: true }),
       (res) => `Exam allocated to ${res.allocated} of ${tickedIds.length} selected candidate${tickedIds.length === 1 ? "" : "s"}.`
     );
     if (r) { setBulkPick(null); setChecked({}); if (reload) reload(); }
@@ -930,7 +937,7 @@ function ResultsTab({ data, apps, act, busy, jobId, reload, setTab }) {
       )}
       <Card title="Assessment status" right={<Btn kind="ghost" small disabled={busy} onClick={() => act(() => companyApi.post("/company/hiring/exam-gate", { jobId }), (r) => `Cutoff gate re-run on ${r.processed} result(s).`)}>Re-run cutoff gate</Btn>}>
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-          {["Not allocated", "Allocated", "In progress", "Submitted", "Under review", "Evaluated", "Below cutoff", "Rejected"].map((k) => (
+          {["Not allocated", "Allocated", "In progress", "Submitted", "Under review", "Evaluated", "Below cutoff", "Not attempted", "Time expired", "Rejected"].map((k) => (
             <Pill key={k} bg={EXAM_STATUS_STYLE[k][0]} color={EXAM_STATUS_STYLE[k][1]}>{list.filter((a) => examStatus(a) === k).length} {k.toLowerCase()}</Pill>
           ))}
         </div>
@@ -1112,6 +1119,15 @@ function ResultsTab({ data, apps, act, busy, jobId, reload, setTab }) {
   );
 }
 
+function PanelHandledBanner({ round, detail }) {
+  return (
+    <div style={{ background: "#EFF6FF", border: "1px solid #BFDBFE", color: "#1E3A8A", borderRadius: 10, padding: "12px 16px", marginBottom: 14, fontSize: 12.5, lineHeight: 1.5 }}>
+      <strong style={{ display: "block", marginBottom: 2 }}>Handled by Panel Members · Admin view is read-only for evaluations</strong>
+      {detail || `${round} interviews and evaluations are handled by Panel Members from their Panel Dashboard.`}
+    </div>
+  );
+}
+
 // ---------------------------------------------------------------- 4. Technical round
 function TechnicalTab({ data, byStage, sel, toggle, toggleAll, selIds, act, busy, jobId }) {
   const list = byStage.technical || [];
@@ -1119,7 +1135,6 @@ function TechnicalTab({ data, byStage, sel, toggle, toggleAll, selIds, act, busy
   const [when, setWhen] = useState("");
   const [link, setLink] = useState(data.setup?.meetingLink || "");
   const [scoring, setScoring] = useState(null);
-  const [outcomeFor, setOutcomeFor] = useState(null);
   const [resched, setResched] = useState(null); // { app, when, link, mode }
   const saveResched = async () => {
     const r = resched;
@@ -1159,6 +1174,7 @@ function TechnicalTab({ data, byStage, sel, toggle, toggleAll, selIds, act, busy
 
   return (
     <>
+      <PanelHandledBanner round="Technical round" detail="Panel Members conduct technical interviews and submit scores from their Panel Dashboard. Admin can assign panels and schedule interviews here; scoring is read-only." />
       {unassigned.length > 0 && (
         <div
           style={{
@@ -1227,11 +1243,9 @@ function TechnicalTab({ data, byStage, sel, toggle, toggleAll, selIds, act, busy
                 </td>
                 <td style={td}>{(t?.scores || []).length ? <><strong>{t.avgScore}%</strong> avg<div style={{ fontSize: 10.5, color: "#64748B" }}>{t.scores.map((s) => `${s.member} ${s.pct}%`).join(" · ")}</div></> : "—"}</td>
                 <td style={td}>
-                  <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-                    {t?.panelId && !t.interviewCompletedAt && (t.joinedAt || t.checkedInAt || t.attendanceMarkedAt) && <Btn small kind="green" disabled={busy} onClick={() => { if (window.confirm(`Mark ${a.candidate.name}'s technical interview as completed? Scoring unlocks after this.`)) act(() => companyApi.post(`/company/hiring/applications/${a.id}/interview-complete`), "Interview marked completed - you can now score."); }}>Mark interview completed</Btn>}
+                  <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
                     {t?.interviewCompletedAt && <Pill bg="#DCFCE7" color="#166534">Interview completed</Pill>}
-                    {t?.panelId && <Btn small kind="navy" onClick={() => setScoring(a)}>Open scorecard</Btn>}
-                    <Btn small kind="ghost" onClick={() => setOutcomeFor(a)}>Interview outcome</Btn>
+                    {(t?.panelId || (t?.scores || []).length > 0) && <Btn small kind="navy" onClick={() => setScoring(a)}>View panel feedback</Btn>}
                     {t?.panelId && !t.interviewCompletedAt && !(t.scores || []).length && <Btn small kind="ghost" onClick={() => setResched({ app: a, mode: t.mode || "virtual", link: t.meetingLink || "", when: toLocalInput(t.scheduledAt) })}>Reschedule</Btn>}
                   </div>
                   {a.interviewOutcome && <div style={{ marginTop: 4 }}><Pill bg="#FEF3C7" color="#92400E">{OUTCOME_LABELS[a.interviewOutcome]}</Pill></div>}
@@ -1281,7 +1295,6 @@ function TechnicalTab({ data, byStage, sel, toggle, toggleAll, selIds, act, busy
         </Modal>
       )}
       {scoring && <ScorecardModal app={scoring} setup={data.setup} onClose={() => setScoring(null)} act={act} busy={busy} />}
-      {outcomeFor && <OutcomeModal app={outcomeFor} onClose={() => setOutcomeFor(null)} act={act} busy={busy} />}
     </>
   );
 }
@@ -1324,166 +1337,8 @@ function OutcomeModal({ app, onClose, act, busy }) {
   );
 }
 
-const CRITERIA_PRESETS = {
-  "Medical Coding": ["Technical knowledge", "Coding accuracy", "Problem solving", "Communication"],
-  "AR Caller": ["Denial & claim follow-up knowledge", "Calling & negotiation skills", "Payer / insurance knowledge", "Communication & tone", "Process accuracy"],
-  "Medical Biller": ["Billing process knowledge", "Claim submission & scrubbing", "Payment posting accuracy", "Denial handling", "Communication"],
-  "General": ["Role knowledge", "Practical skills", "Problem solving", "Communication"],
-};
-const presetForRole = (role) => {
-  const r = String(role || "").toLowerCase();
-  if (/ar\b|a\/r|caller|accounts receivable/.test(r)) return "AR Caller";
-  if (/bill|claim|payment|charge/.test(r)) return "Medical Biller";
-  if (/cod/.test(r)) return "Medical Coding";
-  return null;
-};
-
 function ScorecardModal({ app, setup, onClose, act, busy }) {
-  const baseCrit = setup?.scorecardCriteria?.length
-    ? setup.scorecardCriteria
-    : CRITERIA_PRESETS["Medical Coding"];
-  const isStock = baseCrit.join("|") === CRITERIA_PRESETS["Medical Coding"].join("|");
-  const rolePreset = isStock ? presetForRole(app.role || app.jobTitle || app.job?.title) : null;
-  // Criteria are editable per candidate: rename, remove, add, or load a role preset. "Save as default" stores them in Setup.
-  const [crit, setCrit] = useState(rolePreset ? CRITERIA_PRESETS[rolePreset] : baseCrit);
-  const [editingCrit, setEditingCrit] = useState(false);
-  const [newCrit, setNewCrit] = useState("");
-
-  // Intelligently find matching panel
-  const panel =
-    (setup?.panels || []).find((p) => String(p._id) === String(app.technical?.panelId)) ||
-    (setup?.panels || []).find((p) => p.name && p.name.toLowerCase() === (app.technical?.panelName || "").toLowerCase()) ||
-    (setup?.panels || []).find((p) => p.isFloater) ||
-    (setup?.panels || [])[0];
-
-  // Gather all known member names across the matched panel, candidate app, and all setup panels
-  const initialMembers = useMemo(() => {
-    const set = new Set();
-    (panel?.members || []).forEach((m) => {
-      const n = typeof m === "string" ? m : m?.name;
-      if (n && n.trim()) set.add(n.trim());
-    });
-    (app.technical?.members || []).forEach((m) => {
-      const n = typeof m === "string" ? m : m?.name;
-      if (n && n.trim()) set.add(n.trim());
-    });
-    (setup?.panels || []).forEach((p) => {
-      (p.members || []).forEach((m) => {
-        const n = typeof m === "string" ? m : m?.name;
-        if (n && n.trim()) set.add(n.trim());
-      });
-    });
-    return Array.from(set);
-  }, [panel, app.technical?.members, setup?.panels]);
-
-  // Panel members with their own login score from their Panel Dashboard; their scores are read-only in this popup.
-  const [lockedNames, setLockedNames] = useState([]);
-  useEffect(() => {
-    let live = true;
-    fetchPanelMembers(false).then((d) => { if (live) setLockedNames((d.members || []).map((m) => String(m.name || "").trim().toLowerCase())); }).catch(() => {});
-    return () => { live = false; };
-  }, []);
-  const isLocked = (n) => lockedNames.includes(String(n || "").trim().toLowerCase());
-  const [membersList, setMembersList] = useState(initialMembers);
-  const [member, setMember] = useState(initialMembers[0] || "");
-  const [isAddingNew, setIsAddingNew] = useState(initialMembers.length === 0);
-  const [customMember, setCustomMember] = useState("");
-  const shownMembers = membersList.filter((m) => !isLocked(m));
-  const lockedShown = membersList.filter((m) => isLocked(m));
-  useEffect(() => {
-    if (lockedNames.length && isLocked(member)) {
-      const next = membersList.find((m) => !isLocked(m)) || "";
-      setMember(next);
-      if (!next) setIsAddingNew(true);
-    }
-  }, [lockedNames]); // eslint-disable-line react-hooks/exhaustive-deps
-  const [scores, setScores] = useState(Object.fromEntries(crit.map((c) => [c, 5])));
-  const renameCrit = (i, label) => {
-    const old = crit[i];
-    setCrit((list) => list.map((x, j) => (j === i ? label : x)));
-    setScores((sc) => { const { [old]: v, ...rest } = sc; return { ...rest, [label]: v ?? 5 }; });
-  };
-  const removeCrit = (i) => { if (crit.length <= 1) return; const old = crit[i]; setCrit((l) => l.filter((_, j) => j !== i)); setScores((sc) => { const { [old]: _drop, ...rest } = sc; return rest; }); };
-  const addCrit = () => {
-    const label = newCrit.trim();
-    if (!label || crit.includes(label) || crit.length >= 12) return;
-    setCrit((l) => [...l, label]); setScores((sc) => ({ ...sc, [label]: 5 })); setNewCrit("");
-  };
-  const loadPreset = (name) => {
-    const list = CRITERIA_PRESETS[name];
-    if (!list) return;
-    setCrit(list); setScores(Object.fromEntries(list.map((c) => [c, 5])));
-  };
-  const cleanCrit = crit.map((x) => x.trim()).filter(Boolean);
-  const saveDefaultCriteria = async () => {
-    await act(() => companyApi.put("/company/hiring/setup", { scorecardCriteria: cleanCrit }), "Scorecard criteria saved as your default.");
-  };
-  // ---- Three scoring modes: "sliders" (drag), "checklist" (10 x 0/1), "qa" (questions & expected answers) ----
-  const [mode, setMode] = useState("sliders");
-  const [chkQs, setChkQs] = useState(() => Array.from({ length: 10 }, (_, i) => (setup?.checklistQuestions || [])[i] || ""));
-  const [chkAns, setChkAns] = useState(Array(10).fill(null));
-  const chkTotal = chkAns.reduce((s, v) => s + (v === 1 ? 1 : 0), 0);
-  const chkAnswered = chkAns.filter((v) => v !== null).length;
-  const [qaItems, setQaItems] = useState(() => (setup?.qaQuestions || []).map((x) => ({ q: x.q, a: x.a, note: "", score: 5 })));
-  const [newQ, setNewQ] = useState("");
-  const [newA, setNewA] = useState("");
-  const [showAnswers, setShowAnswers] = useState({});
-  const addQa = () => {
-    const q = newQ.trim();
-    if (!q || qaItems.length >= 30) return;
-    setQaItems((l) => [...l, { q, a: newA.trim(), note: "", score: 5 }]);
-    setNewQ(""); setNewA("");
-  };
-  const keyFor = (i, text) => `${i + 1}) ${String(text || "").trim() || `Question ${i + 1}`}`.slice(0, 100);
-  const scoreReady = mode === "sliders" ? cleanCrit.length > 0 : mode === "checklist" ? chkAnswered === 10 : qaItems.length > 0;
-  const buildScores = () => {
-    if (mode === "checklist") return Object.fromEntries(chkQs.map((q, i) => [keyFor(i, q), chkAns[i] === 1 ? 10 : 0]));
-    if (mode === "qa") return Object.fromEntries(qaItems.map((x, i) => [keyFor(i, x.q), x.score ?? 5]));
-    return Object.fromEntries(cleanCrit.map((c) => [c, scores[c] ?? 5]));
-  };
-  const saveChecklistDefault = () =>
-    act(() => companyApi.put("/company/hiring/setup", { checklistQuestions: chkQs.map((x) => x.trim()) }), "Checklist questions saved as your default.");
-  const saveQaDefault = () =>
-    act(() => companyApi.put("/company/hiring/setup", { qaQuestions: qaItems.map((x) => ({ q: x.q, a: x.a })) }), "Question bank saved as your default.");
-  const [notes, setNotes] = useState("");
   const [fresh, setFresh] = useState(app.technical);
-
-  useEffect(() => {
-    if (initialMembers.length > 0) {
-      setMembersList((prev) => Array.from(new Set([...prev, ...initialMembers])));
-      if (!member) setMember(initialMembers[0]);
-    }
-  }, [initialMembers]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  const effectiveMember = (isAddingNew ? customMember.trim() : member) || customMember.trim() || member;
-
-  const save = async () => {
-    const scoringName = effectiveMember;
-    if (!scoringName) return;
-    const r = await act(
-      () => companyApi.post(`/company/hiring/applications/${app.id}/technical-score`, {
-        memberName: scoringName,
-        mode,
-        scores: buildScores(),
-        qa: mode === "qa" ? qaItems.map((x) => ({ q: x.q, a: x.a, note: x.note, score: x.score })) : undefined,
-        notes,
-      }),
-      `Score saved for ${scoringName}.`
-    );
-    if (r) {
-      setFresh(r.technical);
-      setNotes("");
-      setChkAns(Array(10).fill(null));
-      setQaItems((l) => l.map((x) => ({ ...x, note: "", score: 5 })));
-      if (!membersList.includes(scoringName)) {
-        setMembersList((prev) => [...prev, scoringName]);
-      }
-      setMember(scoringName);
-      setIsAddingNew(false);
-      setCustomMember("");
-    }
-  };
-
   const attended = Boolean(fresh?.joinedAt || fresh?.checkedInAt || fresh?.attendanceMarkedAt);
   const interviewDone = Boolean(fresh?.interviewCompletedAt);
   const canScore = attended && interviewDone;
@@ -1492,13 +1347,11 @@ function ScorecardModal({ app, setup, onClose, act, busy }) {
     const r = await act(() => companyApi.post(`/company/hiring/applications/${app.id}/mark-attended`), "Attendance recorded.");
     if (r?.technical) setFresh(r.technical);
   };
-
   const markCompleted = async () => {
-    if (!window.confirm(`Confirm that the technical interview with ${app.candidate.name} has finished? Scoring unlocks after this.`)) return;
+    if (!window.confirm(`Confirm that the technical interview with ${app.candidate.name} has finished?`)) return;
     const r = await act(() => companyApi.post(`/company/hiring/applications/${app.id}/interview-complete`), "Interview marked completed.");
     if (r?.technical) setFresh(r.technical);
   };
-
   const [selReason, setSelReason] = useState(fresh?.reasonType === "selection" ? fresh.decisionReason || "" : "");
   const [rejReason, setRejReason] = useState(fresh?.reasonType === "rejection" ? fresh.decisionReason || "" : "");
   const [reasonMsg, setReasonMsg] = useState("");
@@ -1517,262 +1370,25 @@ function ScorecardModal({ app, setup, onClose, act, busy }) {
   };
 
   return (
-    <Modal title={`Panel scorecard · ${app.candidate.name}`} onClose={onClose} width={620}>
+    <Modal title={`Technical feedback (Read-only) · ${app.candidate.name}`} onClose={onClose} width={620}>
       <div style={{ fontSize: 12, color: "#64748B", marginBottom: 12 }}>
-        {app.technical?.panelName || panel?.name || "General Floater Panel"} · {app.technical?.mode || "virtual"} · every member scores live; the average is calculated automatically.
+        {app.technical?.panelName || "Technical Panel"} · {app.technical?.mode || "virtual"} · scores submitted by Panel Members are read-only here.
       </div>
+      <PanelHandledBanner round="Technical round" detail="Panel Members submit technical criteria scores and recommendations from their Panel Dashboard. Admin cannot enter or modify technical scores." />
 
-      {!attended && (
-        <div style={{ background: "#FEF3C7", border: "1px solid #FCD34D", color: "#92400E", borderRadius: 8, padding: "10px 12px", fontSize: 12.5, marginBottom: 12 }}>
-          <strong>Candidate has not attended yet.</strong> Scoring and &ldquo;Save &amp; proceed&rdquo; unlock once they join the video room{app.technical?.mode === "offline" ? " / check in at reception" : ""}. If they attended another way, record it below (it is saved in the audit trail).
-          <div style={{ marginTop: 8 }}><Btn small kind="navy" disabled={busy} onClick={markAttended}>Mark as attended</Btn></div>
+      {(fresh?.scores || []).length === 0 ? (
+        <div style={{ background: "#FEF3C7", border: "1px solid #FCD34D", color: "#92400E", borderRadius: 8, padding: "12px 14px", fontSize: 12.5, marginBottom: 12 }}>
+          <strong>Awaiting panel evaluation.</strong> No panel member has submitted technical feedback yet. Ask the assigned panel member to submit their evaluation from the Panel Dashboard.
         </div>
-      )}
-      {attended && !interviewDone && (
+      ) : !canScore && (
         <div style={{ background: "#EFF6FF", border: "1px solid #BFDBFE", color: "#1E40AF", borderRadius: 8, padding: "10px 12px", fontSize: 12.5, marginBottom: 12 }}>
-          <strong>Interview in progress.</strong> Scores can be entered and submitted only after the technical interview round is marked as completed.
-          <div style={{ marginTop: 8 }}><Btn small kind="green" disabled={busy} onClick={markCompleted}>Mark interview completed</Btn></div>
-        </div>
-      )}
-      {lockedShown.length > 0 && (
-        <div style={{ background: "#F1F5F9", border: "1px solid #E2E8F0", color: "#475569", borderRadius: 8, padding: "8px 10px", fontSize: 12, marginBottom: 10 }}>
-          <strong>{lockedShown.join(", ")}</strong> {lockedShown.length === 1 ? "has" : "have"} a panel login and score{lockedShown.length === 1 ? "s" : ""} from their own Panel Dashboard. Their scores and recommendations are read-only here. Use this form only for interviewers who do not have a login.
-        </div>
-      )}
-      <Field label="SCORING AS (PANEL MEMBER / INTERVIEWER)" style={{ marginBottom: 12 }}>
-        {!isAddingNew && shownMembers.length > 0 ? (
-          <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
-            <select
-              value={member}
-              onChange={(e) => {
-                if (e.target.value === "__add_new__") {
-                  setIsAddingNew(true);
-                  setCustomMember("");
-                } else {
-                  setMember(e.target.value);
-                }
-              }}
-              style={{ ...inputStyle, flex: 1 }}
-            >
-              {shownMembers.map((m) => (
-                <option key={m} value={m}>
-                  {m}
-                </option>
-              ))}
-              <option value="__add_new__">+ Enter new interviewer name...</option>
-            </select>
-            <Btn
-              small
-              kind="ghost"
-              type="button"
-              onClick={() => {
-                setIsAddingNew(true);
-                setCustomMember("");
-              }}
-            >
-              + Add member
-            </Btn>
-          </div>
-        ) : (
-          <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-            <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
-              <input
-                type="text"
-                placeholder="Enter interviewer name (e.g. Priya Sharma, Lead)"
-                value={customMember}
-                onChange={(e) => setCustomMember(e.target.value)}
-                autoFocus
-                style={{ ...inputStyle, flex: 1 }}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter" && customMember.trim()) {
-                    e.preventDefault();
-                    const nm = customMember.trim();
-                    if (!membersList.includes(nm)) setMembersList((prev) => [...prev, nm]);
-                    setMember(nm);
-                    setIsAddingNew(false);
-                  }
-                }}
-              />
-              <Btn
-                small
-                kind="gold"
-                type="button"
-                disabled={!customMember.trim()}
-                onClick={() => {
-                  const nm = customMember.trim();
-                  if (nm) {
-                    if (!membersList.includes(nm)) setMembersList((prev) => [...prev, nm]);
-                    setMember(nm);
-                    setIsAddingNew(false);
-                  }
-                }}
-              >
-                Set name
-              </Btn>
-              {shownMembers.length > 0 && (
-                <Btn small kind="ghost" type="button" onClick={() => setIsAddingNew(false)}>
-                  Cancel
-                </Btn>
-              )}
-            </div>
-            <div style={{ fontSize: 11, color: "#64748B" }}>
-              {shownMembers.length === 0
-                ? "No panel members configured yet. Type your name above to record this evaluation."
-                : "Enter the interviewer name to record this score."}
-            </div>
-          </div>
-        )}
-      </Field>
-
-      <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginBottom: 12 }}>
-        {[["sliders", "1 · Drag to score"], ["checklist", "2 · Yes / No checklist (10)"], ["qa", "3 · Questions & answers"]].map(([k, label]) => (
-          <button
-            key={k}
-            type="button"
-            onClick={() => setMode(k)}
-            style={{
-              border: mode === k ? "1px solid #F5B41A" : "1px solid #CBD5E1",
-              background: mode === k ? "#FFF6E0" : "#fff",
-              color: "#0F172A", borderRadius: 999, padding: "6px 12px", fontSize: 12, fontWeight: 700, cursor: "pointer",
-            }}
-          >{label}</button>
-        ))}
-      </div>
-      {mode === "sliders" && (
-        <>
-      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, marginBottom: 8, flexWrap: "wrap" }}>
-        <div style={{ fontSize: 11, fontWeight: 800, color: "#64748B", letterSpacing: "0.05em" }}>SCORING CRITERIA</div>
-        <div style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
-          {editingCrit && (
-            <select value="" onChange={(e) => loadPreset(e.target.value)} style={{ ...inputStyle, padding: "4px 8px", fontSize: 12 }}>
-              <option value="">Load role template…</option>
-              {Object.keys(CRITERIA_PRESETS).map((k) => <option key={k} value={k}>{k}</option>)}
-            </select>
-          )}
-          <Btn small kind="ghost" type="button" onClick={() => setEditingCrit((v) => !v)}>{editingCrit ? "Done" : "Edit criteria"}</Btn>
-        </div>
-      </div>
-      {editingCrit && (
-        <div style={{ background: "#F8FAFC", border: "1px solid #E2E8F0", borderRadius: 8, padding: 10, marginBottom: 10 }}>
-          {crit.map((c, i) => (
-            <div key={i} style={{ display: "flex", gap: 6, marginBottom: 6 }}>
-              <input value={c} maxLength={60} onChange={(e) => renameCrit(i, e.target.value)} style={{ ...inputStyle, flex: 1 }} />
-              <Btn small kind="ghost" type="button" disabled={crit.length <= 1} onClick={() => removeCrit(i)}>Remove</Btn>
-            </div>
-          ))}
-          <div style={{ display: "flex", gap: 6 }}>
-            <input value={newCrit} maxLength={60} onChange={(e) => setNewCrit(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); addCrit(); } }} placeholder="Add a criterion (e.g. Payer knowledge)" style={{ ...inputStyle, flex: 1 }} />
-            <Btn small kind="gold" type="button" disabled={!newCrit.trim()} onClick={addCrit}>+ Add</Btn>
-          </div>
-          <div style={{ marginTop: 8, display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
-            <Btn small kind="navy" type="button" disabled={busy || cleanCrit.length === 0} onClick={saveDefaultCriteria}>Save as my default</Btn>
-            <span style={{ fontSize: 11, color: "#64748B" }}>Changes apply to this scorecard now; &ldquo;Save as my default&rdquo; also uses them for future candidates.</span>
+          <strong>Panel evaluation recorded.</strong> Confirm interview attendance and completion before advancing to the next round.
+          <div style={{ display: "flex", gap: 8, marginTop: 8, flexWrap: "wrap" }}>
+            {!attended && <Btn small kind="navy" disabled={busy} onClick={markAttended}>Confirm attended</Btn>}
+            {attended && !interviewDone && <Btn small kind="green" disabled={busy} onClick={markCompleted}>Confirm interview completed</Btn>}
           </div>
         </div>
       )}
-      {crit.map((c, ci) => (
-        <div key={ci} style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 8 }}>
-          <div style={{ flex: 1, fontSize: 12.5, fontWeight: 700 }}>{c || "(unnamed)"}</div>
-          <input
-            type="range"
-            min="0"
-            max="10"
-            value={scores[c] ?? 5}
-            onChange={(e) => setScores((s) => ({ ...s, [c]: Number(e.target.value) }))}
-            style={{ width: 170 }}
-          />
-          <strong style={{ width: 26, textAlign: "right" }}>{scores[c] ?? 5}</strong>
-        </div>
-      ))}
-        </>
-      )}
-
-      {mode === "checklist" && (
-        <div style={{ marginBottom: 10 }}>
-          <div style={{ fontSize: 11, fontWeight: 800, color: "#64748B", letterSpacing: "0.05em", marginBottom: 6 }}>10 QUESTIONS · CHOOSE 1 (CORRECT) OR 0 (WRONG)</div>
-          {chkQs.map((q, i) => (
-            <div key={i} style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 6 }}>
-              <span style={{ width: 22, fontSize: 12, fontWeight: 800, color: "#64748B" }}>{i + 1}.</span>
-              <input
-                value={q}
-                maxLength={200}
-                placeholder={`Question ${i + 1} (type the question you asked)`}
-                onChange={(e) => setChkQs((l) => l.map((x, j) => (j === i ? e.target.value : x)))}
-                style={{ ...inputStyle, flex: 1 }}
-              />
-              {[1, 0].map((v) => (
-                <label key={v} style={{ display: "flex", alignItems: "center", gap: 3, fontSize: 12.5, fontWeight: 700, cursor: "pointer" }}>
-                  <input type="radio" name={`chk-${i}`} checked={chkAns[i] === v} onChange={() => setChkAns((l) => l.map((x, j) => (j === i ? v : x)))} />
-                  {v}
-                </label>
-              ))}
-            </div>
-          ))}
-          <div style={{ marginTop: 8, fontSize: 12.5, fontWeight: 800 }}>
-            {chkAns.map((v) => (v === null ? "·" : v)).join(" + ")} = {chkTotal} / 10 {chkAnswered < 10 && <span style={{ color: "#B45309", fontWeight: 600 }}>({10 - chkAnswered} left to answer)</span>}
-          </div>
-          <div style={{ marginTop: 8 }}>
-            <Btn small kind="navy" type="button" disabled={busy || chkQs.every((x) => !x.trim())} onClick={saveChecklistDefault}>Save questions as my default</Btn>
-          </div>
-        </div>
-      )}
-
-      {mode === "qa" && (
-        <div style={{ marginBottom: 10 }}>
-          <div style={{ fontSize: 11, fontWeight: 800, color: "#64748B", letterSpacing: "0.05em", marginBottom: 6 }}>INTERVIEW QUESTIONS &amp; EXPECTED ANSWERS · ADD MORE ANY TIME DURING THE ROUND</div>
-          {qaItems.length === 0 && <div style={{ fontSize: 12, color: "#64748B", marginBottom: 8 }}>No questions yet. Add the questions (and the expected answers) below, then conduct the round and score each answer.</div>}
-          {qaItems.map((x, i) => (
-            <div key={i} style={{ border: "1px solid #E2E8F0", borderRadius: 8, padding: 10, marginBottom: 8, background: "#fff" }}>
-              <div style={{ display: "flex", justifyContent: "space-between", gap: 8 }}>
-                <div style={{ fontSize: 13, fontWeight: 800 }}>{i + 1}. {x.q}</div>
-                <div style={{ display: "flex", gap: 6, flexShrink: 0 }}>
-                  {x.a && <Btn small kind="ghost" type="button" onClick={() => setShowAnswers((m) => ({ ...m, [i]: !m[i] }))}>{showAnswers[i] ? "Hide answer" : "Show answer"}</Btn>}
-                  <Btn small kind="ghost" type="button" onClick={() => setQaItems((l) => l.filter((_, j) => j !== i))}>Remove</Btn>
-                </div>
-              </div>
-              {x.a && showAnswers[i] && (
-                <div style={{ background: "#F0FDF4", border: "1px solid #BBF7D0", color: "#166534", borderRadius: 6, padding: "6px 8px", fontSize: 12, margin: "6px 0", whiteSpace: "pre-wrap" }}>
-                  <strong>Expected answer:</strong> {x.a}
-                </div>
-              )}
-              <div style={{ display: "flex", alignItems: "center", gap: 10, marginTop: 6 }}>
-                <input
-                  value={x.note}
-                  maxLength={600}
-                  placeholder="What the candidate answered (optional)"
-                  onChange={(e) => setQaItems((l) => l.map((y, j) => (j === i ? { ...y, note: e.target.value } : y)))}
-                  style={{ ...inputStyle, flex: 1 }}
-                />
-                <input type="range" min="0" max="10" value={x.score ?? 5} onChange={(e) => setQaItems((l) => l.map((y, j) => (j === i ? { ...y, score: Number(e.target.value) } : y)))} style={{ width: 120 }} />
-                <strong style={{ width: 24, textAlign: "right" }}>{x.score ?? 5}</strong>
-              </div>
-            </div>
-          ))}
-          <div style={{ background: "#F8FAFC", border: "1px dashed #CBD5E1", borderRadius: 8, padding: 10 }}>
-            <input value={newQ} maxLength={300} onChange={(e) => setNewQ(e.target.value)} placeholder="Add a question" style={{ ...inputStyle, width: "100%", marginBottom: 6 }} />
-            <textarea value={newA} maxLength={1000} onChange={(e) => setNewA(e.target.value)} rows={2} placeholder="Expected answer (only the interviewer sees this)" style={{ ...inputStyle, width: "100%", marginBottom: 6 }} />
-            <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-              <Btn small kind="gold" type="button" disabled={!newQ.trim() || qaItems.length >= 30} onClick={addQa}>+ Add question</Btn>
-              <Btn small kind="navy" type="button" disabled={busy || qaItems.length === 0} onClick={saveQaDefault}>Save question bank as my default</Btn>
-            </div>
-          </div>
-        </div>
-      )}
-
-      <Field label="NOTES">
-        <textarea
-          value={notes}
-          onChange={(e) => setNotes(e.target.value)}
-          rows={2}
-          style={{ ...inputStyle, width: "100%" }}
-          placeholder="Evaluation notes, feedback, and discussion..."
-        />
-      </Field>
-      <div style={{ margin: "10px 0" }}>
-        <Btn kind="navy" disabled={busy || !effectiveMember || !canScore || !scoreReady} onClick={save}>
-          Save my score {effectiveMember ? `as ${effectiveMember}` : ""}
-        </Btn>
-      </div>
       {(fresh?.scores || []).length > 0 && (
         <div style={{ background: "#F8FAFC", border: "1px solid #E2E8F0", borderRadius: 8, padding: 10, marginBottom: 12, fontSize: 12 }}>
           {fresh.scores.map((s) => (
@@ -1871,7 +1487,7 @@ function HrTab({ data, byStage, act, busy, jobId }) {
               </td>
               <td style={td}>{a.hr?.offeredCtc ? `${a.hr.offeredCtc} LPA` : "—"}</td>
               <td style={td}>{a.hr?.status === "completed" ? <Pill bg="#DCFCE7" color="#166534">{a.hr.decision}</Pill> : <Pill>pending</Pill>}</td>
-              <td style={td}><div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}><Btn small kind="gold" onClick={() => setForm(a)}>{a.hr?.interview?.scheduledAt ? "Reschedule" : "Schedule interview"}</Btn><Btn small kind="navy" onClick={() => setForm(a)}>HR form</Btn></div></td>
+              <td style={td}><div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}><Btn small kind="gold" onClick={() => setForm(a)}>{a.hr?.interview?.scheduledAt ? "Reschedule" : "Schedule interview"}</Btn><Btn small kind="navy" onClick={() => setForm(a)}>{(a.hr?.panelAssessments || []).length > 0 ? "View HR scorecard & offer" : "View HR scorecard"}</Btn></div></td>
             </tr>
           ))}
         </Table>
@@ -1994,8 +1610,9 @@ function HrFormModal({ app, onClose, act, busy }) {
     if (r) onClose();
   };
   return (
-    <Modal title={`HR round · ${app.candidate.name}`} onClose={onClose} width={680}>
+    <Modal title={`HR round (Panel scorecard · Read-only) · ${app.candidate.name}`} onClose={onClose} width={680}>
       <div style={{ fontSize: 12, color: "#64748B", marginBottom: 10 }}>Round 1: {app.exam?.score ?? "—"}% · Round 2: {app.technical?.avgScore ?? "—"}%{app.technical?.scores?.length ? ` (${app.technical.scores.map((s) => s.member).join(", ")})` : ""}</div>
+      <PanelHandledBanner round="HR round" detail={lockPa ? "Panel Member scores and HR interview answers below are read-only. Enter offer proposal & BGV details below to forward to Final Approval." : "HR round interviews and the 5-category evaluations are handled by Panel Members in their Panel Dashboard. Waiting for a panel member to submit their HR scorecard before Admin can forward to Final Approval."} />
       <EducationDocsBox info={eduInfo} loading={eduLoading} />
       <PanelInterviewerPicker appId={app.id} stage="hr" />
       {lockPa && (
@@ -2042,47 +1659,41 @@ function HrFormModal({ app, onClose, act, busy }) {
         </div>
       </div>
       <div style={{ background: "#EFF6FF", border: "1px solid #BFDBFE", borderRadius: 10, padding: 12, marginBottom: 14 }}>
-        <div style={{ fontSize: 12, fontWeight: 800, color: "#1E3A8A", marginBottom: 6 }}>1 · BEFORE THE INTERVIEW · QUESTIONS</div>
-        <div style={{ fontSize: 12.5, color: "#334155", marginBottom: 8 }}>The 5 standard HR categories below are fixed by Talentera and are mandatory. You may add <strong>one manual question</strong> of your own (optional).</div>
+        <div style={{ fontSize: 12, fontWeight: 800, color: "#1E3A8A", marginBottom: 6 }}>1 · INTERVIEW QUESTIONS (READ-ONLY)</div>
+        <div style={{ fontSize: 12.5, color: "#334155", marginBottom: 8 }}>The 5 standard HR categories below are mandatory and evaluated by the Panel Member in their Panel Dashboard.</div>
         <ol style={{ margin: "0 0 10px 18px", padding: 0, fontSize: 13 }}>{cats.map((c) => <li key={c.id}>{c.title}</li>)}</ol>
-        <Field label="MANUAL QUESTIONS (OPTIONAL, UP TO 5)">
+        <Field label="MANUAL QUESTIONS">
           <div style={{ display: "grid", gap: 6 }}>
             {manualList.map((q, i) => (
               <div key={i} style={{ display: "flex", gap: 6 }}>
-                <input value={q} maxLength={300} onChange={(e) => setManualList((l) => l.map((x, j) => (j === i ? e.target.value : x)))} placeholder={i === 0 ? "e.g. Are you open to a 6-month contract-to-hire?" : "Another question"} style={{ ...inputStyle, width: "100%" }} />
-                {manualList.length > 1 && <Btn small kind="ghost" onClick={() => { setManualList((l) => l.filter((_, j) => j !== i)); setManualAs((l) => l.filter((_, j) => j !== i)); }}>Remove</Btn>}
+                <input disabled value={q} maxLength={300} placeholder="None added" style={{ ...inputStyle, width: "100%", background: "#F8FAFC" }} />
               </div>
             ))}
-            {manualList.length < 5 && <div><Btn small kind="ghost" onClick={() => setManualList((l) => [...l, ""])}>+ Add another question</Btn></div>}
           </div>
         </Field>
-        <div style={{ display: "flex", alignItems: "center", gap: 10, marginTop: 10 }}>
-          <Btn small kind="navy" disabled={busy} onClick={saveManual}>{manualSaved ? "Update questions" : "Save questions & start interview"}</Btn>
-          {manualSaved && <span style={{ fontSize: 11.5, color: "#166534", fontWeight: 700 }}>Questions ready</span>}
-        </div>
       </div>
       <div style={{ background: "#FFFBEB", border: "1px solid #FDE68A", borderRadius: 10, padding: 12, marginBottom: 14 }}>
-        <div style={{ fontSize: 12, fontWeight: 800, color: "#92400E", marginBottom: 8 }}>2 · INTERVIEW · RECORD ANSWERS &amp; MARK EACH QUESTION (0-10)</div>
+        <div style={{ fontSize: 12, fontWeight: 800, color: "#92400E", marginBottom: 8 }}>2 · PANEL INTERVIEW SCORECARD (0-10 · READ-ONLY FOR ADMIN)</div>
         {cats.map((c, i) => {
           const a = ans[c.id] || {};
-          const sel = (k, opts) => (<select disabled={lk} value={a[k]} onChange={(e) => setA(c.id, k, e.target.value)} style={{ ...inputStyle, width: "100%" }}><option value="">Select…</option>{opts.map((o) => <option key={o} value={o}>{o}</option>)}</select>);
+          const sel = (k, opts) => (<select disabled value={a[k]} style={{ ...inputStyle, width: "100%", background: "#F8FAFC" }}><option value="">Select…</option>{opts.map((o) => <option key={o} value={o}>{o}</option>)}</select>);
           return (
             <div key={c.id} style={{ marginBottom: 14, paddingBottom: 12, borderBottom: "1px dashed #FCD34D" }}>
               <div style={{ fontSize: 13.5, fontWeight: 800, color: "#0A1F3D" }}>{i + 1}. {c.title}</div>
               <div style={{ fontSize: 12, color: "#475569", margin: "2px 0 6px" }}>{c.prompt}</div>
               <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 8 }}>
                 {c.id === "salary" && <>
-                  <Field label="CURRENT CTC (LPA)"><input type="number" min="0" step="0.1" disabled={lk} value={a.currentCtc} onChange={(e) => setA(c.id, "currentCtc", e.target.value)} style={{ ...inputStyle, width: "100%" }} /></Field>
-                  <Field label="EXPECTED CTC (LPA)"><input type="number" min="0" step="0.1" disabled={lk} value={a.expectedCtc} onChange={(e) => setA(c.id, "expectedCtc", e.target.value)} style={{ ...inputStyle, width: "100%" }} /></Field>
-                  <Field label="CTC YOU WILL OFFER (LPA)"><input type="number" min="0" step="0.1" value={a.offeredCtc} onChange={(e) => setA(c.id, "offeredCtc", e.target.value)} style={{ ...inputStyle, width: "100%" }} /></Field>
+                  <Field label="CURRENT CTC (LPA)"><input type="number" min="0" step="0.1" disabled value={a.currentCtc} style={{ ...inputStyle, width: "100%", background: "#F8FAFC" }} /></Field>
+                  <Field label="EXPECTED CTC (LPA)"><input type="number" min="0" step="0.1" disabled value={a.expectedCtc} style={{ ...inputStyle, width: "100%", background: "#F8FAFC" }} /></Field>
+                  <Field label="CTC YOU WILL OFFER (LPA)"><input type="number" min="0" step="0.1" disabled={!lockPa} value={a.offeredCtc} onChange={(e) => setA(c.id, "offeredCtc", e.target.value)} style={{ ...inputStyle, width: "100%" }} /></Field>
                 </>}
                 {c.id === "relocation" && <Field label="WILLING TO RELOCATE?">{sel("relocation", c.options)}</Field>}
                 {c.id === "shift" && <Field label="SHIFT PREFERENCE">{sel("shift", c.options)}</Field>}
-                {c.id === "notice" && <Field label="NOTICE PERIOD (DAYS)"><input type="number" min="0" max="365" disabled={lk} value={a.noticeDays} onChange={(e) => setA(c.id, "noticeDays", e.target.value)} placeholder="0 = immediate" style={{ ...inputStyle, width: "100%" }} /></Field>}
-                <Field label="MARKS (0-10) *"><input type="number" min="0" max="10" step="0.5" disabled={lk} value={a.score} onChange={(e) => setA(c.id, "score", e.target.value)} style={{ ...inputStyle, width: "100%" }} /></Field>
+                {c.id === "notice" && <Field label="NOTICE PERIOD (DAYS)"><input type="number" min="0" max="365" disabled value={a.noticeDays} placeholder="0 = immediate" style={{ ...inputStyle, width: "100%", background: "#F8FAFC" }} /></Field>}
+                <Field label="MARKS (0-10) · PANEL"><input type="number" min="0" max="10" step="0.5" disabled value={a.score} style={{ ...inputStyle, width: "100%", background: "#F8FAFC" }} /></Field>
               </div>
               <div style={{ fontSize: 11, color: "#92400E", margin: "2px 0 4px" }}>Marking guide: {c.guide}</div>
-              <input disabled={lk} value={a.remarks} onChange={(e) => setA(c.id, "remarks", e.target.value)} placeholder="Remarks / candidate's answer (optional)" style={{ ...inputStyle, width: "100%" }} />
+              <input disabled value={a.remarks} placeholder="Panel member remarks (read-only)" style={{ ...inputStyle, width: "100%", background: "#F8FAFC" }} />
             </div>
           );
         })}
@@ -2090,8 +1701,8 @@ function HrFormModal({ app, onClose, act, busy }) {
           <div key={i} style={{ marginBottom: 6 }}>
             <div style={{ fontSize: 13.5, fontWeight: 800, color: "#0A1F3D" }}>{cats.length + 1 + manualList.slice(0, i).filter((x) => String(x || "").trim()).length}. {String(q).trim()} <span style={{ fontSize: 10.5, color: "#92400E" }}>MANUAL</span></div>
             <div style={{ display: "grid", gridTemplateColumns: "140px 1fr", gap: 8, marginTop: 6 }}>
-              <Field label="MARKS (0-10) *"><input type="number" min="0" max="10" step="0.5" disabled={lk} value={manualAt(i).score} onChange={(e) => setManualA(i, "score", e.target.value)} style={{ ...inputStyle, width: "100%" }} /></Field>
-              <Field label="REMARKS"><input disabled={lk} value={manualAt(i).remarks} onChange={(e) => setManualA(i, "remarks", e.target.value)} style={{ ...inputStyle, width: "100%" }} /></Field>
+              <Field label="MARKS (0-10) · PANEL"><input type="number" min="0" max="10" step="0.5" disabled value={manualAt(i).score} style={{ ...inputStyle, width: "100%", background: "#F8FAFC" }} /></Field>
+              <Field label="REMARKS"><input disabled value={manualAt(i).remarks} style={{ ...inputStyle, width: "100%", background: "#F8FAFC" }} /></Field>
             </div>
           </div>
         ) : null))}
@@ -2134,11 +1745,16 @@ function HrFormModal({ app, onClose, act, busy }) {
       </div>
       <Field label="REASON OF SELECTION (TO RECOMMEND HIRE) / REASON OF REJECTION (TO REJECT)" style={{ marginTop: 10 }}><textarea rows={2} value={f.decisionReason} onChange={set("decisionReason")} placeholder="Why is this candidate being selected or rejected?" style={{ ...inputStyle, width: "100%" }} /></Field>
       <Field label="NOTES" style={{ marginTop: 10 }}><textarea rows={2} value={f.notes} onChange={set("notes")} style={{ ...inputStyle, width: "100%" }} /></Field>
+      {!lockPa && (
+        <div style={{ marginTop: 10, background: "#FEF3C7", border: "1px solid #FCD34D", color: "#92400E", borderRadius: 8, padding: "8px 12px", fontSize: 12 }}>
+          <strong>Awaiting Panel Member HR evaluation.</strong> Assign an HR panel member above — once they submit their scorecard in the Panel Dashboard, you can forward the offer details to Final Approval.
+        </div>
+      )}
       {qMsg && <div style={{ marginTop: 8, fontSize: 12, color: "#B91C1C", fontWeight: 700 }}>{qMsg}</div>}
       <div style={{ display: "flex", gap: 8, marginTop: 14 }}>
-        <Btn kind="green" disabled={busy || !f.bgvMethod || !filled} onClick={() => submit("hire")}>Recommend hire</Btn>
-        <Btn kind="ghost" disabled={busy} onClick={() => submit("hold")}>Hold</Btn>
-        <Btn kind="red" disabled={busy} onClick={() => submit("reject")}>Reject</Btn>
+        <Btn kind="green" disabled={busy || !lockPa || !f.bgvMethod || !filled} onClick={() => submit("hire")}>Forward to Final Approval →</Btn>
+        <Btn kind="ghost" disabled={busy || !lockPa} onClick={() => submit("hold")}>Hold</Btn>
+        <Btn kind="red" disabled={busy || !lockPa} onClick={() => submit("reject")}>Reject</Btn>
       </div>
     </Modal>
   );

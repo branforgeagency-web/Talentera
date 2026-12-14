@@ -1642,6 +1642,7 @@ function seededShuffle(list, rand) {
   return arr;
 }
 
+let assessmentSeedChecked = false;
 router.get("/assessment-questions", async (req, res) => {
   try {
     let domain = req.query.domain;
@@ -1650,12 +1651,14 @@ router.get("/assessment-questions", async (req, res) => {
       domain = candidate?.stage2?.domain || "Medical Coding";
     }
 
-    // Auto-seed default assessment questions if database has fewer than 25-per-domain standard (100 total)
-    const count = await AssessmentQuestion.countDocuments();
-    if (count < DEFAULT_ASSESSMENT_QUESTIONS.length && Array.isArray(DEFAULT_ASSESSMENT_QUESTIONS) && DEFAULT_ASSESSMENT_QUESTIONS.length > 0) {
+    // Seed the default assessment questions only into an EMPTY bank, once per server process.
+    // (It used to delete and re-insert the whole bank whenever it held fewer rows than the defaults -
+    // on every candidate's load - which was slow and wiped questions the staff had edited or removed.)
+    if (!assessmentSeedChecked && Array.isArray(DEFAULT_ASSESSMENT_QUESTIONS) && DEFAULT_ASSESSMENT_QUESTIONS.length > 0) {
+      assessmentSeedChecked = true;
       try {
-        await AssessmentQuestion.deleteMany({});
-        await AssessmentQuestion.insertMany(DEFAULT_ASSESSMENT_QUESTIONS, { ordered: false });
+        const count = await AssessmentQuestion.estimatedDocumentCount();
+        if (count === 0) await AssessmentQuestion.insertMany(DEFAULT_ASSESSMENT_QUESTIONS, { ordered: false });
       } catch (e) {
         logger.warn("Auto-seed default assessment questions in candidate route notice:", e.message);
       }

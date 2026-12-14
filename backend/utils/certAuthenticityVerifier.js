@@ -118,6 +118,44 @@ function isDummyPattern(memberId) {
   const isSeqDesc = "9876543210".includes(clean);
   if (isSeqAsc || isSeqDesc) return true;
 
+  if (/^\d{6,}$/.test(clean) && isKeyboardOrStepPattern(clean)) return true;
+
+  return false;
+}
+
+// Keypad / keyboard walks and simple number patterns people type instead of a real ID
+// (e.g. 78945612 = 789-456-12 on a number pad, 12121212, 13579135, 11223344).
+const KEYPAD_WALKS = [
+  "789456123", "321654987", "123456789", "987654321", "147258369", "963852741",
+  "741852963", "369258147", "159357", "753951", "7894561230", "1234567890",
+];
+function isKeyboardOrStepPattern(id) {
+  const d = String(id);
+  // 6+ consecutive characters taken from a keypad walk (forwards or wrapped once)
+  for (const w of KEYPAD_WALKS) {
+    const ring = w + w;
+    for (let len = Math.min(d.length, w.length); len >= 6; len--) {
+      for (let i = 0; i + len <= d.length; i++) {
+        if (len === d.length || len >= d.length - 2) {
+          if (ring.includes(d.slice(i, i + len))) return true;
+        }
+      }
+    }
+  }
+  // Repeating block (1212..., 123123..., 12341234)
+  for (let k = 1; k <= 4; k++) {
+    if (d.length % k === 0 && d.length / k >= 2 && d.slice(0, k).repeat(d.length / k) === d && d.length >= 6) return true;
+  }
+  // Pairs of the same digit (11223344)
+  if (d.length % 2 === 0 && /^(?:(\d)\1)+$/.test(d)) {
+    const steps = [];
+    for (let i = 2; i < d.length; i += 2) steps.push(Number(d[i]) - Number(d[i - 2]));
+    if (steps.every((x) => x === steps[0])) return true;
+  }
+  // Constant step (13579..., 2468..., 9753...)
+  const diffs = [];
+  for (let i = 1; i < d.length; i++) diffs.push((Number(d[i]) - Number(d[i - 1]) + 10) % 10);
+  if (diffs.every((x) => x === diffs[0])) return true;
   return false;
 }
 
@@ -193,6 +231,21 @@ async function verifyCredentialUrl(certUrl) {
   } catch (err) {
     logger.warn(`Cert URL live verification failed for ${trimmed}: ${err.message}`);
     const is404 = err.response && err.response.status === 404;
+    if (!is404 || isOfficialDomain) {
+      // Blocked (403/429), timed out, or an official site that refuses automated checks - not evidence of a fake.
+      return {
+        provided: true,
+        reachable: false,
+        statusCode: err.response ? err.response.status : null,
+        domain: hostname,
+        isOfficialDomain,
+        isFake: false,
+        unverified: true,
+        message: isOfficialDomain
+          ? `${hostname} does not allow automatic checks. Talentera staff will open the link to confirm it.`
+          : "The link could not be opened automatically. Talentera staff will check it.",
+      };
+    }
     return {
       provided: true,
       reachable: false,
@@ -310,12 +363,19 @@ async function verifyCertAuthenticity({
   let trustScore = 50;
   let badge = "PENDING AUDIT";
 
-  if (!checks.format.valid || !checks.pattern.clean || !checks.duplicate.clean || (urlCheckResult.provided && urlCheckResult.isFake)) {
+  if (!checks.format.valid || !checks.pattern.clean || (urlCheckResult.provided && urlCheckResult.isFake)) {
     verdict = "FAKE";
     isFake = true;
     isReal = false;
     trustScore = Math.max(0, 20 - reasons.length * 10);
     badge = "FAKE · INVALID CREDENTIAL";
+  } else if (!checks.duplicate.clean) {
+    verdict = "NEEDS_AUDIT";
+    isReal = false;
+    isFake = false;
+    trustScore = 40;
+    badge = "DUPLICATE ID · STAFF REVIEW";
+    reasons.push("Talentera staff will check which account this credential belongs to. Upload your certificate to speed this up.");
   } else if (urlCheckResult.provided && urlCheckResult.reachable && urlCheckResult.isOfficialDomain) {
     verdict = "REAL";
     isReal = true;
@@ -338,8 +398,9 @@ async function verifyCertAuthenticity({
     isReal = false;
     isFake = false;
     trustScore = 72;
-    badge = "FORMAT VALID · PENDING PROOF";
-    reasons.push("Member ID format complies with official standards and is unique.");
+    badge = "NOT VERIFIED YET · PROOF NEEDED";
+    reasons.push("The ID has a valid format and is not used by another account - but a format check cannot prove the credential is genuine.");
+    if (urlCheckResult.unverified) reasons.push(urlCheckResult.message);
     reasons.push("Add an official verification link or upload certificate document to reach 100% verified status.");
   }
 
@@ -354,7 +415,7 @@ async function verifyCertAuthenticity({
         ? `Credential verified as genuine (${trustScore}% trust score).`
         : verdict === "FAKE"
         ? "Credential could not be confirmed as genuine. Check flagged issues below."
-        : "Format verified. Credential pending official URL verification or staff document audit.",
+        : "Not verified yet. The ID format is valid, but it still needs your credential link or certificate, checked against the official registry.",
     reasons,
     checks,
     body: cleanBody,

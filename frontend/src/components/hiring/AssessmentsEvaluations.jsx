@@ -126,7 +126,7 @@ export default function AssessmentsEvaluations({ onChanged }) {
           <td>{x.attempts}</td>
           {evalCol && <td><Pill bg={(EVAL[x.evaluation] || EVAL["Not submitted"])[0]} color={(EVAL[x.evaluation] || EVAL["Not submitted"])[1]}>{x.evaluation}</Pill>{x.evaluatedBy && <div style={{ fontSize: 11, color: "#64748B" }}>by {x.evaluatedBy}</div>}</td>}
           <td>{pendingMode ? (x.startedAt ? "In progress" : "Not started") : fmtDate(x.completedAt)}</td>
-          <td>{x.evaluation === "Pending evaluation" && <button type="button" className="ac-btn pri" disabled={busy} onClick={() => evaluate(x)}><Icon name="check" size={13} /> Mark evaluated</button>}</td>
+          <td><span style={{ fontSize: 11.5, color: x.evaluation === "Pending evaluation" ? "#B45309" : "#94A3B8" }}>{x.evaluation === "Pending evaluation" ? "Pending panel evaluation" : "View-only"}</span></td>
         </tr>))}</tbody>
     </table></div>
   ));

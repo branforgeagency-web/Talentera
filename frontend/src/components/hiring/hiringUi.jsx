@@ -11,6 +11,7 @@ export const STAGE_META = {
   offered: { label: "Offered", bg: "#DCFCE7", color: "#166534" },
   hold: { label: "On hold", bg: "#FEF9C3", color: "#854D0E" },
   rejected: { label: "Rejected", bg: "#FEE2E2", color: "#B91C1C" },
+  expired: { label: "Time expired", bg: "#F1F5F9", color: "#475569" },
 };
 
 export function StageBadge({ stage }) {

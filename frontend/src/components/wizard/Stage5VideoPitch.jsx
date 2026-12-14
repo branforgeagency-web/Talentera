@@ -1821,49 +1821,6 @@ export default function Stage5VideoPitch({ stage, existingData, candidate, onSav
             </div>
           )}
 
-          {/* ACTIVE RETAKE NOTIFICATION BANNER */}
-          {retakeRequest && retakeRequest.status === "PENDING" && (
-            <div
-              style={{
-                background: "linear-gradient(90deg, #EEF2FF, #F5F8FF)",
-                border: "1.5px solid #1A4FB8",
-                borderRadius: 12,
-                padding: "12px 18px",
-                display: "flex",
-                alignItems: "center",
-                gap: 12,
-                marginBottom: 18,
-                boxShadow: "0 2px 8px rgba(26,79,184,0.08)",
-              }}
-            >
-              <div style={{ fontSize: 20 }}></div>
-              <div style={{ flex: 1 }}>
-                <div style={{ fontSize: 13, fontWeight: 800, color: "#1A4FB8" }}>
-                  Active Retake Request Pending Employee Review
-                </div>
-                <div style={{ fontSize: 11.5, color: "#3A425A", marginTop: 2 }}>
-                  Your request for a Stage 5 Video Pitch retake is under review by Talentera staff. Reason: <i>"{retakeRequest.reason}"</i>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => setShowRetakeModal(true)}
-                style={{
-                  background: "#1A4FB8",
-                  color: "#FFFFFF",
-                  border: "none",
-                  padding: "6px 14px",
-                  borderRadius: 6,
-                  fontSize: 11.5,
-                  fontWeight: 800,
-                  cursor: "pointer",
-                }}
-              >
-                View Status
-              </button>
-            </div>
-          )}
-
           {/* HOW STAGE 05 WORKS CARD */}
           <div style={{ background: "#FFFFFF", borderRadius: 16, padding: "24px 26px", boxShadow: "0 2px 10px rgba(15,27,61,.05)", marginBottom: 18, border: "1px solid #E5E7EB" }}>
             <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
@@ -2475,24 +2432,8 @@ export default function Stage5VideoPitch({ stage, existingData, candidate, onSav
                 )}
                 <p style={{ fontSize: 13, color: "#475569", maxWidth: 460, margin: "0 auto 16px", lineHeight: 1.6 }}>
                   All 5 questions have been recorded and evaluated. Under Talentera's single-attempt policy you can't
-                  re-record this yourself - if you need a retake, contact Talentera staff using the button below.
+                  re-record this yourself - if you need a retake, use “Request Retake” right below your results.
                 </p>
-                <button
-                  type="button"
-                  onClick={() => setShowRetakeModal(true)}
-                  style={{
-                    background: "var(--navy)",
-                    color: "var(--gold)",
-                    border: "none",
-                    padding: "11px 22px",
-                    borderRadius: 10,
-                    fontSize: 13,
-                    fontWeight: 800,
-                    cursor: "pointer",
-                  }}
-                >
-                  Request Retake for Stage 05
-                </button>
                 {isExperienced && (
                   <button
                     type="button"
@@ -2953,6 +2894,49 @@ export default function Stage5VideoPitch({ stage, existingData, candidate, onSav
                 </div>
               )}
             </div>
+
+            {/* ACTIVE RETAKE NOTIFICATION BANNER */}
+            {retakeRequest && retakeRequest.status === "PENDING" && (
+              <div
+                style={{
+                  background: "linear-gradient(90deg, #EEF2FF, #F5F8FF)",
+                  border: "1.5px solid #1A4FB8",
+                  borderRadius: 12,
+                  padding: "12px 18px",
+                  display: "flex",
+                  alignItems: "center",
+                  gap: 12,
+                  marginTop: 24, marginBottom: 0,
+                  boxShadow: "0 2px 8px rgba(26,79,184,0.08)",
+                }}
+              >
+                <div style={{ fontSize: 20 }}></div>
+                <div style={{ flex: 1 }}>
+                  <div style={{ fontSize: 13, fontWeight: 800, color: "#1A4FB8" }}>
+                    Active Retake Request Pending Employee Review
+                  </div>
+                  <div style={{ fontSize: 11.5, color: "#3A425A", marginTop: 2 }}>
+                    Your request for a Stage 5 Video Pitch retake is under review by Talentera staff. Reason: <i>"{retakeRequest.reason}"</i>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowRetakeModal(true)}
+                  style={{
+                    background: "#1A4FB8",
+                    color: "#FFFFFF",
+                    border: "none",
+                    padding: "6px 14px",
+                    borderRadius: 6,
+                    fontSize: 11.5,
+                    fontWeight: 800,
+                    cursor: "pointer",
+                  }}
+                >
+                  View Status
+                </button>
+              </div>
+            )}
 
             {/* ACTION BOTTOM BAR */}
             <div

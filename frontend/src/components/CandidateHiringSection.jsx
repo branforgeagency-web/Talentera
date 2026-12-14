@@ -1,5 +1,7 @@
 import Icon from "./Icon.jsx";
+import { startVoiceDetector } from "../utils/voiceDetector.js";
 import React, { useCallback, useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import api from "../api/client";
 import CompanyLogo from "./CompanyLogo.jsx";
 import { Card, Btn, Pill, StageBadge, Modal, fmtDate, fmtDay } from "./hiring/hiringUi.jsx";
@@ -119,7 +121,7 @@ export default function CandidateHiringSection({ triggerToast, onChanged, profil
                 <tr key={x.id}>
                   <td style={{ padding: "8px", fontWeight: 700 }}>{x.role}</td>
                   <td style={{ padding: "8px" }}><StageBadge stage={x.stage} /></td>
-                  <td style={{ padding: "8px" }}>{x.exam?.completedAt ? `${x.exam.passed ? "Pass" : "Fail"} · ${x.exam.score}%` : x.exam ? "Pending" : "-"}</td>
+                  <td style={{ padding: "8px" }}>{x.exam?.notAttempted ? "Not attempted" : x.exam?.timeExpired ? "Time expired" : x.exam?.completedAt ? `${x.exam.passed ? "Pass" : "Fail"} · ${x.exam.score}%` : x.exam ? "Pending" : "-"}</td>
                   <td style={{ padding: "8px" }}>{x.technical && (x.technical.decision || x.technical.avgScore !== null) ? `${x.technical.decision === "pass" ? "Passed" : x.technical.decision ? "Below cutoff" : "In review"} · ${x.technical.avgScore ?? 0}%` : x.technical ? "Scheduled" : "-"}</td>
                   <td style={{ padding: "8px" }}>{x.hrStatus?.interview ? (x.hrStatus.interview.scheduledAt ? fmtDate(x.hrStatus.interview.scheduledAt) : "Scheduled") : "-"}</td>
                   <td style={{ padding: "8px" }}>{x.hrStatus?.bgv?.label || "-"}</td>
@@ -133,7 +135,7 @@ export default function CandidateHiringSection({ triggerToast, onChanged, profil
         const STEPS = stepsOf(it);
         const idx = stepIndex(it);
         const e = it.exam;
-        const expired = e && e.expiresAt && new Date(e.expiresAt) < new Date() && !e.startedAt && !e.completedAt;
+        const expired = e && !e.completedAt && (e.timeExpired || e.status === "expired" || (e.expiresAt && new Date(e.expiresAt) < new Date() && !e.startedAt));
         const external = e && (e.source === "manual" || e.source === "integration" || String(e.source).startsWith("integration"));
         return (
           <Card key={it.id} style={{ padding: 20, borderRadius: 14, boxShadow: "0 1px 3px rgba(15,23,42,0.06)" }}>
@@ -162,7 +164,7 @@ export default function CandidateHiringSection({ triggerToast, onChanged, profil
                 {external ? (
                   <div style={{ fontSize: 12.5, color: "#475569", marginTop: 4 }}>This assessment is taken outside Talentera - {it.company} will share how. Your result will appear here.</div>
                 ) : expired ? (
-                  <div style={{ fontSize: 12.5, color: "#B91C1C", marginTop: 4 }}>This assessment link expired. Ask {it.company} to allocate it again.</div>
+                  <div style={{ fontSize: 12.5, color: "#475569", marginTop: 4 }}><Pill bg="#F1F5F9" color="#475569">Not attempted · Time expired</Pill> <span style={{ marginLeft: 6 }}>Nothing was recorded against you. Ask {it.company} to allocate it again.</span></div>
                 ) : (
                   <>
                     <div style={{ fontSize: 12.5, color: "#475569", margin: "4px 0 10px" }}>{e.durationMin} minutes · webcam on · one attempt · pass mark {e.cutoffPct}% · {e.startedAt ? "in progress - you can resume" : `complete before ${fmtDate(e.expiresAt)}`}</div>
@@ -172,7 +174,15 @@ export default function CandidateHiringSection({ triggerToast, onChanged, profil
               </div>
             )}
 
-            {e && e.completedAt && (
+            {e && e.completedAt && e.notAttempted && (
+              <div style={{ fontSize: 13, marginBottom: 8 }}>
+                <strong>Assessment result:</strong>{" "}
+                <Pill bg="#F1F5F9" color="#475569">Not attempted · Time expired</Pill>
+                <div style={{ fontSize: 12.5, color: "#475569", marginTop: 6 }}>The time ran out before any answer was saved, so this is not counted as a fail. You can ask {it.company} for another attempt.</div>
+              </div>
+            )}
+
+            {e && e.completedAt && !e.notAttempted && (
               <div style={{ fontSize: 13, marginBottom: 8 }}>
                 <strong>Assessment result:</strong>{" "}
                 <Pill bg={e.passed ? "#DCFCE7" : "#FEE2E2"} color={e.passed ? "#166534" : "#B91C1C"}>{e.passed ? "Pass" : "Fail"}</Pill>
@@ -466,52 +476,14 @@ function ExamRunner({ appId, onDone, toast }) {
     const audioTracks = streamRef.current.getAudioTracks();
     if (!audioTracks || audioTracks.length === 0) return undefined;
 
-    let audioCtx;
-    let analyser;
-    let animId;
-    try {
-      const AudioCtx = window.AudioContext || window.webkitAudioContext;
-      if (!AudioCtx) return undefined;
-      audioCtx = new AudioCtx();
-      const source = audioCtx.createMediaStreamSource(streamRef.current);
-      analyser = audioCtx.createAnalyser();
-      analyser.fftSize = 256;
-      source.connect(analyser);
-
-      const bufferLength = analyser.frequencyBinCount;
-      const dataArray = new Uint8Array(bufferLength);
-      let highVolumeCount = 0;
-
-      const monitorAudio = () => {
-        analyser.getByteFrequencyData(dataArray);
-        let sum = 0;
-        for (let i = 0; i < bufferLength; i++) sum += dataArray[i];
-        const avg = sum / bufferLength;
-
-        // If sustained background noise or talking (above typical ambient floor)
-        if (avg > 35) {
-          highVolumeCount++;
-          if (highVolumeCount > 15) {
-            setVoiceAlert(true);
-            flag("background_voice");
-            clearTimeout(voiceTimeoutRef.current);
-            voiceTimeoutRef.current = setTimeout(() => setVoiceAlert(false), 4500);
-            highVolumeCount = 0;
-          }
-        } else {
-          highVolumeCount = Math.max(0, highVolumeCount - 1);
-        }
-        animId = requestAnimationFrame(monitorAudio);
-      };
-      animId = requestAnimationFrame(monitorAudio);
-    } catch (e) {
-      console.warn("Audio monitoring error:", e);
-    }
-
-    return () => {
-      if (animId) cancelAnimationFrame(animId);
-      if (audioCtx && audioCtx.state !== "closed") audioCtx.close().catch(() => {});
-    };
+    const stop = startVoiceDetector(streamRef.current, (on) => {
+      if (!on) return;
+      setVoiceAlert(true);
+      flag("background_voice");
+      clearTimeout(voiceTimeoutRef.current);
+      voiceTimeoutRef.current = setTimeout(() => setVoiceAlert(false), 4500);
+    });
+    return () => { stop(); clearTimeout(voiceTimeoutRef.current); };
   }, [cam, exam, result, flag]);
 
   // timer
@@ -549,8 +521,7 @@ function ExamRunner({ appId, onDone, toast }) {
 
   const wrap = { position: "fixed", inset: 0, zIndex: 9000, background: "#F8FAFC", overflowY: "auto", padding: "20px 16px" };
 
-  if (result) {
-    return (
+  const pageBody = result ? (
       <div style={wrap}>
         <div style={{ maxWidth: 560, margin: "40px auto", background: "#fff", borderRadius: 14, padding: 28, textAlign: "center", border: "1px solid #E2E8F0" }}>
           <div style={{ fontSize: 44 }}>{result.passed ? <Icon n="target" size="1em" /> : <Icon n="fileText" size="1em" />}</div>
@@ -565,15 +536,12 @@ function ExamRunner({ appId, onDone, toast }) {
               </div>
             ))}
           </div>
-          {recStatus === "saving" && <div style={{ fontSize: 12.5, color: "#1D4ED8", margin: "8px 0" }}>Saving your assessment recording… please keep this page open.</div>}
+          {recStatus === "saving" && <div style={{ fontSize: 12.5, color: "#1D4ED8", margin: "8px 0" }}>Saving your assessment recording… you can wait or return to Hiring Rounds while it finishes uploading.</div>}
           {recStatus === "failed" && <div style={{ fontSize: 12.5, color: "#B91C1C", margin: "8px 0" }}>The recording could not be uploaded. <button type="button" onClick={uploadRecording} style={{ background: "none", border: "none", color: "#1D4ED8", fontWeight: 800, cursor: "pointer", textDecoration: "underline", padding: 0 }}>Try again</button></div>}
-          <Btn kind="navy" disabled={recStatus === "saving"} onClick={onDone}>Back to Hiring Rounds</Btn>
+          <Btn kind="navy" onClick={onDone}>Back to Hiring Rounds</Btn>
         </div>
       </div>
-    );
-  }
-  if (!exam && cam === "denied") {
-    return (
+  ) : !exam && cam === "denied" ? (
       <div style={wrap}>
         <div style={{ maxWidth: 520, margin: "60px auto", background: "#fff", borderRadius: 14, padding: 28, textAlign: "center", border: "1px solid #E2E8F0" }}>
           <div style={{ fontSize: 40 }}><Icon n="camera" /></div>
@@ -585,16 +553,27 @@ function ExamRunner({ appId, onDone, toast }) {
           </div>
         </div>
       </div>
-    );
-  }
-  if (!exam) return <div style={wrap}><div style={{ padding: 60, textAlign: "center", color: "#64748B" }}>{cam === "pending" ? "Allow camera access to begin…" : "Preparing your assessment…"}</div></div>;
+  ) : !exam ? (
+    <div style={wrap}><div style={{ padding: 60, textAlign: "center", color: "#64748B" }}>{cam === "pending" ? "Allow camera access to begin…" : "Preparing your assessment…"}</div></div>
+  ) : !Array.isArray(exam.questions) || exam.questions.length === 0 ? (
+      <div style={wrap}>
+        <div style={{ maxWidth: 520, margin: "60px auto", background: "#fff", borderRadius: 14, padding: 28, textAlign: "center", border: "1px solid #E2E8F0" }}>
+          <h2 style={{ margin: "8px 0", fontSize: 20, fontWeight: 800 }}>This assessment has no questions yet</h2>
+          <div style={{ fontSize: 13.5, color: "#475569", lineHeight: 1.5, margin: "10px 0 18px" }}>Nothing was recorded against you. Please let the company know - they can fix the assessment and allocate it again.</div>
+          <Btn kind="navy" onClick={onDone}>Back to Hiring Rounds</Btn>
+        </div>
+      </div>
+  ) : null;
 
-  const q = exam.questions[cur];
+  if (pageBody) {
+    return typeof document !== "undefined" ? createPortal(pageBody, document.body) : pageBody;
+  }
+  const q = exam.questions[Math.min(cur, exam.questions.length - 1)] || { topic: "", question: "", options: [] };
   const answered = Object.keys(answers).length;
   const mm = String(Math.floor(left / 60)).padStart(2, "0");
   const ss = String(left % 60).padStart(2, "0");
 
-  return (
+  const liveView = (
     <div style={wrap}>
       <div style={{ maxWidth: 820, margin: "0 auto" }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 10, marginBottom: 12 }}>
@@ -637,7 +616,7 @@ function ExamRunner({ appId, onDone, toast }) {
         <div style={{ background: "#fff", border: "1px solid #E2E8F0", borderRadius: 12, padding: 20 }}>
           <div style={{ fontSize: 11, fontWeight: 800, color: "#64748B", marginBottom: 6 }}>QUESTION {cur + 1} OF {exam.questions.length} · {q.topic}</div>
           <div style={{ fontSize: 15.5, fontWeight: 700, lineHeight: 1.5, marginBottom: 14, userSelect: "none" }}>{q.question}</div>
-          {q.options.map((o, i) => (
+          {(q.options || []).map((o, i) => (
             <label key={i} style={{ display: "flex", gap: 10, alignItems: "flex-start", padding: "10px 12px", border: answers[cur] === i ? "2px solid var(--gold)" : "1px solid #CBD5E1", background: answers[cur] === i ? "#FFFBEB" : "#fff", borderRadius: 10, marginBottom: 8, cursor: "pointer", userSelect: "none" }}>
               <input type="radio" name={`q${cur}`} checked={answers[cur] === i} onChange={() => pick(cur, i)} style={{ marginTop: 3 }} />
               <span style={{ fontSize: 14 }}>{o}</span>
@@ -658,4 +637,6 @@ function ExamRunner({ appId, onDone, toast }) {
       </div>
     </div>
   );
+
+  return typeof document !== "undefined" ? createPortal(liveView, document.body) : liveView;
 }

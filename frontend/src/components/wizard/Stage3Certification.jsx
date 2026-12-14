@@ -591,7 +591,12 @@ export default function Stage3Certification({ stage, existingData = {}, candidat
       } else if (res.data.isFake) {
         toast("Suspicious / fake credential pattern detected.", "!");
       } else {
-        toast("Format verified! Pending official URL or document proof.", <i className="fa-solid fa-circle-info" />);
+        toast(
+          /DUPLICATE/.test(res.data.badge || "")
+            ? "This ID is already used on another account. Talentera staff will review it - upload your certificate to speed this up."
+            : "Not verified yet: the ID format is valid, but add your credential link or upload your certificate so it can be confirmed.",
+          <i className="fa-solid fa-circle-info" />
+        );
       }
     } catch (err) {
       console.error("Verification check failed:", err);
@@ -2511,7 +2516,7 @@ export default function Stage3Certification({ stage, existingData = {}, candidat
                   <div style={{ flex: 1 }}>
                     <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 6 }}>
                       <div className="title" style={{ color: "var(--amber)" }}>
-                        FORMAT VALID · PENDING PROOF URL / AUDIT
+                        {verificationResult.badge || "NOT VERIFIED YET · PROOF NEEDED"}
                       </div>
                       <span className="s3-cert-tag" style={{ background: "var(--gold-pale)", color: "var(--gold-deep)" }}>
                         {verificationResult.trustScore}% Score

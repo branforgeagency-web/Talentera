@@ -344,6 +344,8 @@ export default function Stage2Training({ stage, existingData = {}, candidate = {
     return !!initLoc && !ACADEMY_LOCATIONS.some((l) => l.name === initLoc) && !knownBranchRegion(initLoc);
   });
   const [academyRegion, setAcademyRegion] = useState(() => {
+    // The region the student picked is saved with the stage; older saves only had the location.
+    if (existingData.academyRegion) return existingData.academyRegion;
     const initLoc = existingData.academyLocation || existingData.academyCity || existingData.instituteCity || existingData.location || "";
     const match = ACADEMY_LOCATIONS.find((l) => l.name === initLoc);
     return match ? ACADEMY_STATE_BY_LOCATION[match.name] || "" : knownBranchRegion(initLoc);
@@ -720,6 +722,7 @@ export default function Stage2Training({ stage, existingData = {}, candidate = {
       academyName: isNonTrained ? "Non-Trained / Direct Entry" : academyName.trim(),
       academyLocation: isNonTrained ? (candidateCity || "—") : academyLocation.trim(),
       academyCity: isNonTrained ? (candidateCity || "—") : academyLocation.trim(),
+      academyRegion: isNonTrained ? "" : academyRegion,
       instituteCity: isNonTrained ? (candidateCity || "—") : academyLocation.trim(),
       location: isNonTrained ? (candidateCity || "—") : academyLocation.trim(),
       batch: isNonTrained ? "Direct Entry" : batch.trim(),
@@ -2061,7 +2064,7 @@ export default function Stage2Training({ stage, existingData = {}, candidate = {
             <div className="s2-section-header">
               <div className="s2-section-num">2</div>
               <div className="s2-section-title">How did you train?</div>
-              <div className="s2-status-chip active">IN PROGRESS · +1</div>
+              <div className={`s2-status-chip ${trainingPath ? "completed" : "active"}`}>{trainingPath ? "COMPLETED · +1" : "IN PROGRESS · +1"}</div>
             </div>
 
             <div className="s2-field">
@@ -2105,7 +2108,7 @@ export default function Stage2Training({ stage, existingData = {}, candidate = {
                   ? "COMPLETED · +5"
                   : trainingPath === "self"
                   ? (academyName ? "COMPLETED · +5" : "PENDING")
-                  : (academyScore !== "—" && academyScore !== "" ? `VERIFIED · +${step3Points}` : "PENDING · +5")}
+                  : (academyScore !== "—" && academyScore !== "" ? `VERIFIED · +${step3Points}` : (academyName && academyLocation ? "SAVED · AWAITING ACADEMY" : "PENDING · +5"))}
               </div>
             </div>
 

@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef, useCallback } from "react";
+import { startVoiceDetector } from "../utils/voiceDetector.js";
 import { createPortal } from "react-dom";
 import { FilesetResolver, FaceLandmarker } from "@mediapipe/tasks-vision";
 import {
@@ -44,10 +45,29 @@ import { createMotionDetector, detectBackgroundMotion } from "../utils/proctorMo
  *    - Right Pane (30%): AI Interviewer side-panel with bot avatar card, dynamic question block, Next Question button, and real-time proctoring telemetry pill.
  */
 
-const MEDIAPIPE_WASM_PATH = "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@latest/wasm";
+// Pinned to the installed package version: "@latest" redirects on every load and can't be cached long-term
+// (it could also serve a WASM build that doesn't match the JS in package.json).
+const MEDIAPIPE_WASM_PATH = "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.0.1/wasm";
 const MEDIAPIPE_MODEL_PATH = "https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task";
 
 // Calibrated geometric ratio thresholds with increased tolerance for reading question panels and natural movements
+// Download the face model + WASM once per page load and reuse it (retakes, re-mounts, React StrictMode).
+// Call preloadProctoringModel() as soon as the assessment instructions show, so the ~15 MB download
+// happens while the candidate reads, not after they press Start.
+let modelBufferPromise = null;
+export function preloadProctoringModel() {
+  if (!modelBufferPromise) {
+    modelBufferPromise = fetch(MEDIAPIPE_MODEL_PATH, { cache: "force-cache" })
+      .then((r) => { if (!r.ok) throw new Error(`Model download failed (${r.status})`); return r.arrayBuffer(); })
+      .then((b) => new Uint8Array(b))
+      .catch((e) => { modelBufferPromise = null; throw e; });
+    // warm the browser cache for the WASM runtime too
+    fetch(`${MEDIAPIPE_WASM_PATH}/vision_wasm_internal.wasm`, { cache: "force-cache" }).catch(() => {});
+    fetch(`${MEDIAPIPE_WASM_PATH}/vision_wasm_internal.js`, { cache: "force-cache" }).catch(() => {});
+  }
+  return modelBufferPromise;
+}
+
 export const DEFAULT_PROCTOR_THRESHOLDS = {
   YAW_MIN: 0.30,   // Ratio < 0.30 (Turned Right - generous tolerance to read question panel on right side)
   YAW_MAX: 3.20,   // Ratio > 3.20 (Turned Left)
@@ -212,88 +232,11 @@ export default function AiProctoringScreen({
   // ──────────────────────────────────────────────────────────────────────────
   useEffect(() => {
     if (!cameraActive || !streamRef.current) return undefined;
-    const audioTracks = streamRef.current.getAudioTracks();
-    if (!audioTracks.length) return undefined;
-    const AudioCtx = window.AudioContext || window.webkitAudioContext;
-    if (!AudioCtx) return undefined;
-    let ctx = null;
-    let timer = null;
-    try {
-      ctx = new AudioCtx();
-      if (ctx.state === "suspended") ctx.resume().catch(() => {});
-      const source = ctx.createMediaStreamSource(new MediaStream(audioTracks));
-      const analyser = ctx.createAnalyser();
-      analyser.fftSize = 1024;
-      analyser.smoothingTimeConstant = 0.3;
-      source.connect(analyser);
-      const freq = new Uint8Array(analyser.frequencyBinCount);
-      const binHz = ctx.sampleRate / analyser.fftSize;
-      const lo = Math.floor(300 / binHz);
-      const hi = Math.ceil(3400 / binHz);
-      let samples = 0;
-      let baselineSum = 0;
-      let baseline = 10;
-      let voiceScore = 0;
-      let quietCount = 0;
-      timer = setInterval(() => {
-        analyser.getByteFrequencyData(freq);
-        let total = 0;
-        let voiceBand = 0;
-        let voiceBins = 0;
-        for (let i = 1; i < freq.length; i++) {
-          total += freq[i];
-          if (i >= lo && i <= hi) {
-            voiceBand += freq[i];
-            voiceBins++;
-          }
-        }
-        const level = total / freq.length; // 0-255 average spectrum energy
-        const voiceAvg = voiceBins > 0 ? voiceBand / voiceBins : 0;
-        const speechRatio = total > 0 ? voiceBand / total : 0;
-        samples += 1;
-        if (samples <= 20) { // ~2 s initial calibration of the room's ambient noise
-          baselineSum += level;
-          baseline = Math.max(6, baselineSum / samples);
-          return;
-        }
-
-        // Adaptive noise floor: slowly tracks quiet room level
-        if (level < baseline * 1.5) {
-          baseline = baseline * 0.98 + level * 0.02;
-        }
-
-        // Voice criteria: voice band average energy noticeably above ambient noise floor AND reasonable voice band ratio
-        const isVoiceEnergy = voiceAvg > Math.max(9, baseline * 1.35) || level > Math.max(12, baseline * 1.5);
-        const hasSpeechRatio = speechRatio > 0.28;
-        const loud = isVoiceEnergy && hasSpeechRatio;
-
-        if (loud) {
-          voiceScore = Math.min(10, voiceScore + 2);
-          quietCount = 0;
-        } else {
-          quietCount += 1;
-          if (quietCount >= 2) {
-            voiceScore = Math.max(0, voiceScore - 1);
-          }
-        }
-
-        // Alert when voice detected for >= 300ms (score >= 4), clear after ~1.5s quiet
-        if (voiceScore >= 4 && !voiceActiveRef.current) {
-          voiceActiveRef.current = true;
-          setVoiceDetected(true);
-        } else if (voiceScore === 0 && voiceActiveRef.current) {
-          voiceActiveRef.current = false;
-          setVoiceDetected(false);
-        }
-      }, 100);
-    } catch (e) {
-      console.warn("Voice detection unavailable:", e);
-    }
-    return () => {
-      if (timer) clearInterval(timer);
-      voiceActiveRef.current = false;
-      try { ctx && ctx.close && ctx.close(); } catch (e) { /* ignore */ }
-    };
+    const stop = startVoiceDetector(streamRef.current, (on) => {
+      voiceActiveRef.current = on;
+      setVoiceDetected(on);
+    });
+    return () => { stop(); voiceActiveRef.current = false; };
   }, [cameraActive]);
 
   // ──────────────────────────────────────────────────────────────────────────
@@ -307,15 +250,19 @@ export default function AiProctoringScreen({
         setModelLoading(true);
         setModelError(null);
 
-        // Load WASM files from CDN
-        const filesetResolver = await FilesetResolver.forVisionTasks(MEDIAPIPE_WASM_PATH);
+        // Load WASM files from CDN, and the model (already downloading if the instructions page preloaded it)
+        const [filesetResolver, modelBuf] = await Promise.all([
+          FilesetResolver.forVisionTasks(MEDIAPIPE_WASM_PATH),
+          preloadProctoringModel().catch(() => null),
+        ]);
+        const modelSource = modelBuf ? { modelAssetBuffer: modelBuf.slice() } : { modelAssetPath: MEDIAPIPE_MODEL_PATH };
 
         let landmarker;
         try {
           // Primary: GPU Delegate
           landmarker = await FaceLandmarker.createFromOptions(filesetResolver, {
             baseOptions: {
-              modelAssetPath: MEDIAPIPE_MODEL_PATH,
+              ...modelSource,
               delegate: "GPU",
             },
             runningMode: "VIDEO",
@@ -330,7 +277,7 @@ export default function AiProctoringScreen({
           // Fallback: CPU Delegate
           landmarker = await FaceLandmarker.createFromOptions(filesetResolver, {
             baseOptions: {
-              modelAssetPath: MEDIAPIPE_MODEL_PATH,
+              ...(modelBuf ? { modelAssetBuffer: modelBuf.slice() } : { modelAssetPath: MEDIAPIPE_MODEL_PATH }),
               delegate: "CPU",
             },
             runningMode: "VIDEO",
@@ -636,7 +583,7 @@ export default function AiProctoringScreen({
             : anomaly === "background_movement"
             ? 8
             : anomaly === "background_voice"
-            ? 4
+            ? 6
             : (thresholds.CONSECUTIVE_ANOMALIES || 22);
         if (consecutiveAnomaliesRef.current >= requiredFrames) {
           if (consecutiveAnomaliesRef.current === requiredFrames) {
