@@ -145,28 +145,72 @@ ${stamp}
 </div></body></html>`;
 }
 
-/** The email that tells a candidate their offer is out. Email-safe (tables and inline styles); goes inside wrapEmailTemplate. */
-function buildOfferEmailHtml({ name, companyName, role, ctc, joinDate, probationMonths, letterNo }) {
-  const first = String(name || "").trim().split(/\s+/)[0] || "there";
+/** Formal offer notification email body (email-safe tables + inline styles; goes inside wrapEmailTemplate). */
+function buildOfferEmailHtml({ name, companyName, role, ctc, joinDate, probationMonths, letterNo, department, workLocation, validTill }) {
+  const fullName = String(name || "").trim() || "Candidate";
+  const cleanRole = String(role || "").trim() || "the offered position";
+  const cleanCompany = String(companyName || "").trim() || "the employer";
   const prob = Number(probationMonths) || 0;
-  const row = (label, value) => `<tr><td style="padding:9px 14px;border-bottom:1px solid #EDF2F7;font-size:11px;letter-spacing:.12em;color:#64748B;font-weight:700;text-transform:uppercase;width:38%;">${label}</td><td style="padding:9px 14px;border-bottom:1px solid #EDF2F7;font-size:15px;color:#0A1F3D;font-weight:800;">${value}</td></tr>`;
-  const step = (n, title, text) => `<tr><td style="width:34px;vertical-align:top;padding:7px 0;"><div style="width:26px;height:26px;line-height:26px;border-radius:13px;background:#0A1F3D;color:#F5C95B;text-align:center;font-size:13px;font-weight:800;">${n}</div></td><td style="padding:7px 0 7px 8px;font-size:14px;color:#334155;"><strong style="color:#0A1F3D;">${title}</strong><br>${text}</td></tr>`;
-  return `<div style="text-align:center;padding:4px 0 18px;">
-    <div style="font-size:11px;letter-spacing:.22em;color:#B7791F;font-weight:800;">OFFER OF EMPLOYMENT</div>
-    <div style="font-size:27px;line-height:1.2;font-weight:800;color:#0A1F3D;margin:8px 0 8px;">Congratulations, ${esc(first)}!</div>
-    <div style="font-size:15px;color:#475569;line-height:1.55;"><strong style="color:#0A1F3D;">${esc(companyName)}</strong> would like you to join the team as <strong style="color:#0A1F3D;">${esc(role)}</strong>.</div>
-    <div style="width:56px;height:4px;border-radius:4px;background:#F5B41A;margin:16px auto 0;"></div>
-  </div>
-  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border:1px solid #E2E8F0;border-left:4px solid #F5B41A;border-radius:10px;background:#F8FAFC;border-collapse:separate;margin:6px 0 20px;">
-    ${row("Role", esc(role))}${row("Annual CTC", `&#8377; ${esc(ctc)} LPA`)}${row("Joining date", esc(day(joinDate)))}${row("Probation", prob ? `${prob} month${prob === 1 ? "" : "s"}` : "None")}
-  </table>
-  <div style="font-size:12px;letter-spacing:.14em;color:#0A1F3D;font-weight:800;margin:4px 0 4px;">WHAT HAPPENS NEXT</div>
-  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-bottom:10px;">
-    ${step(1, "Read your offer letter", "It is waiting in your Talentera dashboard under Hiring Rounds.")}
-    ${step(2, "Accept the offer", "Respond in the same place. The company is notified straight away.")}
-    ${step(3, "Get ready to join", "Keep your original documents ready. Background verification is completed as agreed.")}
-  </table>
-  ${letterNo ? `<div style="font-size:12px;color:#94A3B8;margin-top:6px;">Letter reference: ${esc(letterNo)}</div>` : ""}`;
+  const issuedOn = day(new Date());
+  const validStr = validTill ? day(validTill) : "";
+
+  const row = (label, value, isLast = false) => `
+    <tr>
+      <td style="padding:10px 14px;${isLast ? "" : "border-bottom:1px solid #E2E8F0;"}font-size:12px;color:#475569;font-weight:700;width:40%;background:#F8FAFC;">${label}</td>
+      <td style="padding:10px 14px;${isLast ? "" : "border-bottom:1px solid #E2E8F0;"}font-size:13.5px;color:#0F172A;font-weight:700;background:#FFFFFF;">${value}</td>
+    </tr>`;
+
+  const rows = [
+    ["Position / Designation", esc(cleanRole)],
+    ...(department ? [["Department", esc(department)]] : []),
+    ...(workLocation ? [["Work Location", esc(workLocation)]] : []),
+    ["Compensation (Annual CTC)", `&#8377;${esc(ctc)} LPA`],
+    ["Date of Joining", esc(day(joinDate))],
+    ["Probation Period", prob ? `${prob} month${prob === 1 ? "" : "s"}` : "Not applicable"],
+    ...(validStr ? [["Offer Valid Until", esc(validStr)]] : []),
+  ];
+
+  const step = (n, title, text) => `
+    <tr>
+      <td style="width:30px;vertical-align:top;padding:6px 0;">
+        <div style="width:22px;height:22px;line-height:22px;border-radius:50%;background:#0A1F3D;color:#F5B41A;text-align:center;font-size:11.5px;font-weight:800;">${n}</div>
+      </td>
+      <td style="padding:6px 0 6px 8px;font-size:13.5px;color:#334155;line-height:1.5;">
+        <strong style="color:#0A1F3D;">${title}:</strong> ${text}
+      </td>
+    </tr>`;
+
+  return `
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 16px;border-bottom:2px solid #0A1F3D;padding-bottom:10px;">
+      <tr>
+        <td style="font-size:11px;letter-spacing:.12em;color:#0A1F3D;font-weight:800;text-transform:uppercase;">Formal Offer of Employment</td>
+        <td align="right" style="font-size:11px;color:#64748B;">${letterNo ? `Ref: <strong style="color:#0F172A;">${esc(letterNo)}</strong>` : ""}${letterNo && issuedOn ? " &middot; " : ""}${issuedOn ? esc(issuedOn) : ""}</td>
+      </tr>
+    </table>
+    <p style="margin:0 0 12px;font-size:14.5px;color:#0F172A;line-height:1.6;">Dear <strong>${esc(fullName)}</strong>,</p>
+    <p style="margin:0 0 16px;font-size:14px;color:#334155;line-height:1.65;">
+      Following the successful completion of our selection process, <strong>${esc(cleanCompany)}</strong> is pleased to extend this formal offer of employment for the position of <strong>${esc(cleanRole)}</strong>.
+    </p>
+    <div style="font-size:11px;letter-spacing:.1em;color:#475569;font-weight:800;text-transform:uppercase;margin:0 0 8px;">Compensation &amp; Employment Summary</div>
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border:1px solid #CBD5E1;border-radius:8px;border-collapse:separate;overflow:hidden;margin:0 0 18px;">
+      ${rows.map(([l, v], idx) => row(l, v, idx === rows.length - 1)).join("")}
+    </table>
+    <div style="background:#F8FAFC;border:1px solid #E2E8F0;border-left:3px solid #F5B41A;border-radius:6px;padding:12px 14px;margin:0 0 16px;">
+      <div style="font-size:11px;letter-spacing:.1em;color:#0A1F3D;font-weight:800;text-transform:uppercase;margin:0 0 6px;">Next Steps</div>
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
+        ${step(1, "Review Offer Letter", "Sign in to your Talentera Candidate Portal and open <strong>Hiring Rounds</strong> or <strong>My Companies</strong> to review the complete offer document.")}
+        ${step(2, "Submit Your Response", `Confirm your acceptance${validStr ? ` on or before <strong>${esc(validStr)}</strong>` : " directly on the portal"}. The ${esc(cleanCompany)} HR team will be notified immediately.`)}
+        ${step(3, "Onboarding Readiness", "Keep your original identity, educational, and employment documents ready for onboarding verification.")}
+      </table>
+    </div>
+    <p style="margin:0 0 14px;font-size:13.5px;color:#334155;line-height:1.6;">
+      Please review all terms carefully before confirming your acceptance. We look forward to welcoming you to <strong>${esc(cleanCompany)}</strong>.
+    </p>
+    <div style="font-size:13.5px;color:#0F172A;line-height:1.55;margin-top:8px;">
+      Sincerely,<br/>
+      <strong>Human Resources</strong><br/>
+      <span style="color:#475569;">${esc(cleanCompany)}</span>
+    </div>`;
 }
 
 module.exports = { TEMPLATES, TEMPLATE_LABEL, validateOfferProposal, offerExpired, buildOfferLetterHtml, buildOfferEmailHtml, makeLetterNo, validateJoiningDate, day };

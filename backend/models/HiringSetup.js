@@ -62,10 +62,13 @@ const HiringSetupSchema = new mongoose.Schema(
     officeAddress: { type: String, default: "" },
     // Interview scheduling defaults (used when a round is allocated without its own values)
     interviewMode: { type: String, enum: ["virtual", "offline"], default: "virtual" },
+    // How a candidate reaches an HR login when the Technical round ends: auto-assign, suggest then admin confirms, or admin picks by hand.
+    hrAllocMode: { type: String, enum: ["auto", "confirm", "manual"], default: "confirm" },
     interviewScheduledAt: { type: String, default: "" }, // ISO date-time
     meetingLink: { type: String, default: "" },
     documentsToCarry: { type: String, default: "" },
     interviewInstructions: { type: String, default: "" },
+    rewardWaitDays: { type: Number, default: 90 },
   },
   { timestamps: true }
 );

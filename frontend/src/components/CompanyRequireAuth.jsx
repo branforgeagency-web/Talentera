@@ -22,6 +22,10 @@ export default function CompanyRequireAuth({ children, headOnly = false, panelPa
   if (isPanel && !panelPage) return <Navigate to="/companies/panel" replace />;
   if (panelPage && !isPanel) return <Navigate to="/companies/home" replace />;
 
+  // HR executives work only in the hiring screens (HR round and their offers).
+  const isHr = company.teamUser?.role === "hr_member";
+  if (isHr && (panelPage || !window.location.pathname.startsWith("/companies/hiring"))) return <Navigate to="/companies/hiring?tab=hr" replace />;
+
   // Team (sub-admin) logins can't open head-admin pages (profile/KYC, billing, team management).
   if (headOnly && company.teamUser) {
     return <Navigate to="/companies/home" replace />;

@@ -1,4 +1,5 @@
 import Icon from "./Icon.jsx";
+import ApplyJobModal from "./ApplyJobModal.jsx";
 import React, { useState, useEffect } from 'react';
 import api from '../api/client';
 import { isExperiencedCandidate } from '../data/wizardStages';
@@ -43,6 +44,8 @@ export default function BrowseJobsSection({ candidate, applications = [], onAppl
   const [cityStats, setCityStats] = useState([]);
   const [loading, setLoading] = useState(true);
   const [applyingJobId, setApplyingJobId] = useState(null);
+  const [applyTarget, setApplyTarget] = useState(null);
+  const [applyError, setApplyError] = useState("");
 
   // Experienced candidates: only roles in their own domain (billing / AR / coding / eligibility).
   const candidateFamilies = familiesOf(`${candidate?.stage2?.domain || ''} ${candidate?.stage2?.jobTitle || ''} ${candidate?.stage1?.currentRole || ''}`);
@@ -155,12 +158,22 @@ export default function BrowseJobsSection({ candidate, applications = [], onAppl
     fetchJobs();
   }, []);
 
-  const handleApplyToJob = async (job) => {
+  const handleApplyToJob = (job) => {
     if (locked) { if (onUnlock) onUnlock(); return; }
+    const jId = job.jobId || job.id;
+    if (appliedJobIds.has(jId)) return;
+    setApplyError("");
+    setApplyTarget(job);
+  };
+
+  const confirmApplyToJob = async (extraPayload = {}) => {
+    const job = applyTarget;
+    if (!job) return;
     const jId = job.jobId || job.id;
     if (appliedJobIds.has(jId)) return;
 
     try {
+      setApplyError("");
       setApplyingJobId(jId);
       const res = await api.post(`/candidate/apply/${jId}`, {
         companyId: job.companyId,
@@ -169,10 +182,12 @@ export default function BrowseJobsSection({ candidate, applications = [], onAppl
         salary: job.salary,
         location: job.location,
         workMode: job.mode || job.workMode,
+        ...extraPayload,
       });
 
       if (res.data?.success || res.status === 200 || res.status === 201) {
         setAppliedJobIds(prev => new Set([...prev, jId]));
+        setApplyTarget(null);
         showToast(`Successfully applied to ${job.title} at ${job.company}!`);
         if (onApplied) onApplied(job);
       }
@@ -181,16 +196,12 @@ export default function BrowseJobsSection({ candidate, applications = [], onAppl
       const serverMsg = err.response?.data?.message || "";
       const alreadyApplied = err.response?.status === 400 && /already applied/i.test(serverMsg);
       if (alreadyApplied) {
-        // The application genuinely exists server-side already - resync local state to match reality
-        // instead of leaving the button stuck on "Apply Now".
         setAppliedJobIds(prev => new Set([...prev, jId]));
+        setApplyTarget(null);
         showToast(`You've already applied to ${job.title} at ${job.company}.`);
         if (onApplied) onApplied(job);
       } else {
-        // Any other failure (score below the eligibility threshold, job no longer active, server
-        // error, etc.) is a real failure - show the actual reason and leave the job un-applied so
-        // the "Apply Now" button stays truthful and retryable.
-        showToast(serverMsg || `Could not submit your application to ${job.company}. Please try again.`, 'error');
+        setApplyError(serverMsg || `Could not submit your application to ${job.company}. Please try again.`);
       }
     } finally {
       setApplyingJobId(null);
@@ -1279,12 +1290,17 @@ export default function BrowseJobsSection({ candidate, applications = [], onAppl
                           ))}
                         </div>
                       )}
-                      {!job.description && !job.mustHaves && (!job.jobDetails || job.jobDetails.length === 0) && (
+                      {!job.description && !job.mustHaves && !job.niceToHaves && (!job.jobDetails || job.jobDetails.length === 0) && (
                         <p style={{ margin: 0, fontStyle: 'italic' }}>The employer hasn&apos;t added more details for this role.</p>
                       )}
                       {job.mustHaves && (
                         <div style={{ fontSize: 12, color: '#334155', fontWeight: 600 }}>
                           <b>Key Must-Haves:</b> {job.mustHaves}
+                        </div>
+                      )}
+                      {job.niceToHaves && (
+                        <div style={{ fontSize: 12, color: '#334155', fontWeight: 600, marginTop: 4 }}>
+                          <b>Nice-to-Haves:</b> {job.niceToHaves}
                         </div>
                       )}
                     </div>
@@ -1352,6 +1368,14 @@ export default function BrowseJobsSection({ candidate, applications = [], onAppl
           </div>
         )}
       </div>
+      <ApplyJobModal
+        job={applyTarget}
+        open={Boolean(applyTarget)}
+        busy={Boolean(applyingJobId)}
+        serverError={applyError}
+        onClose={() => { setApplyTarget(null); setApplyError(""); }}
+        onConfirm={confirmApplyToJob}
+      />
     </div>
   );
 }

@@ -1,4 +1,5 @@
 const express = require("express");
+const mongoose = require("mongoose");
 const Candidate = require("../models/Candidate");
 const Company = require("../models/Company");
 const Application = require("../models/Application");
@@ -9,9 +10,12 @@ const { DEFAULT_ASSESSMENT_QUESTIONS } = require("../data/defaultAssessmentQuest
 const Notification = require("../models/Notification");
 const CompanyReview = require("../models/CompanyReview");
 const { validateReview } = require("../utils/employmentLinks");
+const { validateEmploymentUpdate, canDeleteEmployment, byJoiningDesc } = require("../utils/employmentEdit");
 const StudentInvite = require("../models/StudentInvite");
 const Academy = require("../models/Academy");
 const RetakeRequest = require("../models/RetakeRequest");
+const Employee = require("../models/Employee");
+const { normalizeReferralInput, resolveReferralForApplication } = require("../utils/referrals");
 const { requireAuth } = require("../middleware/auth");
 const { upload, handleUpload } = require("../middleware/upload");
 const { EDU_TYPES } = require("../utils/educationDocs");
@@ -45,6 +49,8 @@ function ensureStage4ExemptForExperienced(candidate) {
 const { parseAadhaarQr } = require("../utils/aadhaarQrDecoder");
 const { processAadhaarFile } = require("../utils/ekyc");
 const { evaluateAiVideoAssessment } = require("../utils/aiAssessment");
+const { transcribeAnswerAudio, MAX_AUDIO_BYTES } = require("../utils/aiTranscribe");
+const { lightLimiter } = require("../utils/lightLimiter");
 const { getMessiTurn, computeHeuristicAnswerEvaluation, generateCareerObjective } = require("../utils/claudeInterview");
 const { buildFreshAiInterviewSession, finalizeAiInterviewSession, getDomainQueryAliases } = require("../utils/aiInterviewSession");
 const { applyProctorEvent } = require("../utils/proctorEvents");
@@ -227,6 +233,8 @@ async function enrichQaPairsWithAnswerKey(qaPairs = []) {
       question: finalQuestion?.text || pair.question || "",
       correctAnswer: finalQuestion?.correctAnswer || "",
       transcript: pair.transcript || "",
+      // "ai" = server-side (Gemini) transcript of the recorded audio; "browser" = live browser transcript
+      transcriptSource: pair.transcriptSource === "ai" ? "ai" : "browser",
     };
   });
 }
@@ -395,18 +403,29 @@ async function enrichApplications(applications) {
       techPassed: h.technical?.decision ? h.technical.decision === "pass" : null,
       hrDone: h.hr?.status === "completed",
       offerStatus: h.offer?.status || null,
-      offer: h.offer ? { role: h.offer.role || "", ctc: h.offer.ctc ?? null, joinDate: h.offer.joinDate || null, probationMonths: h.offer.probationMonths ?? null, status: h.offer.status || "" } : null,
+      offer: h.offer ? {
+        role: h.offer.role || "",
+        ctc: h.offer.ctc ?? h.hr?.offeredCtc ?? null,
+        department: h.offer.department || "",
+        workLocation: h.offer.workLocation || "",
+        validTill: h.offer.validTill || null,
+        joinDate: h.offer.joinDate || null,
+        probationMonths: h.offer.probationMonths ?? null,
+        status: h.offer.status || "",
+      } : null,
     } : null;
     // The hiring pipeline is the source of truth: derive the status shown in My Companies from it, so
     // counts and tags stay right even if an older application's status was never synced.
     const STAGE_STATUS = { exam: "shortlisted", technical: "interviewing", hr: "interviewing", approval: "interviewing", offered: "hired", hold: "on_hold", rejected: "rejected" };
     const derivedStatus = h.stage && STAGE_STATUS[h.stage] ? STAGE_STATUS[h.stage] : app.status;
+    const offeredCtc = (h.stage === "offered" || h.offer?.status) ? (h.offer?.ctc ?? h.hr?.offeredCtc ?? null) : null;
     return {
       ...app,
       status: derivedStatus,
       hiringSummary,
-      roleTitle: f.roletitle || s9.roletitle || "Medical Coder",
-      location: f.location || s9.location || "Hyderabad",
+      offeredCtc,
+      roleTitle: (h.offer && h.offer.role) || f.roletitle || s9.roletitle || "Medical Coder",
+      location: (h.offer && h.offer.workLocation) || f.location || s9.location || "Hyderabad",
       workMode: f.workmode || s9.workmode || "Onsite",
       compMin: f.compmin ?? s9.compmin ?? null,
       compMax: f.compmax ?? s9.compmax ?? null,
@@ -423,6 +442,7 @@ async function enrichApplications(applications) {
           specialty: jd.asList(src.specialties).join(", ") || src.specialty || "",
           description: src.description || "",
           mustHaves: src.musthaves || "",
+          niceToHaves: src.nicetohaves || "",
           certsRequired: jd.asList(src.certs),
           details: jd.buildJobDetails(src),
         };
@@ -1812,6 +1832,41 @@ router.get("/interview-questions", async (req, res) => {
   }
 });
 
+// POST /api/candidate/ai-video/transcribe - speech-to-text for the recorded
+// self-introduction (Gemini audio input). The browser sends the answer's audio
+// as a 16 kHz WAV; we return the transcript only - the audio is not stored.
+// The client falls back to its own browser transcript on any failure here.
+const transcribeLimiter = lightLimiter({
+  windowMs: 10 * 60 * 1000,
+  max: 12,
+  keyFn: (req) => req.candidateId,
+  message: "Too many transcription requests. Please wait a few minutes and try again.",
+});
+router.post("/ai-video/transcribe", transcribeLimiter, upload.single("video"), async (req, res) => {
+  try {
+    const candidate = await Candidate.findById(req.candidateId).select("completedStages");
+    if (!candidate) return res.status(404).json({ success: false, message: "Candidate profile not found." });
+    if (!candidate.completedStages.includes(1)) {
+      return res.status(400).json({ success: false, message: "You must complete Stage 1 first." });
+    }
+    if (!req.file?.buffer?.length) {
+      return res.status(400).json({ success: false, message: "No audio was received." });
+    }
+    if (req.file.buffer.length > MAX_AUDIO_BYTES) {
+      return res.status(413).json({ success: false, message: "Audio is too large to transcribe." });
+    }
+    const result = await transcribeAnswerAudio({
+      buffer: req.file.buffer,
+      question: typeof req.body?.question === "string" ? req.body.question : "",
+    });
+    return res.json({ success: true, transcript: result.transcript, language: result.language });
+  } catch (err) {
+    console.warn("ai-video/transcribe failed:", err.message);
+    const status = /not configured/i.test(err.message) ? 503 : /unsupported|too large|no audio/i.test(err.message) ? 400 : 502;
+    return res.status(status).json({ success: false, message: "Could not transcribe the audio." });
+  }
+});
+
 // POST /api/candidate/ai-video/assess - Live AI Video Verification & Spoken
 // Communication Assessment. Scored entirely by AI on communication quality
 // (clarity, fluency, vocabulary/grammar, confidence & delivery) - not
@@ -1894,6 +1949,11 @@ router.post(
         overallScore: combinedScore,
         medal: combinedScore ? (combinedScore >= 85 ? "Gold" : combinedScore >= 70 ? "Silver" : combinedScore >= 50 ? "Bronze" : "Verified") : null,
         rubric: evaluation.rubric,
+        clarityScore: evaluation.rubric?.clarity ?? null,
+        fluencyScore: evaluation.rubric?.fluency ?? null,
+        vocabScore: evaluation.rubric?.vocabularyGrammar ?? null,
+        confidenceScore: evaluation.rubric?.confidenceDelivery ?? null,
+        contentScore: evaluation.rubric?.contentRelevance ?? null,
         answerNotes: evaluation.answerNotes,
         feedback: evaluation.feedback,
         livenessVerified: evaluation.livenessVerified,
@@ -1998,6 +2058,11 @@ router.post(
         overallScore: combinedScore,
         medal: combinedScore ? (combinedScore >= 85 ? "Gold" : combinedScore >= 70 ? "Silver" : combinedScore >= 50 ? "Bronze" : "Verified") : null,
         rubric: evaluation.rubric,
+        clarityScore: evaluation.rubric?.clarity ?? null,
+        fluencyScore: evaluation.rubric?.fluency ?? null,
+        vocabScore: evaluation.rubric?.vocabularyGrammar ?? null,
+        confidenceScore: evaluation.rubric?.confidenceDelivery ?? null,
+        contentScore: evaluation.rubric?.contentRelevance ?? null,
         answerNotes: evaluation.answerNotes,
         feedback: evaluation.feedback,
         livenessVerified: evaluation.livenessVerified,
@@ -3096,12 +3161,40 @@ router.post("/apply/:jobId", async (req, res) => {
       return res.status(400).json({ message: "You have already applied for this job." });
     }
 
+    const refInput = normalizeReferralInput(req.body);
+    if (refInput.error) {
+      return res.status(400).json({ message: refInput.error });
+    }
+    let priorReferralApp = null;
+    if (refInput.hasInput) {
+      try {
+        priorReferralApp = await Application.findOne({
+          candidateId: candidate._id,
+          companyId,
+          "referral.employeeId": { $exists: true, $ne: "" },
+        });
+      } catch (_) {
+        priorReferralApp = null;
+      }
+    }
+    const resolvedRef = await resolveReferralForApplication({
+      companyId,
+      candidateEmail: candidate.email,
+      input: refInput,
+      priorReferralApp,
+      Employee,
+    });
+    if (resolvedRef.error) {
+      return res.status(resolvedRef.statusCode || 400).json({ message: resolvedRef.error });
+    }
+
     const application = await Application.create({
       candidateId: candidate._id,
       companyId,
       jobId,
       coverNote: coverNote || "",
       profileType: profileUtil.activeType(candidate),
+      ...(resolvedRef.referral ? { referral: resolvedRef.referral } : {}),
     });
 
     // Confirmation email - previously an applicant had no proof their
@@ -3598,10 +3691,12 @@ router.post("/notifications/mark-read", async (req, res) => {
     const now = new Date();
 
     if (id) {
-      await Notification.updateOne(
-        { _id: id, recipientType: "candidate", recipientId: String(req.candidateId) },
-        { $set: { read: true } }
-      );
+      if (mongoose.Types.ObjectId.isValid(id)) {
+        await Notification.updateOne(
+          { _id: id, recipientType: "candidate", recipientId: String(req.candidateId) },
+          { $set: { read: true } }
+        );
+      }
       await Candidate.findByIdAndUpdate(req.candidateId, {
         $addToSet: { readNotificationIds: String(id) },
       });
@@ -4513,7 +4608,13 @@ router.get("/jobs", async (req, res) => {
       if (isFresherRole || String(fd.level || "") !== "Experienced only") add("Passout year", fd.elgpassout);
       if (!experiencedOnly) add("Backlogs", fd.elgbacklogs);
       add("Mode of interview", asList(fd.interviewmode).join(", "));
-      add("Interview date & time", require("../utils/jobDisplay").formatLocalDateTime(fd.interviewdates));
+      const jdUtil = require("../utils/jobDisplay");
+      if (hasVal(fd.interviewStartDate) || hasVal(fd.interviewEndDate)) {
+        add("Interview start date & time", jdUtil.formatLocalDateTime(fd.interviewStartDate || fd.interviewdates));
+        add("Interview end date & time", jdUtil.formatLocalDateTime(fd.interviewEndDate));
+      } else {
+        add("Interview date & time", jdUtil.formatLocalDateTime(fd.interviewdates));
+      }
       return rows;
     };
 
@@ -4594,6 +4695,7 @@ router.get("/jobs", async (req, res) => {
         hiringLevel: String(f.level || ""),
         description: f.description || "",
         mustHaves: f.musthaves || "",
+        niceToHaves: f.nicetohaves || "",
         certsRequired: asList(f.certs),
         jobDetails: buildJobDetails(f),
         publishedAt: j.createdAt || new Date().toISOString(),
@@ -4654,6 +4756,7 @@ router.get("/jobs", async (req, res) => {
         hiringLevel: String(s9.level || ""),
         description: s9.description || "",
         mustHaves: s9.musthaves || "",
+        niceToHaves: s9.nicetohaves || "",
         certsRequired: asList(s9.certs),
         jobDetails: buildJobDetails(s9),
         publishedAt: c.jdPublishedAt || c.updatedAt || new Date().toISOString(),
@@ -4764,6 +4867,7 @@ router.get("/jobs", async (req, res) => {
         j.compMax = null;
         j.description = "";
         j.mustHaves = "";
+        j.niceToHaves = "";
         j.jobDetails = [];
       }
     }
@@ -4963,6 +5067,65 @@ router.post("/employment", async (req, res) => {
   } catch (err) {
     logger.error(`Save candidate employment error: ${err.message}`);
     res.status(500).json({ message: "Failed to save employment record." });
+  }
+});
+
+// PUT /api/candidate/employment/:id - edit a job in Employment History (any subset of the fields).
+// A job confirmed by the employer on Talentera keeps its company, role, dates, CTC and type; see utils/employmentEdit.js.
+router.put("/employment/:id", async (req, res) => {
+  try {
+    const candidate = await Candidate.findById(req.candidateId);
+    if (!candidate) return res.status(404).json({ message: "Candidate not found." });
+    const hist = Array.isArray(candidate.stage8?.employmentHistory) ? candidate.stage8.employmentHistory : [];
+    const job = hist.find((j) => j && j.id === req.params.id);
+    const today = new Date().toISOString().split("T")[0];
+    const v = validateEmploymentUpdate(job, req.body, hist, today);
+    if (!v.ok) return res.status(v.status).json({ message: v.message });
+
+    const updated = v.data;
+    candidate.stage8.employmentHistory = hist.map((j) => (j.id === job.id ? updated : j)).sort(byJoiningDesc);
+    const cur = candidate.stage8.currentEmployment;
+    if (updated.status === "active") candidate.stage8.currentEmployment = updated;
+    else if (cur && cur.id === job.id) candidate.stage8.currentEmployment = null;
+    profileUtil.syncJobToPassport(candidate, job.id, updated);
+    candidate.markModified("stage8");
+    await candidate.save();
+
+    if (!job.verified && (updated.companyName !== job.companyName || updated.role !== job.role)) {
+      CompanyReview.updateOne({ candidateId: req.candidateId, employmentId: job.id }, { $set: { companyName: updated.companyName, role: updated.role } }).catch(() => {});
+    }
+    syncExperienceNotifications(candidate._id, candidate.stage8.employmentHistory).catch(() => {});
+    res.json({ success: true, message: "Employment record updated.", employment: updated });
+  } catch (err) {
+    logger.error(`Edit candidate employment error: ${err.message}`);
+    res.status(500).json({ message: "Failed to update employment record." });
+  }
+});
+
+// DELETE /api/candidate/employment/:id - remove a job from Employment History (not allowed for employer-confirmed jobs)
+router.delete("/employment/:id", async (req, res) => {
+  try {
+    const candidate = await Candidate.findById(req.candidateId);
+    if (!candidate) return res.status(404).json({ message: "Candidate not found." });
+    const hist = Array.isArray(candidate.stage8?.employmentHistory) ? candidate.stage8.employmentHistory : [];
+    const job = hist.find((j) => j && j.id === req.params.id);
+    const can = canDeleteEmployment(job);
+    if (!can.ok) return res.status(can.status).json({ message: can.message });
+
+    candidate.stage8.employmentHistory = hist.filter((j) => j.id !== job.id);
+    const cur = candidate.stage8.currentEmployment;
+    if (cur && cur.id === job.id) {
+      candidate.stage8.currentEmployment = candidate.stage8.employmentHistory.find((j) => j && j.status === "active" && !j.endDate) || null;
+    }
+    profileUtil.syncJobToPassport(candidate, job.id, null);
+    candidate.markModified("stage8");
+    await candidate.save();
+
+    CompanyReview.deleteOne({ candidateId: req.candidateId, employmentId: job.id }).catch(() => {});
+    res.json({ success: true, message: "Employment record deleted." });
+  } catch (err) {
+    logger.error(`Delete candidate employment error: ${err.message}`);
+    res.status(500).json({ message: "Failed to delete employment record." });
   }
 });
 

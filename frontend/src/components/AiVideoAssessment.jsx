@@ -3,6 +3,7 @@ import api from "../api/client";
 import { useToast } from "./Toast.jsx";
 import useFacePresence from "../utils/useFacePresence";
 import { applyFemaleVoice, warmUpVoices } from "../utils/femaleVoice";
+import { transcribeRecording } from "../utils/transcribeAnswer";
 
 // How many seconds of silence during an answer before it auto-advances or auto-submits.
 const SILENCE_TIMEOUT_SECONDS = 20;
@@ -836,6 +837,8 @@ export default function AiVideoAssessment({ existingData, onSaved, customQuestio
       return;
     }
 
+    let committedPrefix = "";
+
     function begin() {
       if (!recognitionShouldRunRef.current) return;
       try {
@@ -844,15 +847,25 @@ export default function AiVideoAssessment({ existingData, onSaved, customQuestio
         recognition.interimResults = true;
         recognition.lang = "en-US";
         recognition.maxAlternatives = 1;
+        let sessionFinal = "";
+        let sessionInterim = "";
 
         recognition.onresult = (e) => {
-          let fullText = "";
+          let fullSession = "";
+          let finals = "";
+          let interim = "";
           for (let i = 0; i < e.results.length; i++) {
-            fullText += e.results[i][0].transcript + " ";
+            const t = e.results[i][0].transcript;
+            fullSession += t + " ";
+            if (e.results[i].isFinal) finals += t + " ";
+            else interim += t + " ";
           }
-          if (fullText.trim()) {
+          sessionFinal = finals.trim();
+          sessionInterim = interim.trim();
+          const combined = [committedPrefix, fullSession.trim()].filter(Boolean).join(" ").trim();
+          if (combined) {
             lastSpeechTimeRef.current = Date.now();
-            setQaTranscripts((prev) => ({ ...prev, [qId]: fullText.trim() }));
+            setQaTranscripts((prev) => ({ ...prev, [qId]: combined }));
           }
         };
 
@@ -861,6 +874,11 @@ export default function AiVideoAssessment({ existingData, onSaved, customQuestio
         };
 
         recognition.onend = () => {
+          const tail = sessionFinal || sessionInterim;
+          if (tail) {
+            committedPrefix = [committedPrefix, tail].filter(Boolean).join(" ").trim();
+            setQaTranscripts((prev) => ({ ...prev, [qId]: committedPrefix }));
+          }
           if (recognitionShouldRunRef.current) {
             try {
               begin();
@@ -1030,6 +1048,7 @@ export default function AiVideoAssessment({ existingData, onSaved, customQuestio
     setStep("evaluating");
     setSubmitting(true);
 
+    const aiTranscript = await transcribeRecording(uploadedFile, questionsList[0]?.question);
     const formData = new FormData();
     formData.append("video", uploadedFile);
     formData.append(
@@ -1038,7 +1057,8 @@ export default function AiVideoAssessment({ existingData, onSaved, customQuestio
         {
           questionId: 1,
           question: "60-Second Self-Introduction",
-          transcript: (qaTranscripts[1] || "").trim(),
+          transcript: aiTranscript || (qaTranscripts[1] || "").trim(),
+          transcriptSource: aiTranscript ? "ai" : "browser",
         },
       ])
     );
@@ -1164,7 +1184,9 @@ export default function AiVideoAssessment({ existingData, onSaved, customQuestio
     const wordCount = words.length;
     let fillerCount = 0;
     fillerWords.forEach((fw) => {
-      fillerCount += lower.split(fw).length - 1;
+      const re = new RegExp(`\\b${fw.replace(/\s+/g, "\\s+")}\\b`, "gi");
+      const matches = lower.match(re);
+      if (matches) fillerCount += matches.length;
     });
     const fillerRatio = fillerCount / wordCount;
 
@@ -1327,10 +1349,14 @@ export default function AiVideoAssessment({ existingData, onSaved, customQuestio
 
     const videoFile = new File([blob], `candidate_self_intro_${Date.now()}.${ext}`, { type: cleanMime });
 
+    // Reliable server-side transcript (Gemini) of the recorded audio; the
+    // browser's live transcript is kept as the fallback if that is unavailable.
+    const aiTranscript = await transcribeRecording(videoFile, questionsList[0]?.question);
     const formattedQaPairs = questionsList.map((q) => ({
       questionId: q.id,
       question: q.question,
-      transcript: (qaTranscripts[q.id] || "").trim(),
+      transcript: (q.id === questionsList[0]?.id && aiTranscript) || (qaTranscripts[q.id] || "").trim(),
+      transcriptSource: q.id === questionsList[0]?.id && aiTranscript ? "ai" : "browser",
     }));
 
     const formData = new FormData();

@@ -1238,6 +1238,7 @@ function CallInterviewModal({ application, busy = false, onClose, onConfirm }) {
 // Dedicated modal for companies to input and refine the rejection reason and details
 function RejectionReasonModal({ application, initialReason = "", initialDetails = "", updating = false, onClose, onConfirm }) {
   const PRESET_REASONS = [
+    "Assessment Failed",
     "Education Mismatch (Non-Life Science / Ineligible Degree)",
     "Missing Mandatory Certifications / Keywords (CPC / ICD-10 / CPT / HCPCS)",
     "Experience Criteria Mismatch (Fresher drive requires 0–2 yrs)",

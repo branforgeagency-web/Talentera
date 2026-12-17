@@ -10,6 +10,15 @@ import './CareerReadiness.css';
 
 const SUB_BY_STAGE = { 4: 'assessment', 5: 'video', 6: 'live' };
 
+function scrollStageToTop() {
+  try {
+    window.scrollTo({ top: 0, behavior: 'auto' });
+    document.querySelectorAll('.main, .xp-main, .wiz-main').forEach((el) => {
+      el.scrollTop = 0;
+    });
+  } catch { /* ignore */ }
+}
+
 /**
  * Career Readiness (the old stages 4-6) as its own section of the candidate dashboard.
  * The three activities are the existing stage screens, unchanged; only where they live has moved.
@@ -17,6 +26,10 @@ const SUB_BY_STAGE = { 4: 'assessment', 5: 'video', 6: 'live' };
 export default function CareerReadiness({ candidate, initialSub, onProfileChange, onOpenResume, onOpenJobs, onOpenRegistration, onOpenWorkExperience, passportCompleted, onExit }) {
   const [sub, setSub] = useState(initialSub || 'assessment');
   useEffect(() => { if (initialSub) setSub(initialSub); }, [initialSub]);
+  useEffect(() => {
+    const id = requestAnimationFrame(scrollStageToTop);
+    return () => cancelAnimationFrame(id);
+  }, [sub]);
 
   const status = careerReadinessStatus(candidate);
   const experienced = isExperiencedCandidate(candidate);
@@ -31,8 +44,8 @@ export default function CareerReadiness({ candidate, initialSub, onProfileChange
     try { if (onProfileChange) await onProfileChange(data); } catch { /* the stage already shows its own result */ }
     const { advance = true, nextStage } = opts;
     if (!advance || !nextStage) return;
-    if (SUB_BY_STAGE[nextStage]) setSub(SUB_BY_STAGE[nextStage]);
-    else if (nextStage >= 7 && onOpenResume) onOpenResume();
+    if (SUB_BY_STAGE[nextStage]) { setSub(SUB_BY_STAGE[nextStage]); scrollStageToTop(); }
+    else if (nextStage >= 7 && onOpenResume) { scrollStageToTop(); onOpenResume(); }
   };
 
   const header = (

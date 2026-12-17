@@ -1,5 +1,6 @@
 /** Candidate-wise recruitment history for the admin: basics, each round (interviewers, dates, marks, result, remarks), offer and audit trail. */
 const { candidateCode } = require("./ids");
+const { sanitizeReferralSummary } = require("./referrals");
 
 const idsNames = (r) => (r ? (Array.isArray(r.assignedMemberNames) && r.assignedMemberNames.length ? r.assignedMemberNames : r.assignedMemberName ? [r.assignedMemberName] : []) : []);
 
@@ -59,6 +60,7 @@ function buildCandidateHistory(app, cand, jobTitle = "", opts = {}) {
       verified: !!c.isVerified,
     },
     jobTitle, stage: h.stage || "applied", offerStatus: offerStatusOf(h),
+    referral: sanitizeReferralSummary(app?.referral),
     rounds,
     feedback: (h.panelFeedback || []).map((f) => ({ member: f.memberName, round: f.round, recommendation: f.recommendation, reason: f.reason, pct: f.pct, notes: f.notes, belowPassMark: !!f.belowPassMark, final: !!f.recommendFinal, at: f.at })),
     proposal: hr.offerProposal || null,

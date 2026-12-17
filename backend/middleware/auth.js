@@ -149,6 +149,12 @@ async function requireCompanyAuth(req, res, next) {
           return res.status(403).json({ message: "Panel member logins can only open their assigned interviews." });
         }
       }
+      // HR executives only reach the HR-round screens: their own candidates, the HR forms and the offer steps.
+      if (sub.role === "hr_member") {
+        const url = String(req.originalUrl || "").split("?")[0];
+        const ok = /^\/api\/company\/(auth\/me|hiring\/(overview|hr-desk\/|hr\/question-bank|offer-template(\/preview)?|applications\/[a-f0-9]{24}\/(hr-schedule|hr-questions|hr-submit|bgv|resume|education-docs|audit|offer\/(edit|submit|send)|offer-letter(-preview)?|relieving|joining)))/i.test(url);
+        if (!ok) return res.status(403).json({ message: "HR logins can only open the HR round and their offers." });
+      }
       // Read-only logins can look but not change anything.
       if (sub.role === "viewer" && !["GET", "HEAD", "OPTIONS"].includes(req.method)) {
         return res.status(403).json({ message: "Your login is view-only. Ask your head admin for edit access." });

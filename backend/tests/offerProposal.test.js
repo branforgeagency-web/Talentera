@@ -1,4 +1,4 @@
-const { validateOfferProposal, offerExpired, buildOfferLetterHtml } = require("../utils/offerLetter");
+const { validateOfferProposal, offerExpired, buildOfferLetterHtml, buildOfferEmailHtml } = require("../utils/offerLetter");
 const NOW = new Date("2026-12-08T10:00:00Z");
 const ok = { designation: "Medical Coder", department: "Coding", workLocation: "Hyderabad", proposedDoj: "2027-01-15", validTill: "2026-12-30" };
 
@@ -28,4 +28,26 @@ test("the offer letter shows department, location and validity", () => {
   expect(html).toMatch(/Coding/);
   expect(html).toMatch(/Hyderabad/);
   expect(html).toMatch(/Offer valid till/);
+});
+test("the formal offer email includes structured compensation and employment summary", () => {
+  const html = buildOfferEmailHtml({
+    name: "Ajai Suriya",
+    companyName: "SagilityRCM",
+    role: "Junior Medical Coder",
+    ctc: 4,
+    joinDate: "2027-01-04",
+    probationMonths: 3,
+    letterNo: "SAG/OL/2026/123456",
+    department: "Medical Coding",
+    workLocation: "Hyderabad",
+    validTill: "2026-12-28",
+  });
+  expect(html).toMatch(/Formal Offer of Employment/);
+  expect(html).toMatch(/Dear <strong>Ajai Suriya<\/strong>,/);
+  expect(html).toMatch(/Junior Medical Coder/);
+  expect(html).toMatch(/Medical Coding/);
+  expect(html).toMatch(/Hyderabad/);
+  expect(html).toMatch(/&#8377;4 LPA/);
+  expect(html).toMatch(/SAG\/OL\/2026\/123456/);
+  expect(html).toMatch(/Human Resources/);
 });

@@ -3,6 +3,7 @@ import companyApi from "../../api/companyClient";
 import { useCompanyAuth } from "../../context/CompanyAuthContext.jsx";
 import { Btn, Field, Modal, Pill, inputStyle, fmtDate } from "./hiringUi.jsx";
 import PanelAllocation from "./PanelAllocation.jsx";
+import PanelInterviewerPicker from "./PanelInterviewerPicker.jsx";
 import Icon from "../icons/Icon.jsx";
 import "../../styles/companyMain.css";
 
@@ -173,7 +174,7 @@ export default function PanelMembers({ onOpenHiring }) {
             <thead><tr><th>Date &amp; time</th><th>Candidate</th><th>Job</th><th>Round</th><th>Interviewers</th><th>Mode</th><th /></tr></thead>
             <tbody>{list.map((r) => (
               <tr key={r.id}>
-                <td>{r.slot.booked ? <><b>{fmtDate(r.slot.at)}</b><div><Pill bg={new Date(r.slot.at).getTime() < now ? "#F1F5F9" : "#DCFCE7"} color={new Date(r.slot.at).getTime() < now ? "#475569" : "#166534"}>{new Date(r.slot.at).getTime() < now ? "Past" : "Upcoming"}</Pill></div></> : <span style={{ color: "#B45309", fontWeight: 800 }}>Not scheduled</span>}</td>
+                <td>{r.slot.booked ? <><b>{fmtDate(r.slot.at)}</b><div><Pill bg={new Date(r.slot.at).getTime() < now ? "#F1F5F9" : "#DCFCE7"} color={new Date(r.slot.at).getTime() < now ? "#475569" : "#166534"}>{new Date(r.slot.at).getTime() < now ? "Past" : "Upcoming"}</Pill></div>{r.slot.rescheduleRequest?.status === "pending" && <div style={{ marginTop: 4 }}><Pill bg="#FEF3C7" color="#92400E">Reschedule requested: {r.slot.rescheduleRequest.reason}</Pill></div>}</> : <span style={{ color: "#B45309", fontWeight: 800 }}>Not scheduled</span>}</td>
                 <td><b>{r.name}</b><div className="ac-code">{r.code}</div></td>
                 <td>{r.jobTitle || "—"}</td>
                 <td><Pill bg="#EEF2FF" color="#3730A3">{ROUND_LABEL[r.activeRound]}</Pill></td>
@@ -347,6 +348,9 @@ export default function PanelMembers({ onOpenHiring }) {
       {sched && (
         <Modal title={`${sched.r.slot.booked ? "Reschedule" : "Schedule"} ${ROUND_LABEL[sched.r.activeRound]} interview`} onClose={() => setSched(null)} width={560}>
           <div style={{ fontSize: 13, marginBottom: 12 }}><b>{sched.r.name}</b> <span className="ac-code">{sched.r.code}</span>{sched.r.jobTitle ? ` · ${sched.r.jobTitle}` : ""}</div>
+          {(sched.r.activeRound === "technical" || sched.r.activeRound === "hr") && (
+            <PanelInterviewerPicker appId={sched.r.id} stage={sched.r.activeRound} label="ALLOCATED PANEL INTERVIEWER" onChange={() => load()} />
+          )}
           <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
             <Field label="MODE"><select style={{ ...inputStyle, width: "100%" }} value={sched.mode} onChange={(e) => setSched({ ...sched, mode: e.target.value })}>
               <option value="virtual">Virtual</option><option value="offline">In person</option>{sched.r.activeRound === "hr" && <option value="telephonic">Telephonic</option>}

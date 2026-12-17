@@ -47,8 +47,40 @@ const ApplicationSchema = new mongoose.Schema(
     interviewOutcomeNote: { type: String, default: "" },
     interviewOutcomeAt: { type: Date, default: null },
     rescheduleCount: { type: Number, default: 0 },
+    // Talentera staff decision from the Mapping Engine (manual match approval / override). Empty when staff never touched it.
+    staffMatch: {
+      decision: { type: String, enum: ["", "approved", "held", "rejected"], default: "" },
+      note: { type: String, default: "" },
+      manual: { type: Boolean, default: false }, // true when staff added the candidate themselves (not an applicant)
+      byId: { type: String, default: "" },
+      byName: { type: String, default: "" },
+      at: { type: Date, default: null },
+    },
     // Batch-hiring flow (Exam -> Technical -> HR -> Management approval -> Offer). See routes/hiring.js.
     hiring: { type: mongoose.Schema.Types.Mixed, default: () => ({}) },
+    // Employee referral claim attached at apply time (locked after submission; reward is admin-only).
+    referral: {
+      employeeId: { type: String, default: "", trim: true },
+      employeeName: { type: String, default: "", trim: true },
+      relationship: { type: String, default: "", trim: true },
+      verified: { type: Boolean, default: false },
+      employeeRef: { type: mongoose.Schema.Types.ObjectId, ref: "Employee", default: null },
+      status: {
+        type: String,
+        enum: ["submitted", "hired", "joined", "rejected", "withdrawn"],
+        default: "submitted",
+      },
+      hiredAt: { type: Date, default: null },
+      joinedAt: { type: Date, default: null },
+      emailSentAt: { type: Date, default: null },
+      reward: {
+        status: { type: String, enum: ["none", "eligible", "paid"], default: "none" },
+        eligibleOn: { type: Date, default: null },
+        paidAt: { type: Date, default: null },
+        paidBy: { type: String, default: "" },
+        note: { type: String, default: "" },
+      },
+    },
   },
   { timestamps: true }
 );

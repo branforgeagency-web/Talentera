@@ -2773,7 +2773,7 @@ router.put("/students/:id", requireAcademyAuth, async (req, res) => {
     const candidate = await findOwnedCandidate(req, req.params.id);
     if (!candidate) return res.status(404).json({ message: "Candidate not found." });
 
-    const { name, email, mobile, batchCode, course, experience, experienceRange, city, branch, specialty, expectedSalaryLpa, aadhaarLast4 } = req.body;
+    const { name, email, mobile, batchCode, course, experience, experienceRange, city, branch, specialty, expectedSalaryLpa, aadhaarLast4, academyAssessmentScore } = req.body;
 
     // Same policy as Bulk Upload / Add Single Student: never store a full Aadhaar
     // number, only the last 4 digits (masked like a real eKYC result), and only to
@@ -2840,6 +2840,26 @@ router.put("/students/:id", requireAcademyAuth, async (req, res) => {
       if (!candidate.stage1) candidate.stage1 = {};
       candidate.stage1.currentRole = specialty;
     }
+    if (academyAssessmentScore !== undefined && academyAssessmentScore !== null && String(academyAssessmentScore).trim() !== "") {
+      const parsedScore = Math.round(Number(academyAssessmentScore));
+      if (!Number.isFinite(parsedScore) || parsedScore < 0 || parsedScore > 100) {
+        return res.status(400).json({ message: "Academy assessment score must be between 0 and 100." });
+      }
+      if (!candidate.stage2) candidate.stage2 = {};
+      candidate.stage2.academyAssessmentScore = parsedScore;
+      candidate.stage2.assessmentScore = parsedScore;
+      candidate.stage2.score = parsedScore;
+      candidate.stage2.verified = true;
+      candidate.stage2.rejected = false;
+      candidate.stage2.needsRevision = false;
+      candidate.stage2.status = "verified";
+      candidate.stage2.approvedAt = candidate.stage2.approvedAt || new Date();
+      if (!Array.isArray(candidate.completedStages)) candidate.completedStages = [];
+      if (!candidate.completedStages.includes(2)) {
+        candidate.completedStages.push(2);
+        candidate.markModified("completedStages");
+      }
+    }
 
     // stage1 / stage2 are Mixed-typed fields - Mongoose only auto-detects a
     // reassignment of the whole path (candidate.stage1 = {...}), not a mutation of
@@ -2888,6 +2908,75 @@ router.put("/students/:id", requireAcademyAuth, async (req, res) => {
   } catch (err) {
     logger.error(`Update student error: ${err.message}`);
     res.status(500).json({ message: "Failed to update candidate details." });
+  }
+});
+
+// PUT /api/academy/students/:id/academy-score - Award or update Stage 2 Academy Assessment Score (0-100 => +3/+4/+5 pts)
+router.put("/students/:id/academy-score", requireAcademyAuth, async (req, res) => {
+  try {
+    const candidate = await findOwnedCandidate(req, req.params.id);
+    if (!candidate) return res.status(404).json({ message: "Candidate not found." });
+
+    const raw = req.body.academyAssessmentScore !== undefined
+      ? req.body.academyAssessmentScore
+      : (req.body.assessmentScore !== undefined ? req.body.assessmentScore : req.body.score);
+    const parsed = Math.round(Number(raw));
+    if (raw === undefined || raw === null || String(raw).trim() === "" || !Number.isFinite(parsed) || parsed < 0 || parsed > 100) {
+      return res.status(400).json({ message: "Enter an Academy Assessment Score between 0 and 100." });
+    }
+
+    const verifyStage2 = req.body.verifyStage2 !== false;
+    candidate.stage2 = {
+      ...(candidate.stage2 || {}),
+      academyAssessmentScore: parsed,
+      assessmentScore: parsed,
+      score: parsed,
+      ...(verifyStage2 ? {
+        verified: true,
+        rejected: false,
+        needsRevision: false,
+        status: "verified",
+        approvedAt: new Date(),
+        rejectionReason: "",
+        feedback: "",
+      } : {}),
+    };
+    candidate.markModified("stage2");
+
+    if (verifyStage2) {
+      if (!Array.isArray(candidate.completedStages)) candidate.completedStages = [];
+      if (!candidate.completedStages.includes(2)) {
+        candidate.completedStages.push(2);
+        candidate.markModified("completedStages");
+      }
+    }
+
+    await candidate.save();
+
+    const pointsAwarded = parsed >= 80 ? 5 : parsed >= 60 ? 4 : 3;
+    try {
+      await Notification.create({
+        recipientType: "candidate",
+        recipientId: candidate._id.toString(),
+        title: "Academy Assessment Score Updated ✓",
+        message: `Your academy recorded your Stage 2 assessment score (${parsed}% · +${pointsAwarded} pts) and verified your academy training.`,
+        type: "system",
+        meta: { stage: 2, academyAssessmentScore: parsed, pointsAwarded },
+      });
+    } catch (_) { /* non-blocking */ }
+
+    const stageData = compute8Stages(candidate);
+    res.json({
+      success: true,
+      message: `Academy score saved (${parsed}% → +${pointsAwarded} pts).`,
+      academyAssessmentScore: parsed,
+      pointsAwarded,
+      stage2: candidate.stage2,
+      talenteraScore: stageData.talenteraScore,
+    });
+  } catch (err) {
+    logger.error(`Update academy score error: ${err.message}`);
+    res.status(500).json({ message: "Failed to save academy assessment score." });
   }
 });
 

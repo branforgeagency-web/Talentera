@@ -8,8 +8,10 @@ const ROLE_LABELS = {
   recruiter: "Recruiter",
   viewer: "View only",
   panel_member: "Interview panel member",
+  hr_member: "HR executive",
 };
 const ROLE_HELP = {
+  hr_member: "Runs the HR round for the candidates you allocate to them, drafts the offer and sends it once you approve. Sees only their own HR candidates - cannot approve offers.",
   panel_member: "Sees only the candidates you allocate to them. Can score, give feedback and recommend - cannot decide, approve or release offers.",
   branch_admin: "Posts jobs and manages applicants for the company.",
   recruiter: "Posts jobs and handles applicants.",
@@ -34,7 +36,7 @@ export default function CompanyTeam({ embedded = false } = {}) {
   const [msg, setMsg] = useState({ type: "", text: "" });
   const [saving, setSaving] = useState(false);
   const [lastCreated, setLastCreated] = useState(null);
-  const emptyForm = { name: "", email: "", mobile: "", designation: "", branch: "", role: "recruiter", password: "", responsibility: "", rounds: [], interviewLimit: "", expertise: "", availability: "" };
+  const emptyForm = { name: "", email: "", mobile: "", designation: "", branch: "", role: "recruiter", password: "", responsibility: "", rounds: [], interviewLimit: "", expertise: "", availability: "", city: "" };
   const [form, setForm] = useState(emptyForm);
 
   async function load() {
@@ -205,6 +207,22 @@ export default function CompanyTeam({ embedded = false } = {}) {
                 </div>
               </>
             )}
+            {form.role === "hr_member" && (
+              <>
+                <div>
+                  <label style={labelStyle}>CITY</label>
+                  <input style={inputStyle} value={form.city} onChange={(e) => setForm({ ...form, city: e.target.value })} placeholder="e.g. Coimbatore (candidates in this city go to this HR first)" />
+                </div>
+                <div>
+                  <label style={labelStyle}>SPECIALTY KEYWORDS</label>
+                  <input style={inputStyle} value={form.expertise} onChange={(e) => setForm({ ...form, expertise: e.target.value })} placeholder="e.g. billing, coding (comma separated)" />
+                </div>
+                <div>
+                  <label style={labelStyle}>MAX CANDIDATES AT ONCE</label>
+                  <input style={inputStyle} type="number" min="0" value={form.interviewLimit} onChange={(e) => setForm({ ...form, interviewLimit: e.target.value })} placeholder="e.g. 20 (blank = no limit)" />
+                </div>
+              </>
+            )}
             <div>
               <label style={labelStyle}>DESIGNATION</label>
               <input style={inputStyle} value={form.designation} onChange={(e) => setForm({ ...form, designation: e.target.value })} placeholder="e.g. HR Manager" />
@@ -247,6 +265,7 @@ export default function CompanyTeam({ embedded = false } = {}) {
                   <div style={{ flex: "1 1 220px", minWidth: 0 }}>
                     <div style={{ fontWeight: 700, fontSize: 14 }}>{u.name}{!u.active && <span style={{ marginLeft: 8, fontSize: 10, fontWeight: 800, color: "#B91C1C", background: "#FEE2E2", padding: "2px 6px", borderRadius: 4 }}>DISABLED</span>}</div>
                     <div style={{ fontSize: 12, color: "#64748B" }}>{u.email}{u.designation ? ` · ${u.designation}` : ""}</div>
+                    {u.role === "hr_member" && <div style={{ fontSize: 11.5, color: "#92400E", marginTop: 4 }}>HR executive · {u.city || "any city"}{u.expertise ? ` · ${u.expertise}` : ""}{u.interviewLimit ? ` · max ${u.interviewLimit} at once` : ""}</div>}
                     {u.role === "panel_member" && (
                       <div style={{ marginTop: 6, padding: "8px 10px", background: "#EFF6FF", border: "1px solid #BFDBFE", borderRadius: 8, fontSize: 12 }}>
                         <div style={{ color: "#1D4ED8", fontWeight: 700, marginBottom: 6 }}>Panel member settings</div>

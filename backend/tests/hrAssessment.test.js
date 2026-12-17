@@ -54,9 +54,9 @@ describe("Offer letter", () => {
     const html = buildOfferLetterHtml({ companyName: "Acme", candidateName: "Ravi <i>", offer: { role: "Coder", ctc: 4, joinDate: "2027-01-10", probationMonths: 1, workLocation: "Chennai", status: "accepted", letterNo: "ACM/OL/2027/AAAAAA" } });
     expect(html).toContain("Chennai"); expect(html).toContain("ACCEPTED"); expect(html).toContain("1 month"); expect(html).toContain("Ravi &lt;i&gt;");
   });
-  test("offer email has the offer details, greets by first name and escapes input", () => {
+  test("offer email has the offer details, formal salutation and escapes input", () => {
     const html = buildOfferEmailHtml({ name: "Ravi Kumar", companyName: "Acme <b>", role: "Coder", ctc: 5, joinDate: "2027-01-10", probationMonths: 3, letterNo: "ACM/OL/2027/AAAAAA" });
-    expect(html).toContain("Congratulations, Ravi!"); expect(html).toContain("5 LPA"); expect(html).toContain("January 2027"); expect(html).toContain("3 months");
+    expect(html).toContain("Formal Offer of Employment"); expect(html).toContain("Dear <strong>Ravi Kumar</strong>,"); expect(html).toContain("5 LPA"); expect(html).toContain("January 2027"); expect(html).toContain("3 months");
     expect(html).toContain("Acme &lt;b&gt;"); expect(html).toContain("ACM/OL/2027/AAAAAA");
   });
 });

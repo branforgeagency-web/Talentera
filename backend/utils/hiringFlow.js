@@ -213,7 +213,115 @@ function gradeExam(questions, answers) {
   return { total, correct, score: pct(correct, total), topicBreakdown: Object.values(topics) };
 }
 
+function resolveRejectionReason(app) {
+  if (!app) return "";
+  const explicit = String(app.rejectionReason || "").trim();
+  if (explicit) return explicit;
+  const h = app.hiring || {};
+  const rejReason = String(h.rejection?.reason || "").trim();
+  if (rejReason) {
+    if (h.rejection?.round === "exam" && !/^Assessment Failed/i.test(rejReason)) {
+      return `Assessment Failed (${rejReason})`;
+    }
+    return rejReason;
+  }
+  const ex = h.exam;
+  if (ex && ex.score != null && ex.cutoffPct && Number(ex.score) < Number(ex.cutoffPct)) {
+    return `Assessment Failed (${ex.score}% scored, cutoff ${ex.cutoffPct}%)`;
+  }
+  return (
+    String(h.hr?.decisionReason || "").trim() ||
+    String(h.technical?.decisionReason || "").trim() ||
+    String((h.approval?.decision === "reject" && h.approval?.reason) || "").trim() ||
+    ""
+  );
+}
+
+function escapeHtml(val) {
+  return String(val == null ? "" : val)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+function buildExamInviteEmail({ candidateName, companyName, examTitle, durationMin, cutoffPct, deadlineText, external = false, isRetake = false }) {
+  const safeCo = companyName || "the employer";
+  const safeName = candidateName || "Candidate";
+  const safeTitle = examTitle || "Assessment";
+  const hCo = escapeHtml(safeCo);
+  const hName = escapeHtml(safeName);
+  const hTitle = escapeHtml(safeTitle);
+  const hDeadline = escapeHtml(deadlineText || "");
+
+  const title = isRetake
+    ? `Assessment Retake Approved — ${safeCo}`
+    : `Congratulations! You're Shortlisted for the Assessment — ${safeCo}`;
+
+  if (external) {
+    const message = isRetake
+      ? `Your retake request for "${safeTitle}" with ${safeCo} has been approved${deadlineText ? ` (complete before ${deadlineText})` : ""}. ${safeCo} will share how to access the assessment. Click here to get ready for the assessment.`
+      : `Congratulations! You have been shortlisted by ${safeCo} for "${safeTitle}"${deadlineText ? ` (complete before ${deadlineText})` : ""}. ${safeCo} will share how to take the assessment, and your result will appear here.`;
+    const emailHtml = `
+      <p style="margin:0 0 12px;">Dear ${hName},</p>
+      <p style="margin:0 0 14px;"><strong>Congratulations!</strong> You have been shortlisted by <strong>${hCo}</strong> for the <strong>${hTitle}</strong> assessment.</p>
+      <div style="background:#F8FAFC;border:1px solid #E2E8F0;border-radius:10px;padding:14px 16px;margin:0 0 14px;">
+        <div style="font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:0.05em;color:#475569;margin-bottom:8px;">Assessment Details</div>
+        <table role="presentation" cellpadding="0" cellspacing="0" style="width:100%;font-size:13.5px;color:#0F172A;">
+          <tr><td style="padding:3px 0;color:#64748B;width:130px;">Assessment</td><td style="padding:3px 0;font-weight:700;">${hTitle}</td></tr>
+          ${durationMin ? `<tr><td style="padding:3px 0;color:#64748B;">Duration</td><td style="padding:3px 0;font-weight:700;">${Number(durationMin)} minutes</td></tr>` : ""}
+          ${deadlineText ? `<tr><td style="padding:3px 0;color:#64748B;">Deadline</td><td style="padding:3px 0;font-weight:700;">${hDeadline}</td></tr>` : ""}
+        </table>
+      </div>
+      <p style="margin:0 0 10px;"><strong>${hCo}</strong> will share the instructions/link to complete this assessment. Use a laptop/desktop in a quiet, noise-free environment, and check your Hiring Rounds tab for updates.</p>
+    `;
+    return { title, message, emailHtml };
+  }
+
+  const message = isRetake
+    ? `Your retake for "${safeTitle}" with ${safeCo} is ready (${durationMin} min, deadline ${deadlineText}). Use a laptop/desktop, keep your camera on, and ensure a quiet, noise-free space. Click here to get ready for the assessment.`
+    : `Congratulations! You have been shortlisted by ${safeCo} for "${safeTitle}" (${durationMin} min, deadline ${deadlineText}). Use a laptop/desktop, keep your camera on, and ensure a quiet, noise-free space. Click here to get ready for the assessment.`;
+
+  const emailHtml = `
+    <p style="margin:0 0 12px;">Dear ${hName},</p>
+    <p style="margin:0 0 14px;">
+      ${isRetake
+        ? `Good news — <strong>${hCo}</strong> has approved your assessment retake request.`
+        : `<strong>Congratulations!</strong> You have been shortlisted by <strong>${hCo}</strong> for the online assessment round.`
+      } Please review the details and instructions below before starting.
+    </p>
+    <div style="background:#EFF6FF;border:1px solid #BFDBFE;border-radius:10px;padding:14px 16px;margin:0 0 14px;">
+      <div style="font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:0.05em;color:#1E40AF;margin-bottom:8px;">Assessment Overview</div>
+      <table role="presentation" cellpadding="0" cellspacing="0" style="width:100%;font-size:13.5px;color:#0F172A;">
+        <tr><td style="padding:3px 0;color:#475569;width:130px;">Assessment</td><td style="padding:3px 0;font-weight:700;">${hTitle}</td></tr>
+        ${durationMin ? `<tr><td style="padding:3px 0;color:#475569;">Duration</td><td style="padding:3px 0;font-weight:700;">${Number(durationMin)} minutes</td></tr>` : ""}
+        ${cutoffPct ? `<tr><td style="padding:3px 0;color:#475569;">Pass Mark</td><td style="padding:3px 0;font-weight:700;">${Number(cutoffPct)}%</td></tr>` : ""}
+        ${deadlineText ? `<tr><td style="padding:3px 0;color:#475569;">Complete Before</td><td style="padding:3px 0;font-weight:700;color:#B45309;">${hDeadline}</td></tr>` : ""}
+      </table>
+    </div>
+    <div style="background:#F8FAFC;border:1px solid #E2E8F0;border-radius:10px;padding:14px 16px;margin:0 0 14px;">
+      <div style="font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:0.05em;color:#0F172A;margin-bottom:8px;">Important Instructions</div>
+      <ul style="margin:0;padding-left:18px;color:#334155;font-size:13.5px;line-height:1.65;">
+        <li><strong>Use a laptop or desktop system</strong> with a stable internet connection (avoid mobile phones).</li>
+        <li><strong>Keep your camera (webcam) on</strong> throughout the assessment — camera access is required before your timer begins.</li>
+        <li><strong>Choose a quiet, well-lit, noise-free environment</strong> with no background voices or interruptions.</li>
+        <li><strong>One uninterrupted attempt:</strong> avoid switching browser tabs, minimizing the window, or copying/pasting.</li>
+      </ul>
+    </div>
+    <p style="margin:0 0 6px;">Click below to open Hiring Rounds, review the checklist, and get ready for your assessment. Best of luck!</p>
+  `;
+  return { title, message, emailHtml };
+}
+
+function formatIst(value, opts = { dateStyle: "full", timeStyle: "short" }) {
+  if (!value) return "";
+  const d = value instanceof Date ? value : new Date(value);
+  if (Number.isNaN(d.getTime())) return "";
+  return d.toLocaleString("en-IN", { timeZone: "Asia/Kolkata", ...opts });
+}
+
 module.exports = {
   STAGES, STAGE_TO_STATUS, ensureHiring, setStage, audit, randomToken, buildMeetingLink,
-  pickPanel, pickHr, nextRound, roundSequence, ORDERS, ORDER_KEYS, orderKeyOf, forJob, JOB_KEYS, roundOn, compositeScore, notifyCandidate, runParallel, gradeExam, pct, candidateText,
+  pickPanel, pickHr, nextRound, roundSequence, ORDERS, ORDER_KEYS, orderKeyOf, forJob, JOB_KEYS, roundOn, compositeScore, notifyCandidate, runParallel, gradeExam, pct, candidateText, resolveRejectionReason, buildExamInviteEmail, formatIst,
 };

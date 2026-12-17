@@ -68,7 +68,15 @@ function withCandidateLock(candidateId, fn) {
 // remaining few seconds. If the candidate starts speaking again, Vapi aborts this in-flight request
 // (the response socket closes) - resolve true so the caller drops the turn WITHOUT recording or
 // advancing anything; the fuller answer arrives in the next webhook call.
-const EXTRA_SILENCE_HOLD_MS = 5000;
+// Configurable: VAPI_EXTRA_SILENCE_MS (0 - 8000). The default is 5000 (about 10 s in total, the original
+// requirement); set a lower value on the server to make the interview feel quicker. The answer is scored WHILE
+// this wait runs, so scoring time no longer adds to it.
+function extraSilenceMs() {
+  const raw = process.env.VAPI_EXTRA_SILENCE_MS;
+  if (raw === undefined || raw === "") return 5000;
+  const n = Number(raw);
+  return Number.isFinite(n) ? Math.max(0, Math.min(8000, Math.round(n))) : 5000;
+}
 function holdForContinuedSpeech(res, ms) {
   return new Promise((resolve) => {
     let done = false;
@@ -236,13 +244,17 @@ async function handleTurn(req, res, candidateId, messages) {
     }
 
     // Real answers (not short commands like "repeat" / "skip") wait for continued silence first.
-    if (detectQuickIntent(utterance) === "answer") {
-      const interrupted = await holdForContinuedSpeech(res, EXTRA_SILENCE_HOLD_MS);
+    // Scoring starts right away and runs during the wait; getMessiTurn does not touch the session, so a
+    // result that is thrown away (the candidate kept talking) has no side effects.
+    const turnPromise = getMessiTurn({ session, candidateUtterance: utterance });
+    turnPromise.catch(() => {}); // a dropped turn must not become an unhandled rejection
+    if (detectQuickIntent(utterance) === "answer" && extraSilenceMs() > 0) {
+      const interrupted = await holdForContinuedSpeech(res, extraSilenceMs());
       if (interrupted) return; // candidate kept talking - Vapi cancelled this request
     }
 
     // A normal answered turn.
-    const turnResult = await getMessiTurn({ session, candidateUtterance: utterance });
+    const turnResult = await turnPromise;
     const currentIndex = session.currentQuestionIndex;
     const currentQuestion = session.questions[currentIndex];
 
@@ -303,7 +315,7 @@ async function handleTurn(req, res, candidateId, messages) {
     }
 
     if (interviewEnded) {
-      const result = await finalizeAiInterviewSession(candidate, session, "COMPLETED");
+      const result = await finalizeAiInterviewSession(candidate, session, "COMPLETED", { live: true });
       replyText = `${turnResult.messiReply} That was the last question. Your overall score is ${result.overallScore} out of 100 - great work today. ${CLOSING_PHRASE}.`;
     } else {
       candidate.stage8 = { ...(candidate.stage8 || {}), aiInterview: session };
@@ -319,3 +331,4 @@ async function handleTurn(req, res, candidateId, messages) {
 }
 
 module.exports = router;
+module.exports.extraSilenceMs = extraSilenceMs;

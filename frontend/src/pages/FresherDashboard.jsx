@@ -2,6 +2,7 @@ import Icon from "../components/Icon.jsx";
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import WorkLocationField from '../components/WorkLocationField.jsx';
 import EmploymentFeedback from '../components/EmploymentFeedback.jsx';
+import EmploymentManage from '../components/EmploymentManage.jsx';
 import ExperienceTracker from "../components/ExperienceTracker.jsx";
 import { useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
@@ -13,6 +14,7 @@ import BadgeLogo, { badgeLogoSrc } from '../components/BadgeLogo.jsx';
 import AcademyProfileModal from '../components/AcademyProfileModal.jsx';
 import { exportResumeWord } from '../utils/resumeExport.js';
 import SupportEnquiries from '../components/SupportEnquiries.jsx';
+import CandidateNotificationModal from '../components/CandidateNotificationModal.jsx';
 import CandidateDocumentsSection from '../components/CandidateDocumentsSection.jsx';
 import BrowseJobsSection from '../components/BrowseJobsSection.jsx';
 import CandidateHiringSection from '../components/CandidateHiringSection.jsx';
@@ -421,6 +423,8 @@ export default function FresherDashboard({ profile: propProfile, onEditStage }) 
   const [notifications, setNotifications] = useState([]);
   const [unreadNotifCount, setUnreadNotifCount] = useState(0);
   const [showNotifDropdown, setShowNotifDropdown] = useState(false);
+  const [showNotifModal, setShowNotifModal] = useState(false);
+  const dismissedNotifSigRef = useRef('');
 
   const triggerToast = (msg) => {
     setToastMessage(msg);
@@ -581,6 +585,42 @@ export default function FresherDashboard({ profile: propProfile, onEditStage }) 
     fetchDashboardData();
   }, []);
 
+  // Poll for live company updates / interview invites every 30s and on window focus
+  useEffect(() => {
+    let alive = true;
+    const refreshNotifs = async () => {
+      try {
+        const resNotif = await api.get('/candidate/notifications');
+        if (!alive) return;
+        setNotifications(resNotif.data?.notifications || []);
+        setUnreadNotifCount(resNotif.data?.unreadCount || 0);
+      } catch (e) { /* ignore transient poll failure */ }
+    };
+    const timer = setInterval(refreshNotifs, 30000);
+    window.addEventListener('focus', refreshNotifs);
+    return () => {
+      alive = false;
+      clearInterval(timer);
+      window.removeEventListener('focus', refreshNotifs);
+    };
+  }, []);
+
+  // Auto-popup notification modal whenever a company interview invite or update is unread
+  useEffect(() => {
+    if (typeof document !== 'undefined' && document.fullscreenElement) return;
+    const unreadUpdates = (notifications || []).filter(
+      (n) => !n.read && ((n.category === 'company' && n.type !== 'application_submitted') || n.category === 'admin')
+    );
+    if (unreadUpdates.length === 0) {
+      dismissedNotifSigRef.current = '';
+      return;
+    }
+    const sig = unreadUpdates.map((n) => String(n._id)).sort().join('|');
+    if (sig && sig !== dismissedNotifSigRef.current) {
+      setShowNotifModal(true);
+    }
+  }, [notifications]);
+
   useEffect(() => {
     if (propProfile) {
       setProfile(propProfile);
@@ -596,8 +636,13 @@ export default function FresherDashboard({ profile: propProfile, onEditStage }) 
         activeItem.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
       }
     }
-    // Also smoothly scroll the main window to the top on tab change
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    // Scroll both window and the dashboard .main scroll container back to top on tab/stage change
+    try {
+      window.scrollTo({ top: 0, behavior: 'auto' });
+      document.querySelectorAll('.main, .xp-main, .wiz-main').forEach((el) => {
+        el.scrollTop = 0;
+      });
+    } catch { /* ignore */ }
   }, [activeTab]);
 
   const completedStages = profile?.completedStages || [];
@@ -640,7 +685,10 @@ export default function FresherDashboard({ profile: propProfile, onEditStage }) 
   const companiesAttendedCount = uniqueCompanyIds.size;
   const hiredApplications = applications.filter((a) => a.status === 'hired');
   const offersReceivedCount = hiredApplications.length;
-  const bestOfferCtc = hiredApplications.reduce((max, a) => Math.max(max, Number(a.compMax) || 0), 0);
+  const bestOfferCtc = hiredApplications.reduce((max, a) => {
+    const ctc = Number(a.hiringSummary?.offer?.ctc ?? a.offeredCtc);
+    return Math.max(max, ctc > 0 ? ctc : (Number(a.compMax) || 0));
+  }, 0);
   const chartsCoded = profile?.stage6?.totalCharts || 0;
   const pendingInvites = invites.filter((i) => i.status !== 'confirmed');
   const badgeCriteria = [
@@ -791,6 +839,15 @@ export default function FresherDashboard({ profile: propProfile, onEditStage }) 
     }
   };
 
+  // After a job in Employment History is edited or deleted: reload the profile (and the reviews) and say what happened.
+  const handleEmploymentChanged = async (message) => {
+    triggerToast(message);
+    try {
+      const resProfile = await api.get('/candidate/profile');
+      setProfile(resProfile.data?.candidate || resProfile.data);
+      loadEmpReviews();
+    } catch (e) { /* the next page load will pick it up */ }
+  };
   const handleSaveEmployment = async () => {
     if (!employmentForm.companyName || !employmentForm.role || !employmentForm.location || !employmentForm.joiningDate || !employmentForm.ctc) {
       triggerToast('Please fill in all required fields.');
@@ -1623,7 +1680,8 @@ export default function FresherDashboard({ profile: propProfile, onEditStage }) 
             rejected: { cls: 'rejected', label: 'Not Selected', cta: 'Feedback' },
           };
           const st = statusMap[app.status] || statusMap.applied;
-          const comp = app.compMin && app.compMax ? `₹${app.compMin} – ₹${app.compMax} LPA` : '';
+          const fixedCtc = Number(app.hiringSummary?.offer?.ctc ?? app.offeredCtc) || 0;
+          const comp = fixedCtc > 0 ? `₹${fixedCtc} LPA` : (app.compMin && app.compMax ? `₹${app.compMin} – ₹${app.compMax} LPA` : '');
           return (
             <div className="co-row" key={app._id} onClick={() => setCompanyDetailApp(app)} style={{ cursor: 'pointer' }}>
               <div className="co-logo">{(app.companyName || 'C')[0].toUpperCase()}</div>
@@ -1679,8 +1737,11 @@ export default function FresherDashboard({ profile: propProfile, onEditStage }) 
                       <div style={{ background: '#F0FDF4', border: '1px solid #BBF7D0', borderRadius: 10, padding: '12px 14px', margin: '0 0 12px' }}>
                         <div style={{ fontSize: 11, fontWeight: 800, letterSpacing: '0.08em', color: '#166534', marginBottom: 6 }}>YOUR OFFER</div>
                         {row('Role', a.hiringSummary.offer.role || a.roleTitle)}
-                        {a.hiringSummary.offer.ctc != null && row('CTC', `${a.hiringSummary.offer.ctc} LPA`)}
+                        {a.hiringSummary.offer.department && row('Department', a.hiringSummary.offer.department)}
+                        {a.hiringSummary.offer.workLocation && row('Work location', a.hiringSummary.offer.workLocation)}
+                        {a.hiringSummary.offer.ctc != null && row('CTC', `₹${a.hiringSummary.offer.ctc} LPA`)}
                         {a.hiringSummary.offer.joinDate && row('Joining date', new Date(a.hiringSummary.offer.joinDate).toLocaleDateString('en-IN', { dateStyle: 'medium' }))}
+                        {a.hiringSummary.offer.validTill && row('Valid until', new Date(a.hiringSummary.offer.validTill).toLocaleDateString('en-IN', { dateStyle: 'medium' }))}
                         {a.hiringSummary.offer.probationMonths != null && row('Probation', `${a.hiringSummary.offer.probationMonths} month${a.hiringSummary.offer.probationMonths === 1 ? '' : 's'}`)}
                         {a.hiringSummary.offer.status === 'sent' ? (
                           <div style={{ display: 'flex', gap: 8, marginTop: 10 }}>
@@ -1722,7 +1783,8 @@ export default function FresherDashboard({ profile: propProfile, onEditStage }) 
                     {(jd.details || []).map((d) => row(d.label, d.value))}
                     {jd.description && <p style={{ fontSize: 13, color: '#475569', lineHeight: 1.6, margin: '10px 0 0' }}>{jd.description}</p>}
                     {jd.mustHaves && <div style={{ fontSize: 13, color: '#334155', marginTop: 8 }}><b>Key must-haves:</b> {jd.mustHaves}</div>}
-                    {!jd.description && !jd.mustHaves && (!jd.details || jd.details.length === 0) && (
+                    {jd.niceToHaves && <div style={{ fontSize: 13, color: '#334155', marginTop: 6 }}><b>Nice-to-Haves:</b> {jd.niceToHaves}</div>}
+                    {!jd.description && !jd.mustHaves && !jd.niceToHaves && (!jd.details || jd.details.length === 0) && (
                       <p style={{ fontSize: 13, color: '#64748B', fontStyle: 'italic' }}>The employer has not added more details for this role.</p>
                     )}
                   </div>
@@ -1743,7 +1805,8 @@ export default function FresherDashboard({ profile: propProfile, onEditStage }) 
           {[...applications].sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0)).map((app) => {
             const labels = { applied: ['applied', 'Applied'], shortlisted: ['shortlisted', 'Shortlisted'], interviewing: ['interviewed', 'Interviewing'], hired: ['selected', 'Offer'], on_hold: ['hold', 'On Hold'], rejected: ['rejected', 'Not Selected'] };
             const [cls, label] = labels[app.status] || labels.applied;
-            const comp = app.compMin && app.compMax ? `₹${app.compMin} – ₹${app.compMax} LPA` : '';
+            const fixedCtc = Number(app.hiringSummary?.offer?.ctc ?? app.offeredCtc) || 0;
+            const comp = fixedCtc > 0 ? `₹${fixedCtc} LPA` : (app.compMin && app.compMax ? `₹${app.compMin} – ₹${app.compMax} LPA` : '');
             return (
               <div className="co-row" key={app._id} onClick={() => setCompanyDetailApp(app)} style={{ cursor: 'pointer' }}>
                 <div className="co-logo">{(app.companyName || 'C')[0].toUpperCase()}</div>
@@ -1951,6 +2014,7 @@ export default function FresherDashboard({ profile: propProfile, onEditStage }) 
           <div className="field" style={{"background":"var(--white)"}}><div className="k">Manager</div><div className="v">{profile.stage8.currentEmployment.manager || '—'}</div></div>
           <div className="field" style={{"background":"var(--white)"}}><div className="k">UAN</div><div className="v">{profile.stage8.currentEmployment.uan || '—'}</div></div>
         </div>
+        {(() => { const cj = (profile.stage8.employmentHistory || []).find((j) => j && j.id === profile.stage8.currentEmployment.id); return cj ? <div style={{ padding: '0 4px 4px' }}><EmploymentManage job={cj} onChanged={handleEmploymentChanged} /></div> : null; })()}
       </div>
       ) : (
       <div className="card" style={{"textAlign":"center","padding":"30px","color":"var(--gray-mute)"}}>No current employment on record. Click "Add Previous Work Experience" to record prior or current employment.</div>
@@ -1971,6 +2035,7 @@ export default function FresherDashboard({ profile: propProfile, onEditStage }) 
                 <div style={{"fontSize":"14px","color":"var(--navy)","fontWeight":"800","marginTop":"3px"}}>{job.companyName} · {job.role}</div>
                 <div style={{"fontSize":"12px","color":"var(--gray-txt)","marginTop":"4px"}}>{job.ctc ? `₹${job.ctc} LPA · ` : ''}{job.location}</div>
                 <EmploymentFeedback job={job} reviews={empReviews} onSaved={loadEmpReviews} />
+                <EmploymentManage job={job} onChanged={handleEmploymentChanged} />
               </div>
             ))}
           </div>
@@ -2223,6 +2288,27 @@ export default function FresherDashboard({ profile: propProfile, onEditStage }) 
           </div>
         </div>
       )}
+
+      <CandidateNotificationModal
+        isOpen={showNotifModal}
+        onClose={() => {
+          const sig = (notifications || [])
+            .filter((n) => !n.read && ((n.category === 'company' && n.type !== 'application_submitted') || n.category === 'admin'))
+            .map((n) => String(n._id))
+            .sort()
+            .join('|');
+          dismissedNotifSigRef.current = sig;
+          setShowNotifModal(false);
+        }}
+        onActionClick={(actionType) => {
+          const tabFor = { hiring: 'hiring', applications: 'applications', companies: 'companies', invites: 'invites', employment: 'employment', profile: 'profile', stage_3: 'profile', stage_4: 'readiness' };
+          if (tabFor[actionType]) setActiveTab(tabFor[actionType]);
+        }}
+        notifications={notifications}
+        setNotifications={setNotifications}
+        unreadCount={unreadNotifCount}
+        setUnreadCount={setUnreadNotifCount}
+      />
     </div>
   );
 }

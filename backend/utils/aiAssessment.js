@@ -1,4 +1,4 @@
-const axios = require("axios");
+const { generateText, hasLlmKey: anyLlmKey } = require("./aiProvider");
 
 /**
  * AI Communication & Delivery Evaluator for the Stage 5 "Communication +
@@ -50,15 +50,14 @@ function parseJsonResponse(rawText) {
 }
 
 function clampScore(n, fallback = 0) {
+  if (n === null || n === undefined || n === "" || typeof n === "boolean") return fallback;
   const num = Number(n);
   if (!Number.isFinite(num)) return fallback;
   return Math.max(0, Math.min(100, Math.round(num)));
 }
 
 async function evaluateAiVideoAssessment(qaPairs = [], proctorLogs = {}) {
-  const anthropicKey = process.env.ANTHROPIC_API_KEY;
-  const openAiKey = process.env.OPENAI_API_KEY;
-  const hasLlmKey = Boolean(anthropicKey || openAiKey);
+  const hasLlmKey = anyLlmKey();
 
   // Best-effort translation pass first: candidates who answer in a language
   // other than English still get a readable English transcript in the
@@ -130,9 +129,6 @@ async function evaluateAiVideoAssessment(qaPairs = [], proctorLogs = {}) {
  * @returns {Promise<Array<{translatedTranscript: string, detectedLanguage: string}>>} Aligned by index to qaPairs
  */
 async function translateQaPairs(qaPairs) {
-  const anthropicKey = process.env.ANTHROPIC_API_KEY;
-  const openAiKey = process.env.OPENAI_API_KEY;
-
   const withContent = qaPairs
     .map((pair, idx) => ({ idx, transcript: (pair.transcript || "").trim() }))
     .filter((p) => p.transcript.split(/\s+/).filter(Boolean).length >= 3);
@@ -152,46 +148,15 @@ Return strictly JSON: {"translations": [{"index": <the A-number above, as an int
 
   let parsed = {};
 
-  if (anthropicKey) {
-    const response = await axios.post(
-      "https://api.anthropic.com/v1/messages",
-      {
-        model: "claude-haiku-4-5-20251001",
-        max_tokens: 2000,
-        system: "You are an interview language translator. Return strictly JSON.",
-        messages: [{ role: "user", content: prompt }],
-        temperature: 0.1,
-      },
-      {
-        headers: {
-          "x-api-key": anthropicKey,
-          "anthropic-version": "2023-06-01",
-          "Content-Type": "application/json",
-        },
-        timeout: 20000,
-      }
-    );
-    const textContent = response.data?.content?.[0]?.text || "";
-    parsed = parseJsonResponse(textContent);
-  } else if (openAiKey) {
-    const response = await axios.post(
-      "https://api.openai.com/v1/chat/completions",
-      {
-        model: "gpt-4o-mini",
-        messages: [{ role: "user", content: prompt }],
-        response_format: { type: "json_object" },
-        temperature: 0.1,
-      },
-      {
-        headers: {
-          Authorization: `Bearer ${openAiKey}`,
-          "Content-Type": "application/json",
-        },
-        timeout: 20000,
-      }
-    );
-    parsed = parseJsonResponse(response.data.choices[0].message.content);
-  }
+  const textContent = await generateText({
+    system: "You are an interview language translator. Return strictly JSON.",
+    prompt,
+    maxTokens: 2000,
+    temperature: 0.1,
+    timeoutMs: 20000,
+    json: true,
+  });
+  parsed = parseJsonResponse(textContent);
 
   const translationList = Array.isArray(parsed.translations) ? parsed.translations : [];
   const byIndex = new Map(translationList.map((t) => [Number(t.index) - 1, t]));
@@ -209,13 +174,10 @@ Return strictly JSON: {"translations": [{"index": <the A-number above, as an int
 /**
  * LLM-based communication scoring - one call scores the whole interview at
  * once so the grader can weigh consistency across answers, not just each
- * one in isolation. Uses Anthropic Claude (if ANTHROPIC_API_KEY is
- * configured) or OpenAI (if OPENAI_API_KEY is configured).
+ * one in isolation. Uses the configured provider (Gemini by default, with
+ * Claude/OpenAI as fallbacks) via ./aiProvider.
  */
 async function scoreCommunicationLlm(qaPairs) {
-  const anthropicKey = process.env.ANTHROPIC_API_KEY;
-  const openAiKey = process.env.OPENAI_API_KEY;
-
   const prompt = `You are a senior corporate communication coach evaluating a candidate's SPOKEN ENGLISH for a US-payer-facing Healthcare RCM (Revenue Cycle Management) role such as HCC coding, AR calling, or denial management. These roles live or die on being clearly understood on a phone call with a US-based payer or provider.
 
 DO NOT grade whether the content of an answer is factually or technically correct - these are open conversational/biographical questions (introduce yourself, your training, your background) and there is no "right answer" to check against. Your ONLY job is to judge HOW WELL each answer was communicated, based on the transcript of what was spoken.
@@ -248,53 +210,33 @@ Return strictly JSON: {"clarity": <0-100 integer>, "fluency": <0-100 integer>, "
 
   let parsed = {};
 
-  if (anthropicKey) {
-    const response = await axios.post(
-      "https://api.anthropic.com/v1/messages",
-      {
-        model: "claude-haiku-4-5-20251001",
-        max_tokens: 2500,
-        system: "You are a senior corporate communication coach and interview evaluator. Output strictly JSON.",
-        messages: [{ role: "user", content: prompt }],
-        temperature: 0.2,
-      },
-      {
-        headers: {
-          "x-api-key": anthropicKey,
-          "anthropic-version": "2023-06-01",
-          "Content-Type": "application/json",
-        },
-        timeout: 25000,
-      }
-    );
-    const textContent = response.data?.content?.[0]?.text || "";
-    parsed = parseJsonResponse(textContent);
-  } else if (openAiKey) {
-    const response = await axios.post(
-      "https://api.openai.com/v1/chat/completions",
-      {
-        model: "gpt-4o-mini",
-        messages: [{ role: "user", content: prompt }],
-        response_format: { type: "json_object" },
-        temperature: 0.2,
-      },
-      {
-        headers: {
-          Authorization: `Bearer ${openAiKey}`,
-          "Content-Type": "application/json",
-        },
-        timeout: 20000,
-      }
-    );
-    parsed = parseJsonResponse(response.data.choices[0].message.content);
-  }
+  const textContent = await generateText({
+    system: "You are a senior corporate communication coach and interview evaluator. Output strictly JSON.",
+    prompt,
+    maxTokens: 2500,
+    temperature: 0.2,
+    timeoutMs: 25000,
+    json: true,
+  });
+  parsed = parseJsonResponse(textContent);
+
+  const answeredPairs = qaPairs.filter((pair) => (pair.transcript || "").trim().split(/\s+/).filter(Boolean).length >= 5);
+  const heuristicFallback = answeredPairs.length ? computeHeuristicCommunicationScore(qaPairs).rubric : null;
+
+  const pickDimension = (val, key, fallback = 50) => {
+    const scored = clampScore(val, fallback);
+    if (scored === 0 && heuristicFallback && heuristicFallback[key] > 0) {
+      return heuristicFallback[key];
+    }
+    return scored;
+  };
 
   const rubric = {
-    clarity: clampScore(parsed.clarity, 50),
-    fluency: clampScore(parsed.fluency, 50),
-    vocabularyGrammar: clampScore(parsed.vocabularyGrammar, 50),
-    confidenceDelivery: clampScore(parsed.confidenceDelivery, 50),
-    contentRelevance: clampScore(parsed.contentRelevance, 50),
+    clarity: pickDimension(parsed.clarity, "clarity", 50),
+    fluency: pickDimension(parsed.fluency, "fluency", 50),
+    vocabularyGrammar: pickDimension(parsed.vocabularyGrammar, "vocabularyGrammar", 50),
+    confidenceDelivery: pickDimension(parsed.confidenceDelivery, "confidenceDelivery", 50),
+    contentRelevance: pickDimension(parsed.contentRelevance, "contentRelevance", 50),
   };
 
   const notes = Array.isArray(parsed.answerNotes) ? parsed.answerNotes : [];
@@ -381,15 +323,18 @@ function computeHeuristicCommunicationScore(qaPairs) {
     const wordCount = words.length;
     let fillerCount = 0;
     fillerWords.forEach((fw) => {
-      const matches = lower.split(fw).length - 1;
-      fillerCount += matches;
+      const re = new RegExp(`\\b${fw.replace(/\s+/g, "\\s+")}\\b`, "gi");
+      const matches = lower.match(re);
+      if (matches) fillerCount += matches.length;
     });
     const fillerRatio = fillerCount / wordCount;
 
     const uniqueWords = new Set(words.map((w) => w.toLowerCase().replace(/[^a-z0-9']/g, ""))).size;
     const vocabDiversity = uniqueWords / wordCount;
 
-    const sentenceCount = Math.max(1, originalText.split(/[.!?]+/).filter((s) => s.trim().length > 0).length);
+    const explicitSentences = originalText.split(/[.!?]+/).filter((s) => s.trim().length > 0);
+    const hasPunctuation = explicitSentences.length >= 2;
+    const sentenceCount = Math.max(1, explicitSentences.length);
     const avgSentenceLen = wordCount / sentenceCount;
 
     // Check domain relevance & introduction keywords
@@ -404,13 +349,16 @@ function computeHeuristicCommunicationScore(qaPairs) {
 
     // 1. Clarity: clean enunciation, appropriate length (30-150 words)
     let clarity = 50 + Math.min(30, wordCount * 0.4);
-    clarity -= fillerRatio * 180;
+    clarity -= Math.min(25, fillerRatio * 180);
     clarity = clampScore(clarity);
 
-    // 2. Fluency: smooth conversational pace, natural sentence lengths (8-22 words)
-    let fluency = 55 + Math.min(25, wordCount * 0.35) - fillerRatio * 200;
-    if (avgSentenceLen < 5) fluency -= (5 - avgSentenceLen) * 4;
-    if (avgSentenceLen > 28) fluency -= (avgSentenceLen - 28) * 2;
+    // 2. Fluency: smooth conversational pace & low filler density.
+    // Speech-to-text APIs often omit periods, so never punish long unpunctuated ASR transcripts as run-on sentences.
+    let fluency = 55 + Math.min(30, wordCount * 0.35) - Math.min(25, fillerRatio * 180);
+    if (hasPunctuation) {
+      if (avgSentenceLen < 5) fluency -= Math.min(12, (5 - avgSentenceLen) * 3);
+      if (avgSentenceLen > 32) fluency -= Math.min(10, (avgSentenceLen - 32) * 0.8);
+    }
     fluency = clampScore(fluency);
 
     // 3. Vocabulary & Grammar: lexical variety and technical phrasing

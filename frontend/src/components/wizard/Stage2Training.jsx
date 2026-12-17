@@ -3,7 +3,9 @@ import api from "../../api/client";
 import { useToast } from "../Toast.jsx";
 import { ACADEMY_REGIONS, ACADEMY_LOCATIONS_BY_REGION, ACADEMY_LOCATIONS, ACADEMIES_BY_LOCATION, ACADEMY_STATE_BY_LOCATION } from "../../data/academiesData.js";
 import { COMPANY_NAMES, getCompanyLocations } from "../../data/workCompanies.js";
+import { getDomainSkillOptions } from "../../data/domainSkillsCatalog.js";
 import SearchableSelect from "./SearchableSelect.jsx";
+import SkillsMultiSelect from "./SkillsMultiSelect.jsx";
 
 // Common healthcare RCM / medical coding employers. Candidates pick from this
 // list; anything else goes through the "Other (not listed)" option.
@@ -2909,11 +2911,12 @@ export default function Stage2Training({ stage, existingData = {}, candidate = {
                   Key Skills
                   <span className="s2-helper" style={{ fontWeight: 500, fontStyle: "normal" }}> (optional)</span>
                 </label>
-                <input
-                  type="text"
+                <SkillsMultiSelect
                   value={expSkills}
-                  onChange={(e) => setExpSkills(e.target.value)}
-                  placeholder="e.g. ICD-10-CM, CPT coding, denial management, AR follow-up"
+                  onChange={setExpSkills}
+                  options={getDomainSkillOptions(domain).technical}
+                  placeholder={`Select ${domain || "domain"} technical skills...`}
+                  searchPlaceholder="Search technical skills..."
                 />
               </div>
 
@@ -2922,11 +2925,12 @@ export default function Stage2Training({ stage, existingData = {}, candidate = {
                   Soft / Personal Skills
                   <span className="s2-helper" style={{ fontWeight: 500, fontStyle: "normal" }}> (optional)</span>
                 </label>
-                <input
-                  type="text"
+                <SkillsMultiSelect
                   value={expSoftSkills}
-                  onChange={(e) => setExpSoftSkills(e.target.value)}
-                  placeholder="e.g. communication, teamwork, time management, problem solving"
+                  onChange={setExpSoftSkills}
+                  options={getDomainSkillOptions(domain).soft}
+                  placeholder={`Select ${domain || "domain"} soft skills...`}
+                  searchPlaceholder="Search soft skills..."
                 />
               </div>
             </div>
@@ -3151,25 +3155,27 @@ export default function Stage2Training({ stage, existingData = {}, candidate = {
                 <div className="s2-status-chip pending">OPTIONAL</div>
               </div>
               <div className="s2-helper" style={{ marginBottom: 8 }}>
-                These appear on your resume exactly as you type them. Leave blank to hide the Skills section.
+                Select technical and soft skills from the dropdowns based on your selected domain (or add custom skills). Leave blank to hide the Skills section on your resume.
               </div>
               <div className="s2-row">
                 <div className="s2-field">
                   <label>Key / Technical Skills</label>
-                  <input
-                    type="text"
+                  <SkillsMultiSelect
                     value={expSkills}
-                    onChange={(e) => setExpSkills(e.target.value)}
-                    placeholder="e.g. ICD-10-CM, CPT coding, medical terminology, MS Excel"
+                    onChange={setExpSkills}
+                    options={getDomainSkillOptions(domain).technical}
+                    placeholder={`Select ${domain || "domain"} technical skills...`}
+                    searchPlaceholder="Search technical skills..."
                   />
                 </div>
                 <div className="s2-field">
                   <label>Soft / Personal Skills</label>
-                  <input
-                    type="text"
+                  <SkillsMultiSelect
                     value={expSoftSkills}
-                    onChange={(e) => setExpSoftSkills(e.target.value)}
-                    placeholder="e.g. communication, teamwork, time management"
+                    onChange={setExpSoftSkills}
+                    options={getDomainSkillOptions(domain).soft}
+                    placeholder={`Select ${domain || "domain"} soft skills...`}
+                    searchPlaceholder="Search soft skills..."
                   />
                 </div>
               </div>

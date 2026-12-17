@@ -3,6 +3,8 @@ import { startVoiceDetector } from "../utils/voiceDetector.js";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import api from "../api/client";
+import useExamProctor from "../utils/useExamProctor";
+import { WARNING_TEXT } from "../utils/examProctor";
 import CompanyLogo from "./CompanyLogo.jsx";
 import { Card, Btn, Pill, StageBadge, Modal, fmtDate, fmtDay } from "./hiring/hiringUi.jsx";
 import { downloadDocx } from "./hiring/ExtraRounds.jsx";
@@ -17,13 +19,293 @@ const stepIndex = (it) => {
 };
 const errMsg = (e, d) => e?.response?.data?.message || d;
 
+function PreAssessmentCard({ it, e, external, expired, onStart }) {
+  const [readyOpen, setReadyOpen] = useState(Boolean(e?.startedAt));
+  const [camCheck, setCamCheck] = useState("idle"); // idle | checking | ok | error
+  const previewRef = useRef(null);
+  const streamRef = useRef(null);
+
+  useEffect(() => () => {
+    if (streamRef.current) streamRef.current.getTracks().forEach((t) => t.stop());
+  }, []);
+
+  const stopPreview = () => {
+    if (streamRef.current) {
+      streamRef.current.getTracks().forEach((t) => t.stop());
+      streamRef.current = null;
+    }
+  };
+
+  const runCameraTest = async () => {
+    setCamCheck("checking");
+    stopPreview();
+    try {
+      let stream;
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({ video: { width: { ideal: 320 }, height: { ideal: 240 }, facingMode: "user" }, audio: true });
+      } catch {
+        stream = await navigator.mediaDevices.getUserMedia({ video: { width: { ideal: 320 }, height: { ideal: 240 }, facingMode: "user" }, audio: false });
+      }
+      streamRef.current = stream;
+      setCamCheck("ok");
+      setTimeout(() => {
+        if (previewRef.current) {
+          previewRef.current.srcObject = stream;
+          previewRef.current.play().catch(() => {});
+        }
+      }, 50);
+    } catch {
+      setCamCheck("error");
+    }
+  };
+
+  const handleBegin = () => {
+    stopPreview();
+    onStart(it.id);
+  };
+
+  return (
+    <div style={{ background: "#EFF6FF", border: "1px solid #BFDBFE", borderRadius: 12, padding: 16 }}>
+      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, flexWrap: "wrap", marginBottom: 6 }}>
+        <span style={{ fontSize: 11, fontWeight: 800, letterSpacing: "0.05em", textTransform: "uppercase", color: "#15803D", background: "#DCFCE7", padding: "3px 8px", borderRadius: 999 }}>
+          Congratulations · Shortlisted for Assessment
+        </span>
+        {!external && !expired && (
+          <span style={{ fontSize: 12, fontWeight: 700, color: "#B45309", background: "#FEF3C7", padding: "3px 9px", borderRadius: 999 }}>
+            {e.startedAt ? "In progress — resume anytime before deadline" : `Deadline: ${fmtDate(e.expiresAt)}`}
+          </span>
+        )}
+      </div>
+
+      <div style={{ fontWeight: 800, fontSize: 15.5, color: "#1E3A8A" }}>Assessment: {e.title}</div>
+
+      {external ? (
+        <div style={{ fontSize: 13, color: "#334155", marginTop: 6, lineHeight: 1.55 }}>
+          This assessment is conducted outside Talentera — <strong>{it.company}</strong> will share instructions on how to take it. Please use a laptop/desktop in a quiet, noise-free environment. Your result will appear here once completed.
+        </div>
+      ) : expired ? (
+        <div style={{ fontSize: 12.5, color: "#475569", marginTop: 6 }}>
+          <Pill bg="#F1F5F9" color="#475569">Not attempted · Time expired</Pill>{" "}
+          <span style={{ marginLeft: 6 }}>Nothing was recorded against you. Ask {it.company} to allocate it again.</span>
+        </div>
+      ) : (
+        <>
+          <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginTop: 10 }}>
+            <Pill bg="#FFFFFF" color="#1E3A8A">Duration: {e.durationMin} minutes</Pill>
+            <Pill bg="#FFFFFF" color="#1E3A8A">Pass mark: {e.cutoffPct}%</Pill>
+            <Pill bg="#FFFFFF" color="#1E3A8A">One attempt</Pill>
+            <Pill bg="#FFFFFF" color="#1E3A8A">Webcam proctored</Pill>
+          </div>
+
+          <div style={{ background: "#FFFFFF", border: "1px solid #DBEAFE", borderRadius: 10, padding: "12px 14px", marginTop: 12 }}>
+            <div style={{ fontSize: 12, fontWeight: 800, color: "#0F172A", textTransform: "uppercase", letterSpacing: "0.04em", marginBottom: 6 }}>
+              Assessment Instructions (Please read before starting)
+            </div>
+            <ul style={{ margin: 0, paddingLeft: 18, fontSize: 12.5, color: "#334155", lineHeight: 1.65 }}>
+              <li><strong>Use a laptop or desktop system</strong> with a stable internet connection (avoid mobile devices).</li>
+              <li><strong>Keep your camera (webcam) on</strong> throughout the assessment — camera access is required before the timer starts.</li>
+              <li><strong>Ensure a quiet, well-lit, noise-free environment</strong> with no background voices or interruptions.</li>
+              <li><strong>One uninterrupted sitting:</strong> do not switch tabs, minimize the window, or copy/paste during the test.</li>
+              <li><strong>Sit alone, facing the screen:</strong> face and movement checks run on your own device. If your face is not visible, another person appears, or you look away for a long time, it is flagged and shown to the employer with your recording.</li>
+            </ul>
+          </div>
+
+          {!readyOpen ? (
+            <div style={{ marginTop: 12, display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, flexWrap: "wrap", background: "#FFFFFF", border: "1px dashed #93C5FD", borderRadius: 10, padding: "10px 14px" }}>
+              <div style={{ fontSize: 13, fontWeight: 700, color: "#1E40AF" }}>
+                Ready to begin? Review the instructions above and prepare your camera and workspace.
+              </div>
+              <Btn kind="gold" onClick={() => setReadyOpen(true)}>
+                Click here to get ready for the assessment →
+              </Btn>
+            </div>
+          ) : (
+            <div style={{ marginTop: 12, background: "#FFFFFF", border: "1px solid #93C5FD", borderRadius: 10, padding: 14 }}>
+              <div style={{ fontWeight: 800, fontSize: 13.5, color: "#0F172A", marginBottom: 6 }}>
+                Pre-Assessment Readiness Check (Timer has not started yet)
+              </div>
+              <div style={{ fontSize: 12.5, color: "#475569", marginBottom: 10 }}>
+                Confirm you are on a laptop/desktop in a quiet, noise-free space, and optionally test your camera before starting.
+              </div>
+              {camCheck === "ok" && (
+                <div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 10, flexWrap: "wrap" }}>
+                  <video ref={previewRef} muted playsInline style={{ width: 120, height: 84, borderRadius: 8, background: "#0F172A", objectFit: "cover", border: "1px solid #CBD5E1" }} />
+                  <div style={{ fontSize: 12.5, fontWeight: 700, color: "#15803D" }}>
+                    Camera and microphone are working properly. You are all set to start!
+                  </div>
+                </div>
+              )}
+              {camCheck === "error" && (
+                <div style={{ fontSize: 12.5, color: "#B91C1C", fontWeight: 600, marginBottom: 10 }}>
+                  Could not access your camera. Please allow camera permission in your browser before starting.
+                </div>
+              )}
+              <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "center" }}>
+                <Btn small kind="ghost" onClick={runCameraTest}>
+                  {camCheck === "checking" ? "Checking camera…" : camCheck === "ok" ? "Camera checked ✓" : "Test camera & mic"}
+                </Btn>
+                <Btn kind="gold" onClick={handleBegin}>
+                  {e.startedAt ? "Resume assessment" : "Start assessment now"}
+                </Btn>
+              </div>
+            </div>
+          )}
+        </>
+      )}
+    </div>
+  );
+}
+
+const RESCHEDULE_REASONS = [
+  "Panel did not join.",
+  "Candidate faced network issues.",
+  "Unable to attend due to personal reasons.",
+  "Request to reschedule for tomorrow.",
+  "Other reasons.",
+];
+const INTERVIEW_GRACE_MS = 15 * 60 * 1000;
+
+function InterviewJoinAction({ scheduledAt, meetingLink, candidateJoined, panelJoined, completedAt, rescheduleRequest, joinLabel = "Join video interview", onJoin, onRequestReschedule, nowMs }) {
+  if (completedAt) return null;
+  if (rescheduleRequest?.status === "pending") {
+    return (
+      <div style={{ marginTop: 10, padding: "9px 12px", borderRadius: 8, background: "#FFFBEB", border: "1px solid #FDE68A", color: "#92400E", fontSize: 12.5 }}>
+        <strong>Reschedule Requested:</strong> {rescheduleRequest.reason}
+        {rescheduleRequest.details ? ` — ${rescheduleRequest.details}` : ""}
+        {rescheduleRequest.preferredAt ? ` (Preferred: ${fmtDate(rescheduleRequest.preferredAt)})` : ""}
+        <div style={{ fontSize: 11.5, color: "#78350F", marginTop: 3 }}>The panel has been notified and will share an updated interview slot soon.</div>
+      </div>
+    );
+  }
+  const schedMs = scheduledAt ? new Date(scheduledAt).getTime() : NaN;
+  const expired = Boolean(scheduledAt && !Number.isNaN(schedMs) && (!candidateJoined || !panelJoined) && nowMs >= schedMs + INTERVIEW_GRACE_MS);
+  if (expired) {
+    return (
+      <div style={{ marginTop: 10, display: "flex", flexDirection: "column", gap: 6, alignItems: "flex-start" }}>
+        <Btn kind="gold" onClick={onRequestReschedule}>Time Expired – Request Reschedule</Btn>
+        <div style={{ fontSize: 11.5, color: "#92400E" }}>More than 15 minutes have passed since the scheduled time without both sides joining.</div>
+      </div>
+    );
+  }
+  if (!meetingLink) {
+    return <div style={{ fontSize: 12.5, color: "#475569", marginTop: 8 }}>Your meeting link will appear here once the panel member shares it.</div>;
+  }
+  return (
+    <div style={{ marginTop: 10 }}>
+      <a href={meetingLink} target="_blank" rel="noreferrer" onClick={onJoin}>
+        <Btn kind="navy">{joinLabel}</Btn>
+      </a>
+    </div>
+  );
+}
+
+function RescheduleRequestModal({ target, onClose, onSubmitted, toast }) {
+  const [reason, setReason] = useState(RESCHEDULE_REASONS[0]);
+  const [details, setDetails] = useState("");
+  const [preferredAt, setPreferredAt] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  if (!target) return null;
+  const isOther = reason === "Other reasons.";
+
+  const submit = async (e) => {
+    e.preventDefault();
+    if (isOther && details.trim().length < 3) {
+      toast("Please enter the reason in the details box.", "error");
+      return;
+    }
+    setBusy(true);
+    try {
+      await api.post(`/candidate/hiring/interviews/${target.id}/reschedule-request`, {
+        round: target.round,
+        reason,
+        details: details.trim(),
+        ...(preferredAt ? { preferredAt: new Date(preferredAt).toISOString() } : {}),
+      });
+      toast("Reschedule request sent to the panel.");
+      onSubmitted();
+      onClose();
+    } catch (err) {
+      toast(errMsg(err, "Could not send reschedule request."), "error");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Modal title={`Request Reschedule · ${target.label}`} onClose={onClose} width={520}>
+      <form onSubmit={submit} style={{ display: "grid", gap: 12 }}>
+        <div style={{ fontSize: 12.5, color: "#475569" }}>
+          Select a reason below. The panel member will receive a notification so you can coordinate a new time.
+        </div>
+        <div style={{ display: "grid", gap: 8 }}>
+          {RESCHEDULE_REASONS.map((r) => (
+            <label
+              key={r}
+              style={{
+                display: "flex",
+                alignItems: "center",
+                gap: 9,
+                padding: "9px 12px",
+                borderRadius: 8,
+                border: `1.5px solid ${reason === r ? "#0A1F3D" : "#CBD5E1"}`,
+                background: reason === r ? "#F8FAFC" : "#fff",
+                fontSize: 13,
+                fontWeight: reason === r ? 700 : 500,
+                cursor: "pointer",
+              }}
+            >
+              <input type="radio" name="rescheduleReason" checked={reason === r} onChange={() => setReason(r)} />
+              <span>{r}</span>
+            </label>
+          ))}
+        </div>
+        <div>
+          <label style={{ display: "block", fontSize: 11.5, fontWeight: 800, color: "#334155", marginBottom: 4 }}>
+            ADDITIONAL DETAILS {isOther ? <span style={{ color: "#DC2626" }}>*</span> : "(OPTIONAL)"}
+          </label>
+          <textarea
+            rows={2}
+            value={details}
+            onChange={(e) => setDetails(e.target.value)}
+            placeholder={isOther ? "Please explain why you need to reschedule…" : "Any extra note for the panel…"}
+            style={{ width: "100%", padding: "8px 10px", borderRadius: 8, border: "1.5px solid #CBD5E1", fontSize: 13, boxSizing: "border-box" }}
+          />
+        </div>
+        <div>
+          <label style={{ display: "block", fontSize: 11.5, fontWeight: 800, color: "#334155", marginBottom: 4 }}>
+            PREFERRED DATE &amp; TIME (OPTIONAL)
+          </label>
+          <input
+            type="datetime-local"
+            value={preferredAt}
+            onChange={(e) => setPreferredAt(e.target.value)}
+            style={{ width: "100%", padding: "8px 10px", borderRadius: 8, border: "1.5px solid #CBD5E1", fontSize: 13, boxSizing: "border-box" }}
+          />
+        </div>
+        <div style={{ display: "flex", justifyContent: "flex-end", gap: 8, marginTop: 4 }}>
+          <Btn small kind="ghost" disabled={busy} onClick={onClose}>Cancel</Btn>
+          <Btn type="submit" kind="gold" disabled={busy}>{busy ? "Sending…" : "Submit Request"}</Btn>
+        </div>
+      </form>
+    </Modal>
+  );
+}
+
 export default function CandidateHiringSection({ triggerToast, onChanged, profileType }) {
   const [items, setItems] = useState([]);
   const [loading, setLoading] = useState(true);
   const [openResults, setOpenResults] = useState({}); // application id -> assessment score details expanded
   const [taking, setTaking] = useState(null); // application id of the exam being taken
   const [selCompany, setSelCompany] = useState(null); // company name whose detailed status / reports are open
+  const [nowMs, setNowMs] = useState(() => Date.now());
+  const [rescheduleTarget, setRescheduleTarget] = useState(null);
   const toast = (m, t = "success") => (triggerToast ? triggerToast(m, t) : window.alert(m));
+
+  useEffect(() => {
+    const id = setInterval(() => setNowMs(Date.now()), 30000);
+    return () => clearInterval(id);
+  }, []);
 
   const load = useCallback(async () => {
     try {
@@ -159,19 +441,7 @@ export default function CandidateHiringSection({ triggerToast, onChanged, profil
             )}
 
             {e && it.stage === "exam" && !e.completedAt && (
-              <div style={{ background: "#EFF6FF", border: "1px solid #BFDBFE", borderRadius: 10, padding: 12 }}>
-                <div style={{ fontWeight: 800, color: "#1E40AF" }}>Assessment: {e.title}</div>
-                {external ? (
-                  <div style={{ fontSize: 12.5, color: "#475569", marginTop: 4 }}>This assessment is taken outside Talentera - {it.company} will share how. Your result will appear here.</div>
-                ) : expired ? (
-                  <div style={{ fontSize: 12.5, color: "#475569", marginTop: 4 }}><Pill bg="#F1F5F9" color="#475569">Not attempted · Time expired</Pill> <span style={{ marginLeft: 6 }}>Nothing was recorded against you. Ask {it.company} to allocate it again.</span></div>
-                ) : (
-                  <>
-                    <div style={{ fontSize: 12.5, color: "#475569", margin: "4px 0 10px" }}>{e.durationMin} minutes · webcam on · one attempt · pass mark {e.cutoffPct}% · {e.startedAt ? "in progress - you can resume" : `complete before ${fmtDate(e.expiresAt)}`}</div>
-                    <Btn kind="gold" onClick={() => setTaking(it.id)}>{e.startedAt ? "Resume assessment" : "Start assessment"}</Btn>
-                  </>
-                )}
-              </div>
+              <PreAssessmentCard it={it} e={e} external={external} expired={expired} onStart={setTaking} />
             )}
 
             {e && e.completedAt && e.notAttempted && (
@@ -220,30 +490,52 @@ export default function CandidateHiringSection({ triggerToast, onChanged, profil
               </div>
             )}
 
-            {it.technical && it.stage === "technical" && !it.technical.decision && (
-              <div style={{ background: "#F5F3FF", border: "1px solid #DDD6FE", borderRadius: 10, padding: 12, marginBottom: 8 }}>
-                <div style={{ fontWeight: 800, color: "#5B21B6" }}>Technical interview · {it.technical.panelName}</div>
-                <InfoRows rows={[
-                  ["Date & time", it.technical.scheduledAt ? fmtDate(it.technical.scheduledAt) : "To be confirmed - the company will update you"],
-                  ["Mode", it.technical.mode === "virtual" ? "Virtual (video call)" : "In person / walk-in"],
-                  it.technical.mode === "virtual" ? ["Meeting link", it.technical.meetingLink || "The company will share the link before the interview"] : ["Location", it.technical.office || "Address will be shared by the company"],
-                  ["Documents to carry", it.technical.documentsToCarry],
-                  ["Instructions", it.technical.instructions],
-                ]} />
-                <div style={{ fontSize: 11.5, color: "#64748B", marginTop: 6 }}>A confirmation with these details was also sent to your email.</div>
-                {it.technical.interviewCompletedAt ? (
-                  <div style={{ marginTop: 10 }}><Pill bg="#DCFCE7" color="#166534"><Icon n="check" /> Completed Technical round</Pill><div style={{ fontSize: 12, color: "#475569", marginTop: 6 }}>The panel is reviewing your interview. Your result will appear here.</div></div>
-                ) : it.technical.mode === "virtual" ? (
-                  it.technical.meetingLink ? <div style={{ marginTop: 10 }}><a href={it.technical.meetingLink} target="_blank" rel="noreferrer" onClick={() => { api.post(`/candidate/hiring/technical/${it.id}/join`).then(load).catch(() => {}); }}><Btn kind="navy">Join video interview</Btn></a></div> : <div style={{ fontSize: 12.5, color: "#475569", marginTop: 8 }}>Your meeting link will appear here once the company shares it.</div>
-                ) : (
-                  <div style={{ fontSize: 12.5, color: "#475569", marginTop: 8 }}>
-                    Your check-in code: <strong style={{ fontSize: 16, letterSpacing: 2 }}>{it.technical.checkinToken}</strong>
-                    <div style={{ marginTop: 8 }}>{it.technical.checkedInAt ? <Pill bg="#DCFCE7" color="#166534">Checked in {fmtDate(it.technical.checkedInAt)}</Pill> : <Btn small kind="gold" onClick={() => checkin(it.technical.checkinToken)}>I&apos;ve arrived - check me in</Btn>}</div>
-                  </div>
-                )}
+            {it.technical && it.stage === "technical" && !it.technical.decision && (() => {
+              const techMode = it.technical.mode === "offline" || (it.technical.mode !== "virtual" && Boolean(it.technical.checkinToken)) ? "offline" : "virtual";
+              return (
+                <div style={{ background: "#F5F3FF", border: "1px solid #DDD6FE", borderRadius: 10, padding: 12, marginBottom: 8 }}>
+                  <div style={{ fontWeight: 800, color: "#5B21B6" }}>Technical interview{it.technical.panelName ? ` · ${it.technical.panelName}` : ""}</div>
+                  <InfoRows rows={[
+                    ["Date & time", it.technical.scheduledAt ? fmtDate(it.technical.scheduledAt) : "To be confirmed - the company will update you"],
+                    ["Mode", techMode === "virtual" ? "Virtual (video call)" : "In person / walk-in"],
+                    techMode === "virtual" ? ["Meeting link", it.technical.meetingLink || "The panel member will share the link before the interview"] : ["Location", it.technical.office || "Address will be shared by the company"],
+                    ["Documents to carry", it.technical.documentsToCarry],
+                    ["Instructions", it.technical.instructions],
+                  ]} />
+                  <div style={{ fontSize: 11.5, color: "#64748B", marginTop: 6 }}>A confirmation with these details was also sent to your email.</div>
+                  {it.technical.interviewCompletedAt ? (
+                    <div style={{ marginTop: 10 }}><Pill bg="#DCFCE7" color="#166534"><Icon n="check" /> Completed Technical round</Pill><div style={{ fontSize: 12, color: "#475569", marginTop: 6 }}>The panel is reviewing your interview. Your result will appear here.</div></div>
+                  ) : techMode === "virtual" ? (
+                    <InterviewJoinAction
+                      scheduledAt={it.technical.scheduledAt}
+                      meetingLink={it.technical.meetingLink}
+                      candidateJoined={Boolean(it.technical.joinedAt || it.technical.checkedInAt)}
+                      panelJoined={Boolean(it.technical.panelJoined)}
+                      completedAt={it.technical.interviewCompletedAt}
+                      rescheduleRequest={it.technical.rescheduleRequest}
+                      joinLabel="Join video interview"
+                      nowMs={nowMs}
+                      onJoin={() => { api.post(`/candidate/hiring/technical/${it.id}/join`).then(load).catch(() => {}); }}
+                      onRequestReschedule={() => setRescheduleTarget({ id: it.id, round: "technical", label: `Technical interview · ${it.role}` })}
+                    />
+                  ) : (
+                    <div style={{ fontSize: 12.5, color: "#475569", marginTop: 8 }}>
+                      {it.technical.checkinToken ? (
+                        <>
+                          Your check-in code: <strong style={{ fontSize: 16, letterSpacing: 2 }}>{it.technical.checkinToken}</strong>
+                          <div style={{ marginTop: 8 }}>{it.technical.checkedInAt ? <Pill bg="#DCFCE7" color="#166534">Checked in {fmtDate(it.technical.checkedInAt)}</Pill> : <Btn small kind="gold" onClick={() => checkin(it.technical.checkinToken)}>I&apos;ve arrived - check me in</Btn>}</div>
+                        </>
+                      ) : "Check-in details will appear here once scheduled."}
+                    </div>
+                  )}
+                </div>
+              );
+            })()}
+            {it.stage === "technical" && !it.technical && (
+              <div style={{ fontSize: 12.5, color: "#475569" }}>
+                You cleared Round 1{it.technicalMode ? ` · Mode: ${it.technicalMode === "offline" ? "In person / walk-in" : "Virtual (video call)"}` : ""}. Your technical interview details will appear here soon.
               </div>
             )}
-            {it.stage === "technical" && !it.technical && <div style={{ fontSize: 12.5, color: "#475569" }}>You cleared Round 1. Your technical interview details will appear here soon.</div>}
 
             {it.stage === "hr" && (it.hrStatus?.interview ? (
               <div style={{ background: "#F5F3FF", border: "1px solid #DDD6FE", borderRadius: 10, padding: 12, marginBottom: 8 }}>
@@ -257,7 +549,20 @@ export default function CandidateHiringSection({ triggerToast, onChanged, profil
                   it.hrStatus.interview.mode === "offline" ? ["Documents to carry", it.hrStatus.interview.documentsToCarry] : null,
                   ["Interviewer", it.hrStatus.hrName],
                 ]} />
-                {it.hrStatus.interview.mode === "virtual" && it.hrStatus.interview.meetingLink && <div style={{ marginTop: 10 }}><a href={it.hrStatus.interview.meetingLink} target="_blank" rel="noreferrer"><Btn kind="navy">Join HR interview (camera on)</Btn></a></div>}
+                {it.hrStatus.interview.mode === "virtual" && (
+                  <InterviewJoinAction
+                    scheduledAt={it.hrStatus.interview.scheduledAt}
+                    meetingLink={it.hrStatus.interview.meetingLink}
+                    candidateJoined={Boolean(it.hrStatus.joinedAt)}
+                    panelJoined={Boolean(it.hrStatus.panelJoined)}
+                    completedAt={it.hrStatus.status === "completed"}
+                    rescheduleRequest={it.hrStatus.rescheduleRequest}
+                    joinLabel="Join HR interview (camera on)"
+                    nowMs={nowMs}
+                    onJoin={() => { api.post(`/candidate/hiring/interviews/${it.id}/join`, { round: "hr" }).then(load).catch(() => {}); }}
+                    onRequestReschedule={() => setRescheduleTarget({ id: it.id, round: "hr", label: `HR interview · ${it.role}` })}
+                  />
+                )}
               </div>
             ) : <div style={{ fontSize: 12.5, color: "#475569" }}>HR round{it.hrStatus?.hrName ? ` with ${it.hrStatus.hrName}` : ""} - the HR team will share your interview date, time and mode shortly.</div>)}
             {it.stage === "custom" && it.extraRound && (it.extraRound.interview ? (
@@ -272,7 +577,20 @@ export default function CandidateHiringSection({ triggerToast, onChanged, profil
                   it.extraRound.interview.mode === "offline" ? ["Venue", it.extraRound.interview.location] : null,
                   ["Duration", `${it.extraRound.durationMin} minutes`],
                 ].filter(Boolean)} />
-                {it.extraRound.interview.mode === "online" && it.extraRound.interview.meetingLink && <div style={{ marginTop: 10 }}><a href={it.extraRound.interview.meetingLink} target="_blank" rel="noreferrer" style={{ fontWeight: 800, color: "#0F766E" }}>Join the meeting</a></div>}
+                {it.extraRound.interview.mode === "online" && (
+                  <InterviewJoinAction
+                    scheduledAt={it.extraRound.interview.scheduledAt}
+                    meetingLink={it.extraRound.interview.meetingLink}
+                    candidateJoined={Boolean(it.extraRound.joinedAt)}
+                    panelJoined={Boolean(it.extraRound.panelJoined)}
+                    completedAt={it.extraRound.status === "completed"}
+                    rescheduleRequest={it.extraRound.rescheduleRequest}
+                    joinLabel="Join the meeting"
+                    nowMs={nowMs}
+                    onJoin={() => { api.post(`/candidate/hiring/interviews/${it.id}/join`, { round: "custom" }).then(load).catch(() => {}); }}
+                    onRequestReschedule={() => setRescheduleTarget({ id: it.id, round: "custom", label: `${it.extraRound.name} · ${it.role}` })}
+                  />
+                )}
               </div>
             ) : <div style={{ fontSize: 12.5, color: "#475569" }}>{it.extraRound.name} - the team will share your date, time and mode shortly.</div>)}
             {it.stage === "approval" && <div style={{ fontSize: 12.5, color: "#475569" }}>Your profile is with management for final approval.{it.hrStatus?.bgv?.label ? <div style={{ marginTop: 6 }}><strong>Background verification:</strong> {it.hrStatus.bgv.label}</div> : null}</div>}
@@ -295,6 +613,12 @@ export default function CandidateHiringSection({ triggerToast, onChanged, profil
         );
         })}
       </>)}
+      <RescheduleRequestModal
+        target={rescheduleTarget}
+        onClose={() => setRescheduleTarget(null)}
+        onSubmitted={load}
+        toast={toast}
+      />
     </div>
   );
 }
@@ -334,7 +658,11 @@ function ExamRunner({ appId, onDone, toast }) {
   const segmentsRef = useRef([]);     // finished recording segments (a new one starts if the camera is switched back on)
   const [recStatus, setRecStatus] = useState("idle"); // idle | saving | saved | failed
 
-  const flag = useCallback((type) => { api.post(`/candidate/hiring/exams/${appId}/flag`, { type }).catch(() => {}); }, [appId]);
+  // A flag that fails to send (a network blip) is retried once, so it is not silently lost from the employer's record.
+  const flag = useCallback((type) => {
+    const send = () => api.post(`/candidate/hiring/exams/${appId}/flag`, { type });
+    send().catch(() => { setTimeout(() => { send().catch(() => {}); }, 4000); });
+  }, [appId]);
 
   // Send the webcam recording to the employer (best effort - the answers are already saved by now)
   const uploadRecording = useCallback(async () => {
@@ -486,6 +814,13 @@ function ExamRunner({ appId, onDone, toast }) {
     return () => { stop(); clearTimeout(voiceTimeoutRef.current); };
   }, [cam, exam, result, flag]);
 
+  // On-device face checks (same MediaPipe model as the AI mock interview): missing face, a second person,
+  // long look-aways, covered lens. They are recorded as flags for the employer to review - nothing here
+  // stops or fails the attempt.
+  const proctor = useExamProctor(videoRef, cam === "on" && Boolean(exam) && !result, flag);
+  // If the face-check model could not load on this device, tell the employer these checks did not run.
+  useEffect(() => { if (proctor.status === "failed") flag("face_check_unavailable"); }, [proctor.status, flag]);
+
   // timer
   useEffect(() => {
     if (!exam || result) return undefined;
@@ -594,11 +929,17 @@ function ExamRunner({ appId, onDone, toast }) {
             <div style={{ fontSize: 22, fontWeight: 800, color: left < 120 ? "#B91C1C" : "var(--navy)", fontVariantNumeric: "tabular-nums" }}>{mm}:{ss}</div>
           </div>
         </div>
-        {cam === "on" && recStatus === "idle" && <div style={{ fontSize: 11.5, color: "#64748B", marginBottom: 8, display: "flex", alignItems: "center", gap: 6 }}><span>●</span> Camera &amp; Microphone proctoring active — this attempt is recorded and verified for the employer.</div>}
+        {cam === "on" && recStatus === "idle" && <div style={{ fontSize: 11.5, color: "#64748B", marginBottom: 8, display: "flex", alignItems: "center", gap: 6 }}><span>●</span> Camera &amp; Microphone proctoring active — face and movement checks run on your device; this recording and any flags are shared with the employer.</div>}
         {voiceAlert && (
           <div style={{ background: "#FEF2F2", border: "1px solid #F87171", color: "#991B1B", padding: "8px 12px", borderRadius: 8, fontSize: 12.5, marginBottom: 10, display: "flex", alignItems: "center", gap: 8 }}>
             <span><Icon n="mic" /></span>
             <span><b>Background voice / sound detected:</b> Please maintain silence in your exam environment. Voice activity is logged and shared with the employer.</span>
+          </div>
+        )}
+        {proctor.warning && (
+          <div style={{ background: "#FEF2F2", border: "1px solid #F87171", color: "#991B1B", padding: "8px 12px", borderRadius: 8, fontSize: 12.5, marginBottom: 10, display: "flex", alignItems: "center", gap: 8 }}>
+            <span><Icon n="alert" /></span>
+            <span><b>Proctoring notice:</b> {WARNING_TEXT[proctor.warning]} This is recorded and shown to the employer.</span>
           </div>
         )}
         {cam === "lost" && (

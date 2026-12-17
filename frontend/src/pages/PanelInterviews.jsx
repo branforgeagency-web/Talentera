@@ -3,6 +3,10 @@ import UiIcon from "../components/icons/Icon.jsx";
 import companyApi from "../api/companyClient";
 import { useCompanyAuth } from "../context/CompanyAuthContext.jsx";
 import EducationDocsBox from "../components/company/EducationDocsBox.jsx";
+import ReferrerBadge from "../components/hiring/ReferrerBadge.jsx";
+import RatingSelect from "../components/hiring/RatingSelect.jsx";
+import { ratingGuide } from "../utils/hrRating";
+import { isOverdue, waLink } from "../utils/panelOverdue";
 import { openProtectedFile } from "../components/hiring/openProtectedFile.js";
 import "../styles/panelDashboard.css";
 
@@ -91,7 +95,7 @@ function HrDocs({ id }) {
   return <EducationDocsBox info={info} loading={loading} />;
 }
 
-const SCORE_MODES = [["sliders", "Drag to score"], ["checklist", "Yes / No checklist (10)"], ["qa", "Questions & answers"]];
+const SCORE_MODES = [["checklist", "Screening Questions"], ["qa", "Q&A Evaluation"], ["sliders", "Drag to score"]];
 const keyFor = (i, text) => `${i + 1}) ${String(text || "").trim() || `Question ${i + 1}`}`.slice(0, 100);
 
 function defaultBankFor(it) {
@@ -107,7 +111,7 @@ function InterviewCard({ it, criteria, checklistQs = [], qaBank = [], questionBa
   const [open, setOpen] = useState(false);
   const [scores, setScores] = useState(() => Object.fromEntries(criteria.map((c) => [c, fb?.scores?.[c] ?? 5])));
   const fbEntries = Object.entries(fb?.scores || {});
-  const [mode, setMode] = useState(fb?.mode || "sliders");
+  const [mode, setMode] = useState(fb?.mode || "checklist");
   const [chkQs, setChkQs] = useState(() => Array.from({ length: 10 }, (_, i) => (fb?.mode === "checklist" ? String(fbEntries[i]?.[0] || "").replace(/^\d+\)\s*/, "") : checklistQs[i] || "")));
   const [chkAns, setChkAns] = useState(() => Array.from({ length: 10 }, (_, i) => (fb?.mode === "checklist" && fbEntries[i] ? (Number(fbEntries[i][1]) >= 5 ? 1 : 0) : null)));
   const [qaItems, setQaItems] = useState(() => (fb?.mode === "qa" && fb.qa?.length ? fb.qa.map((x) => ({ q: x.q, a: x.a || "", note: x.note || "", score: x.score ?? 5 })) : qaBank.map((x) => ({ q: x.q, a: x.a || "", note: "", score: 5 }))));
@@ -200,6 +204,30 @@ function InterviewCard({ it, criteria, checklistQs = [], qaBank = [], questionBa
   const [whenVal, setWhenVal] = useState(() => toLocalDt(it.schedule?.scheduledAt));
   const [linkBusy, setLinkBusy] = useState(false);
   const [linkMsg, setLinkMsg] = useState("");
+  // Re-check every minute so the card flips to "Interview not completed" without a page refresh.
+  const [, setTick] = useState(0);
+  useEffect(() => { const t = setInterval(() => setTick((n) => n + 1), 60000); return () => clearInterval(t); }, []);
+  const overdue = isOverdue(it);
+  const [rsOpen, setRsOpen] = useState(false);
+  const [rsWhen, setRsWhen] = useState("");
+  const [rsReason, setRsReason] = useState("Candidate did not join");
+  const [rsBusy, setRsBusy] = useState(false);
+  const [rsMsg, setRsMsg] = useState("");
+  const [contactOpen, setContactOpen] = useState(false);
+  const submitReschedule = async () => {
+    if (!rsWhen || new Date(rsWhen) <= new Date()) { setRsMsg("Choose a new interview date and time in the future."); return; }
+    setRsBusy(true); setRsMsg("");
+    try {
+      await companyApi.post(`/company/hiring/panel/${it.id}/reschedule`, { scheduledAt: new Date(rsWhen).toISOString(), reason: rsReason });
+      setRsMsg("Interview rescheduled. The candidate and admin have been notified.");
+      setRsOpen(false);
+      reload();
+    } catch (e) {
+      setRsMsg(e.response?.data?.message || "Could not reschedule the interview.");
+    } finally {
+      setRsBusy(false);
+    }
+  };
   useEffect(() => {
     if (it.schedule?.meetingLink && !linkVal) setLinkVal(it.schedule.meetingLink);
     if (it.schedule?.scheduledAt && !whenVal) setWhenVal(toLocalDt(it.schedule.scheduledAt));
@@ -230,6 +258,7 @@ function InterviewCard({ it, criteria, checklistQs = [], qaBank = [], questionBa
     }
   };
   const [final, setFinal] = useState(!!fb?.recommendFinal);
+  const [nextZoom, setNextZoom] = useState("");
   const [msg, setMsg] = useState("");
   const [busy, setBusy] = useState(false);
   const c = it.candidate, s = it.schedule;
@@ -271,8 +300,8 @@ function InterviewCard({ it, criteria, checklistQs = [], qaBank = [], questionBa
         recommendation: rec,
         reason,
         recommendFinal: final,
-        ...(it.round === "technical" && rec === "advance" ? { moveToHr: true } : {}),
-        ...(it.round === "custom" && rec === "advance" ? { autoAdvance: true } : {}),
+        ...(it.round === "technical" && rec === "advance" ? { moveToHr: true, ...(nextZoom.trim() ? { nextMeetingLink: nextZoom.trim() } : {}) } : {}),
+        ...(it.round === "custom" && rec === "advance" ? { autoAdvance: true, ...(nextZoom.trim() ? { nextMeetingLink: nextZoom.trim() } : {}) } : {}),
         ...(it.round === "hr" && advance && rec === "advance" ? { moveToApproval: true } : {}),
       });
       const nxt = r?.data?.stage;
@@ -292,7 +321,7 @@ function InterviewCard({ it, criteria, checklistQs = [], qaBank = [], questionBa
   const moveToHrDirect = async () => {
     setBusy(true); setMsg("");
     try {
-      await companyApi.post(`/company/hiring/panel/${it.id}/move-to-hr`, { reason: reason || fb?.reason, notes });
+      await companyApi.post(`/company/hiring/panel/${it.id}/move-to-hr`, { reason: reason || fb?.reason, notes, ...(nextZoom.trim() ? { nextMeetingLink: nextZoom.trim() } : {}) });
       setMsg("Moved to HR round. Candidate and Admin dashboard updated.");
       reload();
     } catch (e) { setMsg(e.response?.data?.message || "Could not move candidate to the HR round."); }
@@ -310,6 +339,7 @@ function InterviewCard({ it, criteria, checklistQs = [], qaBank = [], questionBa
             <div className="pd-muted">{profileLine(c)}</div>
             <div className="pd-muted">{eduLine(c)}</div>
             {(c.email || c.mobile) && <div className="pd-muted">{[c.email, c.mobile].filter(Boolean).join(" · ")}</div>}
+            <ReferrerBadge referral={it.referral} style={{ marginTop: 5 }} />
             {c.hasResume && it.active && <button type="button" className="pd-btn ghost sm" onClick={() => openProtectedFile(companyApi, `/company/hiring/panel/${it.id}/resume`)}>View resume</button>}
           </div>
         </div>
@@ -319,7 +349,7 @@ function InterviewCard({ it, criteria, checklistQs = [], qaBank = [], questionBa
           {s.scheduledAt && <div>{when(s.scheduledAt)}{s.mode ? ` · ${MODE[s.mode] || s.mode}` : ""}</div>}
           {s.meetingLink ? (
             <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-end", gap: 2 }}>
-              {s.joinOpen ? <a className="pd-link" href={s.meetingLink} target="_blank" rel="noreferrer">Join meeting →</a> : <span className="pd-muted" title="This round is over for this candidate">Meeting closed</span>}
+              {overdue ? <span className="pd-muted" title="The scheduled time has passed">Scheduled time passed</span> : s.joinOpen ? <a className="pd-link" href={s.meetingLink} target="_blank" rel="noreferrer" onClick={() => companyApi.post(`/company/hiring/panel/${it.id}/join`).catch(() => {})}>Join meeting →</a> : <span className="pd-muted" title="This round is over for this candidate">Meeting closed</span>}
               <span style={{ fontSize: 11, color: "#475569", maxWidth: 260, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }} title={s.meetingLink}>{s.meetingLink}</span>
             </div>
           ) : (it.active ? <span className="pd-muted">No Zoom link set yet</span> : null)}
@@ -327,10 +357,54 @@ function InterviewCard({ it, criteria, checklistQs = [], qaBank = [], questionBa
           {it.examPct != null && <div>Exam score: <b>{it.examPct}</b></div>}
         </div>
       </div>
+      {s.rescheduleRequest?.status === "pending" && (
+        <div style={{ marginTop: 8, padding: "8px 12px", borderRadius: 8, background: "#FFFBEB", border: "1px solid #FDE68A", color: "#92400E", fontSize: 12.5 }}>
+          <b>Candidate requested reschedule:</b> {s.rescheduleRequest.reason}
+          {s.rescheduleRequest.details ? ` — ${s.rescheduleRequest.details}` : ""}
+          {s.rescheduleRequest.preferredAt ? ` (Preferred: ${when(s.rescheduleRequest.preferredAt)})` : ""}
+        </div>
+      )}
+      {overdue && (
+        <div style={{ marginTop: 8, padding: "10px 12px", borderRadius: 8, background: "#FEF2F2", border: "1px solid #FECACA", color: "#991B1B", fontSize: 12.5 }}>
+          <b>The scheduled time has passed and this interview is not completed.</b>{" "}
+          {s.panelJoined ? "If the candidate did not join, reschedule or contact them. Otherwise submit your feedback." : "Neither side has completed it. Reschedule the interview or contact the candidate."}
+          <div style={{ display: "flex", gap: 8, marginTop: 8, flexWrap: "wrap" }}>
+            <button type="button" className="pd-btn gold sm" onClick={() => { setRsOpen((v) => !v); setRsMsg(""); }}>{rsOpen ? "Hide reschedule" : "Request Reschedule"}</button>
+            <button type="button" className="pd-btn ghost sm" onClick={() => setContactOpen((v) => !v)}>{contactOpen ? "Hide contact options" : "Contact Candidate"}</button>
+          </div>
+          {contactOpen && (
+            <div style={{ display: "flex", gap: 14, marginTop: 8, flexWrap: "wrap", fontSize: 12.5 }}>
+              {c.mobile && <a className="pd-link" href={`tel:${c.mobile}`}>Call {c.mobile}</a>}
+              {c.mobile && waLink(c.mobile) && <a className="pd-link" href={waLink(c.mobile)} target="_blank" rel="noreferrer">WhatsApp</a>}
+              {c.email && <a className="pd-link" href={`mailto:${c.email}?subject=${encodeURIComponent(`Interview - ${it.jobTitle || "your application"}`)}`}>Email {c.email}</a>}
+              {!c.mobile && !c.email && <span>No contact details are on file for this candidate.</span>}
+            </div>
+          )}
+          {rsOpen && (
+            <div style={{ background: "#fff", border: "1px solid #E2E8F0", borderRadius: 10, padding: 12, marginTop: 10, color: "#0F172A" }}>
+              <div style={{ display: "grid", gridTemplateColumns: "1fr 240px", gap: 8 }}>
+                <label className="pd-fld"><span>REASON *</span>
+                  <select className="pd-input" value={rsReason} onChange={(e) => setRsReason(e.target.value)}>
+                    <option>Candidate did not join</option>
+                    <option>Panel member could not join</option>
+                    <option>Technical issue with the meeting</option>
+                    <option>Interview could not be completed</option>
+                  </select>
+                </label>
+                <label className="pd-fld"><span>NEW DATE &amp; TIME *</span><input className="pd-input" type="datetime-local" value={rsWhen} onChange={(e) => setRsWhen(e.target.value)} /></label>
+              </div>
+              <div style={{ display: "flex", gap: 8, marginTop: 10 }}>
+                <button type="button" className="pd-btn gold sm" disabled={rsBusy || !rsWhen} onClick={submitReschedule}>{rsBusy ? "Saving…" : "Reschedule & notify candidate"}</button>
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+      {rsMsg && <div className={`pd-msg ${rsMsg.startsWith("Interview rescheduled") ? "ok" : "bad"}`} style={{ marginTop: 8 }}>{rsMsg}</div>}
       <div className="pd-iv-actions">
         {fb
           ? <span className="pd-pill selected">You: {REC[fb.recommendation]}{fb.recommendFinal ? " + final selection" : ""}</span>
-          : <span className="pd-pill hold">Feedback pending</span>}
+          : overdue ? <span className="pd-pill rejected">Interview not completed</span> : <span className="pd-pill hold">Feedback pending</span>}
         {it.active && <button type="button" className="pd-btn ghost sm" onClick={() => setOpen((v) => !v)}>{open ? "Close" : fb ? "Edit feedback" : "Give feedback"}</button>}
         {it.active && it.round === "technical" && fb?.recommendation === "advance" && <button type="button" className="pd-btn gold sm" disabled={busy} onClick={moveToHrDirect}>{busy ? "Moving…" : "Move to HR round →"}</button>}
         {it.active && <button type="button" className="pd-btn ghost sm" onClick={() => { setLinkOpen((v) => !v); setLinkMsg(""); }}>{linkOpen ? "Hide Zoom link" : s.meetingLink ? "Edit Zoom link" : "+ Add Zoom link"}</button>}
@@ -414,7 +488,7 @@ function InterviewCard({ it, criteria, checklistQs = [], qaBank = [], questionBa
           )}
           {!tech && hrCats.length > 0 && (
             <div>
-              <div className="pd-note" style={{ margin: "0 0 10px" }}>Score each of the 5 standard HR categories from 0 to 10 using the marking guide. These are the same marks the HR form on the admin side uses.</div>
+              <div className="pd-note" style={{ margin: "0 0 10px" }}>Rate each of the 5 standard HR categories as Poor, Average, Good or Excellent using the guide under each one. These ratings are scored the same way as the HR form on the admin side.</div>
               {hrCats.map((c, i) => {
                 const a = hrAns[c.id] || {};
                 return (
@@ -433,9 +507,9 @@ function InterviewCard({ it, criteria, checklistQs = [], qaBank = [], questionBa
                         </label>
                       )}
                       {c.id === "notice" && <label className="pd-fld"><span>NOTICE PERIOD (DAYS) *</span><input className="pd-input" type="number" min="0" max="365" placeholder="0 = immediate" value={a.noticeDays} onChange={(e) => setHr(c.id, "noticeDays", e.target.value)} /></label>}
-                      <label className="pd-fld"><span>MARKS (0-10) *</span><input className="pd-input" type="number" min="0" max="10" step="0.5" value={a.score} onChange={(e) => setHr(c.id, "score", e.target.value)} /></label>
+                      <label className="pd-fld"><span>RATING *</span><RatingSelect className="pd-input" value={a.score} onChange={(v) => setHr(c.id, "score", v)} /></label>
                     </div>
-                    <div className="pd-guide">Marking guide: {c.guide}</div>
+                    <div className="pd-guide">Rating guide: {ratingGuide(c.guide)}</div>
                     <input className="pd-input" value={a.remarks} maxLength={500} placeholder="Remarks or the candidate's answer (optional)" onChange={(e) => setHr(c.id, "remarks", e.target.value)} />
                   </div>
                 );
@@ -444,13 +518,13 @@ function InterviewCard({ it, criteria, checklistQs = [], qaBank = [], questionBa
                 <div className="pd-qa" key={i}>
                   <b style={{ fontSize: 13.5 }}>{hrCats.length + 1 + i}. {q} <span className="pd-pill hold" style={{ marginLeft: 6 }}>MANUAL</span></b>
                   <div className="pd-hr-grid" style={{ marginTop: 8 }}>
-                    <label className="pd-fld"><span>MARKS (0-10) *</span><input className="pd-input" type="number" min="0" max="10" step="0.5" value={hrManuals[i]?.score ?? ""} onChange={(e) => setHrManual(i, "score", e.target.value)} /></label>
+                    <label className="pd-fld"><span>RATING *</span><RatingSelect className="pd-input" value={hrManuals[i]?.score ?? ""} onChange={(v) => setHrManual(i, "score", v)} /></label>
                     <label className="pd-fld" style={{ gridColumn: "span 2" }}><span>REMARKS</span><input className="pd-input" value={hrManuals[i]?.remarks || ""} maxLength={500} onChange={(e) => setHrManual(i, "remarks", e.target.value)} /></label>
                   </div>
                 </div>
               ))}
               <div className={`pd-hr-total ${hrFilled ? (hrPct >= hrPass ? "ok" : "low") : ""}`}>
-                <b>Overall HR score: {hrFilled ? `${hrTotal}/${hrMarks.length * 10} (${hrPct}%)${Number(it.maxMarks) > 0 && Number(it.maxMarks) !== 100 ? ` = ${Math.round(hrPct * it.maxMarks) / 100}/${it.maxMarks} marks` : ""}` : "enter marks for every category"}</b>
+                <b>Overall HR score: {hrFilled ? `${hrTotal}/${hrMarks.length * 10} (${hrPct}%)${Number(it.maxMarks) > 0 && Number(it.maxMarks) !== 100 ? ` = ${Math.round(hrPct * it.maxMarks) / 100}/${it.maxMarks} marks` : ""}` : "rate every category"}</b>
                 <span> · pass mark {hrPass}%</span>
                 {hrFilled && <strong>{hrPct >= hrPass ? " Passed" : " Below pass mark"}</strong>}
               </div>
@@ -468,6 +542,12 @@ function InterviewCard({ it, criteria, checklistQs = [], qaBank = [], questionBa
           </div>
           <div className="pd-label">REASON FOR {rec === "reject" ? "REJECTION" : rec === "advance" ? "SELECTION" : "YOUR RECOMMENDATION"} *</div>
           <textarea className="pd-input" style={{ minHeight: 56 }} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Required - shown to the admin" />
+          {rec === "advance" && (it.round === "technical" || it.round === "custom") && (
+            <>
+              <div className="pd-label">NEXT ROUND ZOOM / MEETING LINK (OPTIONAL · NOTIFIES STUDENT)</div>
+              <input className="pd-input" value={nextZoom} onChange={(e) => setNextZoom(e.target.value)} placeholder="https://us04web.zoom.us/j/... (or leave blank to share later)" />
+            </>
+          )}
           {rec === "advance" && <label style={{ display: "block", marginTop: 10, fontSize: 13 }}><input type="checkbox" checked={final} onChange={(e) => setFinal(e.target.checked)} /> Also recommend this candidate for final selection</label>}
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 14 }}>
             <button type="button" className="pd-btn gold" disabled={busy || !rec || !scoreReady} onClick={() => save(false)}>
@@ -493,6 +573,8 @@ function AssessmentEvaluator() {
   const [open, setOpen] = useState("");
   const [remarks, setRemarks] = useState("");
   const [marks, setMarks] = useState("");
+  const [zoomLink, setZoomLink] = useState("");
+  const [zoomWhen, setZoomWhen] = useState("");
   const [busy, setBusy] = useState(false);
   const load = useCallback(() => {
     companyApi.get("/company/hiring/panel/assessments").then((r) => setRows(r.data.rows || [])).catch((e) => setErr(e.response?.data?.message || "Could not load assessments."));
@@ -500,7 +582,7 @@ function AssessmentEvaluator() {
   useEffect(() => { load(); }, [load]);
   const call = async (path, body) => {
     setBusy(true); setErr("");
-    try { await companyApi.post(`/company/hiring/panel/assessments/${path}`, body || {}); setOpen(""); setRemarks(""); setMarks(""); load(); }
+    try { await companyApi.post(`/company/hiring/panel/assessments/${path}`, body || {}); setOpen(""); setRemarks(""); setMarks(""); setZoomLink(""); setZoomWhen(""); load(); }
     catch (e) { setErr(e.response?.data?.message || "Something went wrong. Please try again."); }
     finally { setBusy(false); }
   };
@@ -525,6 +607,12 @@ function AssessmentEvaluator() {
       </div>
     );
   };
+  const zoomFields = (
+    <div style={{ display: "grid", gridTemplateColumns: "1fr 190px", gap: 8, marginTop: 8 }}>
+      <label className="pd-fld"><span>TECHNICAL ZOOM / MEETING LINK (OPTIONAL · NOTIFIES STUDENT)</span><input className="pd-input" value={zoomLink} onChange={(e) => setZoomLink(e.target.value)} placeholder="https://us04web.zoom.us/j/..." /></label>
+      <label className="pd-fld"><span>INTERVIEW DATE &amp; TIME</span><input className="pd-input" type="datetime-local" value={zoomWhen} onChange={(e) => setZoomWhen(e.target.value)} /></label>
+    </div>
+  );
   const conductCard = (x) => (
     <div key={x.applicationId} className="pd-card pd-lift">
       {head(x, <span className="pd-pill pending">{x.status}</span>)}
@@ -535,15 +623,16 @@ function AssessmentEvaluator() {
           <input className="pd-input" type="number" min="0" max={x.maxMarks} value={marks} onChange={(e) => setMarks(e.target.value)} />
           <div className="pd-label" style={{ marginTop: 8 }}>REMARKS *</div>
           <textarea className="pd-input" style={{ minHeight: 56 }} value={remarks} onChange={(e) => setRemarks(e.target.value)} placeholder="How did the candidate perform?" />
+          {zoomFields}
           <div style={{ display: "flex", gap: 8, marginTop: 8 }}>
-            <button type="button" className="pd-btn gold" disabled={busy || marks === "" || remarks.trim().length < 3} onClick={() => call(`${x.applicationId}/submit`, { marks: Number(marks), remarks })}>{busy ? "Saving…" : "Submit assessment"}</button>
+            <button type="button" className="pd-btn gold" disabled={busy || marks === "" || remarks.trim().length < 3} onClick={() => call(`${x.applicationId}/submit`, { marks: Number(marks), remarks, ...(zoomLink.trim() ? { meetingLink: zoomLink.trim() } : {}), ...(zoomWhen ? { scheduledAt: new Date(zoomWhen).toISOString() } : {}) })}>{busy ? "Saving…" : "Submit assessment"}</button>
             <button type="button" className="pd-btn" onClick={() => setOpen("")}>Cancel</button>
           </div>
         </>
       ) : (
         <div style={{ display: "flex", gap: 8 }}>
           {x.status === "Scheduled" && <button type="button" className="pd-btn" disabled={busy} onClick={() => call(`${x.applicationId}/start`)}>Start assessment</button>}
-          <button type="button" className="pd-btn gold" onClick={() => { setOpen(x.applicationId); setMarks(""); setRemarks(""); }}>{x.status === "Scheduled" ? "Enter marks" : "Submit marks"}</button>
+          <button type="button" className="pd-btn gold" onClick={() => { setOpen(x.applicationId); setMarks(""); setRemarks(""); setZoomLink(""); setZoomWhen(""); }}>{x.status === "Scheduled" ? "Enter marks" : "Submit marks"}</button>
         </div>
       )}
     </div>
@@ -552,13 +641,33 @@ function AssessmentEvaluator() {
     <div key={x.applicationId} className="pd-card pd-lift">
       {head(x, <span className={`pd-pill ${x.result === "Passed" ? "selected" : "rejected"}`}>{x.result}</span>)}
       {scoreBar(x)}
-      {canSign ? (open === x.applicationId ? (
+      {x.meetingLink && <div style={{ fontSize: 11.5, marginTop: 6 }}><a className="pd-link" href={x.meetingLink} target="_blank" rel="noreferrer">Technical Zoom link →</a> <span style={{ color: "#64748B" }}>{x.meetingLink}</span></div>}
+      {(canSign || (x.result === "Passed" && open === x.applicationId)) ? (open === x.applicationId ? (
         <>
-          <textarea className="pd-input" style={{ minHeight: 50, marginTop: 10 }} value={remarks} onChange={(e) => setRemarks(e.target.value)} placeholder="Remarks for the admin (optional)" />
-          <div style={{ display: "flex", gap: 8, marginTop: 8 }}><button type="button" className="pd-btn gold" disabled={busy} onClick={() => call(`${x.applicationId}/evaluate`, { remarks })}>{busy ? "Saving…" : "Sign off evaluation"}</button><button type="button" className="pd-btn" onClick={() => setOpen("")}>Cancel</button></div>
+          {canSign && <textarea className="pd-input" style={{ minHeight: 50, marginTop: 10 }} value={remarks} onChange={(e) => setRemarks(e.target.value)} placeholder="Remarks for the admin (optional)" />}
+          {x.result === "Passed" && zoomFields}
+          <div style={{ display: "flex", gap: 8, marginTop: 8 }}>
+            <button type="button" className="pd-btn gold" disabled={busy || (!canSign && !zoomLink.trim())} onClick={() => call(`${x.applicationId}/evaluate`, { remarks, ...(zoomLink.trim() ? { meetingLink: zoomLink.trim() } : {}), ...(zoomWhen ? { scheduledAt: new Date(zoomWhen).toISOString() } : {}) })}>
+              {busy ? "Saving…" : canSign ? (zoomLink.trim() ? "Sign off & send Zoom link" : "Sign off evaluation") : "Save Zoom link & notify student"}
+            </button>
+            <button type="button" className="pd-btn" onClick={() => setOpen("")}>Cancel</button>
+          </div>
         </>
-      ) : <button type="button" className="pd-btn gold" style={{ marginTop: 10 }} onClick={() => { setOpen(x.applicationId); setRemarks(""); }}>Evaluate</button>)
-        : <div style={{ fontSize: 12, color: "#475569", marginTop: 8 }}>Evaluated by <b>{x.evaluatedBy || "admin"}</b>{x.remarks ? ` · ${x.remarks}` : ""}</div>}
+      ) : (
+        <div style={{ display: "flex", gap: 8, marginTop: 10 }}>
+          <button type="button" className="pd-btn gold" onClick={() => { setOpen(x.applicationId); setRemarks(""); setZoomLink(x.meetingLink || ""); setZoomWhen(""); }}>Evaluate{x.result === "Passed" ? " / Add Zoom link" : ""}</button>
+        </div>
+      ))
+        : (
+          <div style={{ marginTop: 8, display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 8 }}>
+            <div style={{ fontSize: 12, color: "#475569" }}>Evaluated by <b>{x.evaluatedBy || "admin"}</b>{x.remarks ? ` · ${x.remarks}` : ""}</div>
+            {x.result === "Passed" && (
+              <button type="button" className="pd-btn ghost sm" onClick={() => { setOpen(x.applicationId); setRemarks(""); setZoomLink(x.meetingLink || ""); setZoomWhen(""); }}>
+                {x.meetingLink ? "Edit Technical Zoom link" : "+ Add Technical Zoom link"}
+              </button>
+            )}
+          </div>
+        )}
     </div>
   );
   return (
@@ -686,7 +795,7 @@ export default function PanelInterviews() {
             <div className="pd-next">
               <span className="pd-next-dot" aria-hidden="true" />
               <div className="pd-next-main"><small>UP NEXT</small><b>{nextUp.candidate.name}</b><span>{relWhen(nextUp.schedule.scheduledAt)} · {roundName(nextUp.round, nextUp)}</span></div>
-              {nextUp.schedule.meetingLink && nextUp.schedule.joinOpen && <a className="pd-next-join" href={nextUp.schedule.meetingLink} target="_blank" rel="noreferrer">Join</a>}
+              {nextUp.schedule.meetingLink && nextUp.schedule.joinOpen && !isOverdue(nextUp) && <a className="pd-next-join" href={nextUp.schedule.meetingLink} target="_blank" rel="noreferrer">Join</a>}
             </div>
           )}
         </div>
@@ -740,7 +849,7 @@ export default function PanelInterviews() {
                     <div key={key(i)} className="pd-row">
                       <div className="pd-datechip"><b>{d.getDate()}</b><small>{d.toLocaleString("en-IN", { month: "short" })}</small></div>
                       <div className="pd-row-main"><b>{i.candidate.name}</b><span className="pd-muted">{relWhen(i.schedule.scheduledAt)} · {roundName(i.round, i)}</span></div>
-                      {i.schedule.meetingLink && i.schedule.joinOpen && <a className="pd-link" href={i.schedule.meetingLink} target="_blank" rel="noreferrer">Join →</a>}
+                      {i.schedule.meetingLink && i.schedule.joinOpen && !isOverdue(i) && <a className="pd-link" href={i.schedule.meetingLink} target="_blank" rel="noreferrer">Join →</a>}
                     </div>
                   );
                 }) : <div className="pd-muted">No interviews scheduled yet.</div>}
@@ -759,6 +868,7 @@ export default function PanelInterviews() {
                     <div className="pd-name">{i.candidate.name}</div>
                     <div className="pd-muted">{profileLine(i.candidate) || "—"}</div>
                     <div className="pd-muted">{eduLine(i.candidate)}</div>
+                    <ReferrerBadge referral={i.referral} style={{ marginTop: 5 }} />
                   </div>
                   <RoundPill r={i.round} name={i.roundName} />
                 </div>
@@ -794,8 +904,16 @@ export default function PanelInterviews() {
                     <div className="pd-time">{timeOf(i.schedule.scheduledAt)}</div>
                     <div className="pd-card pd-lift" style={{ flex: 1, display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap" }}>
                       <Avatar name={i.candidate.name} small />
-                      <div style={{ flex: 1, minWidth: 140 }}><b>{i.candidate.name}</b><div className="pd-muted">{roundName(i.round, i)} · {MODE[i.schedule.mode] || i.schedule.mode || "Mode not set"}</div></div>
-                      {i.schedule.meetingLink ? (i.schedule.joinOpen ? <a className="pd-link" href={i.schedule.meetingLink} target="_blank" rel="noreferrer">Join meeting →</a> : <span className="pd-muted" title="This round is over for this candidate">Meeting closed</span>) : <span className="pd-muted">{i.schedule.office ? ` ${i.schedule.office}` : "—"}</span>}
+                      <div style={{ flex: 1, minWidth: 140 }}>
+                        <b>{i.candidate.name}</b>
+                        <div className="pd-muted">{roundName(i.round, i)} · {MODE[i.schedule.mode] || i.schedule.mode || "Mode not set"}</div>
+                        {i.schedule.rescheduleRequest?.status === "pending" && (
+                          <div style={{ marginTop: 4, fontSize: 11.5, fontWeight: 700, color: "#B45309" }}>
+                            Reschedule requested: {i.schedule.rescheduleRequest.reason}
+                          </div>
+                        )}
+                      </div>
+                      {i.schedule.meetingLink ? (isOverdue(i) ? <span className="pd-muted">Scheduled time passed - open the card to reschedule or contact the candidate</span> : i.schedule.joinOpen ? <a className="pd-link" href={i.schedule.meetingLink} target="_blank" rel="noreferrer" onClick={() => companyApi.post(`/company/hiring/panel/${i.id}/join`).catch(() => {})}>Join meeting →</a> : <span className="pd-muted" title="This round is over for this candidate">Meeting closed</span>) : <span className="pd-muted">{i.schedule.office ? ` ${i.schedule.office}` : "—"}</span>}
                     </div>
                   </div>
                 ))}

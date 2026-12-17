@@ -49,7 +49,7 @@ export default function PanelInterviewerPicker({ appId, stage, onChange, label =
         ))}
         <select value="" disabled={busy || !data} onChange={(e) => add(e.target.value)} style={{ ...inputStyle, padding: "5px 8px", fontSize: 12, minWidth: 190, width: "auto" }}>
           <option value="">{count ? "+ Add another interviewer…" : "Allocate to panel member…"}</option>
-          {eligible.map((m) => <option key={m.id} value={m.id} disabled={full(m)}>{m.name} ({m.assigned}/{m.interviewLimit || "no limit"}){full(m) ? " - full" : ""}</option>)}
+          {eligible.map((m) => <option key={m.id} value={m.id} disabled={full(m)}>{m.name}{m.email ? ` · ${m.email}` : ""} ({m.assigned}/{m.interviewLimit || "no limit"}){full(m) ? " - full" : ""}</option>)}
         </select>
       </div>
       {data && eligible.length === 0 && count === 0 && <div style={{ fontSize: 11.5, color: "#B45309", marginTop: 6 }}>No active panel member covers the {stage === "hr" ? "HR" : "technical"} round. Add one in Admin · Team logins and tick that round.</div>}

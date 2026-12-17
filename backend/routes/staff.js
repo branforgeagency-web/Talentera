@@ -3,6 +3,11 @@ const Candidate = require("../models/Candidate");
 const Company = require("../models/Company");
 const Academy = require("../models/Academy");
 const College = require("../models/College");
+const HiringSetup = require("../models/HiringSetup");
+const CollegeBulkUpload = require("../models/CollegeBulkUpload");
+const { buildCollegeOverview } = require("../utils/collegeOverview");
+const { effectiveStages } = require("../utils/stageProgress");
+const { buildDailyUpdates, todayKey } = require("../utils/dailyUpdates");
 const AcademyBatch = require("../models/AcademyBatch");
 const AcademyActivityEvent = require("../models/AcademyActivityEvent");
 const Application = require("../models/Application");
@@ -541,21 +546,6 @@ router.get("/dashboard", requireStaffAuth, async (req, res) => {
       return { month, count };
     });
 
-    const reportsData = {
-      totalCandidates: realTotalCandidates,
-      totalCompanies: realTotalCompanies,
-      totalAcademies: realTotalAcademies,
-      totalColleges: realTotalColleges,
-      verifiedColleges: realVerifiedColleges,
-      pendingColleges: realPendingColleges,
-      totalEmployees: totalStaff,
-      verifiedCompanies: companies.filter((c) => c.kycStatus === "verified").length,
-      pendingCompanies: companies.filter((c) => c.kycStatus === "under_review" || c.kycStatus === "pending").length,
-      verifiedCandidates: realFullyVerified,
-      pendingCandidatesCount: Math.max(0, realTotalCandidates - realFullyVerified),
-      placementRate: realTotalCandidates > 0 ? `${Math.round((realFullyVerified / realTotalCandidates) * 100)}%` : "0%",
-      monthlyVerifications,
-    };
 
 
     const todayStart = new Date();
@@ -621,6 +611,25 @@ router.get("/dashboard", requireStaffAuth, async (req, res) => {
       { stage: "Live Charts", count: stageCounts[5], hint: "Completed Stage 6 · Live charts (skipped by some roles)" },
       { stage: "Fully Verified", count: realFullyVerified, isPlaced: true, hint: "All 8 stages complete and verified by staff" },
     ];
+
+    // Built only after the exact counts above exist. (It used to sit before them, which threw "Cannot access
+    // 'realTotalCandidates' before initialization" and made this whole endpoint return 500 - the Candidate Pipeline
+    // card and Reports & Metrics then showed nothing / zeros.)
+    const reportsData = {
+      totalCandidates: realTotalCandidates,
+      totalCompanies: realTotalCompanies,
+      totalAcademies: realTotalAcademies,
+      totalColleges: realTotalColleges,
+      verifiedColleges: realVerifiedColleges,
+      pendingColleges: realPendingColleges,
+      totalEmployees: totalStaff,
+      verifiedCompanies: companies.filter((c) => c.kycStatus === "verified").length,
+      pendingCompanies: companies.filter((c) => c.kycStatus === "under_review" || c.kycStatus === "pending").length,
+      verifiedCandidates: realFullyVerified,
+      pendingCandidatesCount: Math.max(0, realTotalCandidates - realFullyVerified),
+      placementRate: realTotalCandidates > 0 ? `${Math.round((realFullyVerified / realTotalCandidates) * 100)}%` : "0%",
+      monthlyVerifications,
+    };
 
     const recentLeadDocs = await StaffLead.find().sort({ createdAt: -1 }).limit(50).lean();
     const recentLeads = recentLeadDocs.map((l) => ({
@@ -2128,6 +2137,7 @@ router.get("/candidates", requireStaffAuth, async (req, res) => {
       const s7 = c.stage7 || {};
       const s8 = c.stage8 || {};
       const stages = c.completedStages || [];
+      const shownStages = effectiveStages(c);
       const fullName = toStr(s1.fullName || (c.email ? c.email.split("@")[0] : "Candidate"), "Candidate");
 
       const applicationMetrics = {
@@ -2151,8 +2161,10 @@ router.get("/candidates", requireStaffAuth, async (req, res) => {
         currentRole: s1.currentRole || s2.domain || "Medical Coder",
         aadhaarVerified: Boolean(s1.aadhaarVerified),
         completedStages: stages,
+        // Stages the candidate really finished (saved stages plus stages with data), as the Candidate Dashboard shows them.
+        displayStages: shownStages,
         isVerified: stages.length >= 8,
-        stageProgressPct: Math.round((stages.length / 8) * 100),
+        stageProgressPct: Math.round((shownStages.length / 8) * 100),
         stage1: s1,
         stage2: s2,
         stage3: s3,
@@ -2743,6 +2755,218 @@ router.put("/applications/:id/status", requireStaffAuth, async (req, res) => {
   } catch (err) {
     logger.error(`Update application status error: ${err.message}`);
     res.status(500).json({ message: "Failed to update application status." });
+  }
+});
+
+// ---------------------------------------------------------------------------
+// Daily Candidate Updates: per company, candidates in the final discussion and offers sent on a day,
+// for the companies each employee owns (Talentera point of contact).
+// ---------------------------------------------------------------------------
+
+// GET /api/staff/daily-updates?date=YYYY-MM-DD&scope=mine|all
+router.get("/daily-updates", requireStaffAuth, async (req, res) => {
+  try {
+    const date = /^\d{4}-\d{2}-\d{2}$/.test(String(req.query.date || "")) ? String(req.query.date) : todayKey();
+    const scope = req.query.scope === "all" ? "all" : "mine";
+    const query = scope === "mine" ? { "talenteraPoc.staffId": String(req.staffId) } : {};
+    const [companies, staffList] = await Promise.all([
+      Company.find(query).select("companyName talenteraPoc").sort({ companyName: 1 }).limit(500).lean(),
+      Staff.find({ active: true }).select("name role").sort({ name: 1 }).lean(),
+    ]);
+    const ids = (companies || []).map((c) => c._id);
+    let applications = [];
+    let setups = [];
+    let names = new Map();
+    if (ids.length) {
+      [applications, setups] = await Promise.all([
+        Application.find({ companyId: { $in: ids }, "hiring.stage": { $exists: true } }).select("candidateId companyId jobId hiring").limit(5000).lean(),
+        HiringSetup.find({ companyId: { $in: ids } }).lean(),
+      ]);
+      const candIds = [...new Set((applications || []).map((a) => String(a.candidateId)))];
+      if (candIds.length) {
+        const cands = await Candidate.find({ _id: { $in: candIds } }).select("email stage1.fullName").lean();
+        names = new Map((cands || []).map((c) => [String(c._id), (c.stage1 && c.stage1.fullName) || c.email || "Candidate"]));
+      }
+    }
+    const out = buildDailyUpdates({ date, companies: companies || [], applications: applications || [], setups: setups || [], names });
+    return res.json({
+      success: true,
+      scope,
+      ...out,
+      staff: (staffList || []).map((s) => ({ id: String(s._id), name: s.name, role: s.role })),
+      me: { id: String(req.staffId || ""), name: req.staffName || "" },
+    });
+  } catch (err) {
+    logger.error(`Daily updates error: ${err.message}`);
+    return res.status(500).json({ message: "Could not load the daily candidate updates." });
+  }
+});
+
+// PUT /api/staff/companies/:id/poc { staffId } - set (or clear with "") the Talentera point of contact for a company
+router.put("/companies/:id/poc", requireStaffAuth, async (req, res) => {
+  try {
+    if (!/^[a-f\d]{24}$/i.test(String(req.params.id))) return res.status(400).json({ message: "Invalid company id." });
+    const staffId = String((req.body && req.body.staffId) || "").trim();
+    const company = await Company.findById(req.params.id).select("companyName").lean();
+    if (!company) return res.status(404).json({ message: "Company not found." });
+    let poc = { staffId: "", name: "", assignedAt: null, assignedBy: "" };
+    if (staffId) {
+      if (!/^[a-f\d]{24}$/i.test(staffId)) return res.status(400).json({ message: "Invalid employee id." });
+      const person = await Staff.findById(staffId).select("name active").lean();
+      if (!person || person.active === false) return res.status(404).json({ message: "Employee not found or inactive." });
+      poc = { staffId, name: person.name || "", assignedAt: new Date(), assignedBy: String(req.staffName || req.staffId || "") };
+    }
+    await Company.updateOne({ _id: company._id }, { $set: { talenteraPoc: poc } });
+    await recordAudit(req, { action: "assign_company_poc", targetType: "company", targetId: company._id, summary: staffId ? `Assigned ${poc.name} as Talentera point of contact for ${company.companyName}.` : `Cleared the Talentera point of contact for ${company.companyName}.` });
+    return res.json({ success: true, poc: { staffId: poc.staffId, name: poc.name } });
+  } catch (err) {
+    return res.status(500).json({ message: err.message });
+  }
+});
+
+// ---------------------------------------------------------------------------
+// Mapping Engine: staff manual match approval / override for candidate -> company shortlists
+// ---------------------------------------------------------------------------
+const MAPPING_DECISIONS = {
+  approve: { decision: "approved", status: "shortlisted" },
+  hold: { decision: "held", status: "on_hold" },
+  reject: { decision: "rejected", status: "rejected" },
+};
+
+// Role title for a jobId, from the posted Job or the company's onboarding JD.
+async function mappingJobInfo(jobIds) {
+  const ids = [...new Set((jobIds || []).filter(Boolean).map(String))];
+  const out = new Map();
+  if (!ids.length) return out;
+  const jobs = await Job.find({ jobId: { $in: ids } }).select("jobId companyId fields").lean();
+  for (const j of jobs || []) out.set(String(j.jobId), { companyId: String(j.companyId), roleTitle: (j.fields && j.fields.roletitle) || "" });
+  const missing = ids.filter((id) => !out.has(id));
+  if (missing.length) {
+    const comps = await Company.find({ jobId: { $in: missing } }).select("jobId stage9").lean();
+    for (const c of comps || []) out.set(String(c.jobId), { companyId: String(c._id), roleTitle: (c.stage9 && c.stage9.roletitle) || "" });
+  }
+  return out;
+}
+
+async function notifyMappingDecision(app, decisionKey, { companyName, roleTitle, note }) {
+  const role = roleTitle || "the role";
+  const copy = {
+    approve: { title: `Shortlisted for ${role}`, message: `Talentera has matched you with ${companyName} for "${role}" and added you to their shortlist.`, type: "application_shortlisted" },
+    hold: { title: `Application on hold: ${companyName}`, message: `Your application for "${role}" at ${companyName} is on hold while Talentera reviews the match.`, type: "application_update" },
+    reject: { title: `Application update: ${companyName}`, message: `Your application for "${role}" at ${companyName} was not taken forward.${note ? ` ${note}` : ""}`, type: "application_update" },
+  }[decisionKey];
+  await Notification.create({
+    recipientType: "candidate",
+    recipientId: String(app.candidateId),
+    title: copy.title,
+    message: copy.message,
+    type: copy.type,
+    meta: { source: "staff", companyName, applicationId: String(app._id), actionType: "applications", actionLabel: "View in Applications" },
+  });
+  if (decisionKey === "approve") {
+    await Notification.create({
+      recipientType: "company",
+      recipientId: String(app.companyId),
+      title: `New shortlisted match: ${role}`,
+      message: `Talentera staff approved a candidate for "${role}". Open Applications to review.`,
+      type: "application_shortlisted",
+      meta: { source: "staff", applicationId: String(app._id) },
+    });
+  }
+}
+
+// GET /api/staff/mapping/applications?status=&q=&jobId= - candidate -> job matches staff can review
+router.get("/mapping/applications", requireStaffAuth, async (req, res) => {
+  try {
+    const { status, q, jobId } = req.query;
+    const query = {};
+    if (status && status !== "all") query.status = String(status);
+    if (jobId) query.jobId = String(jobId);
+    const apps = await Application.find(query).sort({ createdAt: -1 }).limit(300).populate("candidateId", "email stage1.fullName").populate("companyId", "companyName").lean();
+    const info = await mappingJobInfo((apps || []).map((a) => a.jobId));
+    let rows = (apps || []).map((a) => {
+      const cand = a.candidateId || {};
+      const comp = a.companyId || {};
+      const sm = a.staffMatch || {};
+      return {
+        id: String(a._id),
+        candidate: { id: String(cand._id || ""), name: (cand.stage1 && cand.stage1.fullName) || cand.email || "Candidate", email: cand.email || "" },
+        company: { id: String(comp._id || ""), name: comp.companyName || "Company" },
+        jobId: a.jobId,
+        roleTitle: (info.get(String(a.jobId)) || {}).roleTitle || "",
+        status: a.status,
+        appliedAt: a.createdAt,
+        staffMatch: { decision: sm.decision || "", note: sm.note || "", manual: !!sm.manual, byName: sm.byName || "", at: sm.at || null },
+      };
+    });
+    if (q && String(q).trim()) {
+      const needle = String(q).trim().toLowerCase();
+      rows = rows.filter((r) => [r.candidate.name, r.candidate.email, r.company.name, r.roleTitle, r.jobId].some((v) => String(v || "").toLowerCase().includes(needle)));
+    }
+    return res.json({ success: true, applications: rows });
+  } catch (err) {
+    return res.status(500).json({ message: err.message });
+  }
+});
+
+// PUT /api/staff/mapping/applications/:id/decision { decision: approve|hold|reject, note } - manual override
+router.put("/mapping/applications/:id/decision", requireStaffAuth, async (req, res) => {
+  try {
+    const key = String((req.body && req.body.decision) || "");
+    const rule = MAPPING_DECISIONS[key];
+    if (!rule) return res.status(400).json({ message: "Decision must be approve, hold or reject." });
+    const note = String((req.body && req.body.note) || "").trim().slice(0, 300);
+    if (key === "reject" && note.length < 3) return res.status(400).json({ message: "Add a short reason for rejecting this match." });
+    const app = await Application.findById(req.params.id).populate("companyId", "companyName");
+    if (!app) return res.status(404).json({ message: "Application not found." });
+    if (["interviewing", "hired"].includes(app.status)) {
+      return res.status(400).json({ message: `This candidate is already ${app.status}. Manage it from the company's hiring flow.` });
+    }
+    app.status = rule.status;
+    if (key === "reject") app.rejectionReason = note;
+    app.staffMatch = { ...(app.staffMatch && app.staffMatch.toObject ? app.staffMatch.toObject() : app.staffMatch || {}), decision: rule.decision, note, byId: String(req.staffId || ""), byName: req.staffName || "", at: new Date() };
+    await app.save();
+
+    const info = await mappingJobInfo([app.jobId]);
+    const companyName = (app.companyId && app.companyId.companyName) || "Employer";
+    const roleTitle = (info.get(String(app.jobId)) || {}).roleTitle || "";
+    try { await notifyMappingDecision(app, key, { companyName, roleTitle, note }); } catch (e) { logger.warn(`Mapping decision notification failed: ${e.message}`); }
+    await recordAudit(req, { action: `mapping_${key}`, targetType: "application", targetId: app._id, summary: `Mapping Engine: ${key} match for job ${app.jobId} at ${companyName}.${note ? ` Note: ${note}` : ""}` });
+    return res.json({ success: true, message: `Match ${rule.decision}.`, status: app.status });
+  } catch (err) {
+    return res.status(500).json({ message: err.message });
+  }
+});
+
+// POST /api/staff/mapping/shortlist { candidateEmail, jobId, note } - staff adds a candidate to a job's shortlist
+router.post("/mapping/shortlist", requireStaffAuth, async (req, res) => {
+  try {
+    const email = String((req.body && req.body.candidateEmail) || "").trim().toLowerCase();
+    const jobId = String((req.body && req.body.jobId) || "").trim();
+    const note = String((req.body && req.body.note) || "").trim().slice(0, 300);
+    if (!email || !jobId) return res.status(400).json({ message: "Enter the candidate's email and the job ID." });
+    const candidate = await Candidate.findOne({ email }).select("email stage1.fullName").lean();
+    if (!candidate) return res.status(404).json({ message: "No candidate is registered with that email." });
+    const info = await mappingJobInfo([jobId]);
+    const job = info.get(jobId);
+    if (!job) return res.status(404).json({ message: "No job found with that job ID." });
+    const company = await Company.findById(job.companyId).select("companyName").lean();
+    if (!company) return res.status(404).json({ message: "The company for this job could not be found." });
+    const existing = await Application.findOne({ candidateId: candidate._id, jobId }).select("_id status");
+    if (existing) return res.status(409).json({ message: `This candidate already has an application for this job (${existing.status}). Review it in the list and approve it there.` });
+    const app = await Application.create({
+      candidateId: candidate._id,
+      companyId: company._id,
+      jobId,
+      status: "shortlisted",
+      coverNote: "Added to the shortlist by Talentera staff (Mapping Engine).",
+      staffMatch: { decision: "approved", note, manual: true, byId: String(req.staffId || ""), byName: req.staffName || "", at: new Date() },
+    });
+    try { await notifyMappingDecision(app, "approve", { companyName: company.companyName || "Employer", roleTitle: job.roleTitle, note }); } catch (e) { logger.warn(`Mapping shortlist notification failed: ${e.message}`); }
+    await recordAudit(req, { action: "mapping_manual_shortlist", targetType: "application", targetId: app._id, summary: `Mapping Engine: manually shortlisted ${email} for job ${jobId} at ${company.companyName || "company"}.` });
+    return res.json({ success: true, message: "Candidate added to the company's shortlist.", id: String(app._id) });
+  } catch (err) {
+    return res.status(500).json({ message: err.message });
   }
 });
 
@@ -3401,6 +3625,25 @@ router.get("/colleges", requireStaffAuth, async (req, res) => {
       colleges = colleges.map((c) => (isSampleDepts(c.departments) ? { ...c, departments: [] } : c));
     }
     return res.json({ success: true, colleges });
+  } catch (err) {
+    return res.status(500).json({ message: err.message });
+  }
+});
+
+// GET /api/staff/colleges/:id/overview - everything staff need to review one college:
+// profile, KYC state, upload batches, departments / courses and placements.
+router.get("/colleges/:id/overview", requireStaffAuth, async (req, res) => {
+  try {
+    if (!/^[a-f\d]{24}$/i.test(String(req.params.id))) return res.status(400).json({ message: "Invalid college id." });
+    const college = await College.findById(req.params.id).lean();
+    if (!college) return res.status(404).json({ message: "College not found." });
+    const [students, uploads] = await Promise.all([
+      Candidate.find({ collegeId: college._id })
+        .select("email stage1.fullName studentEnrollment placementLifecycle")
+        .lean(),
+      CollegeBulkUpload.find({ collegeId: college._id }).sort({ createdAt: -1 }).limit(100).lean(),
+    ]);
+    return res.json({ success: true, college, ...buildCollegeOverview(college, students, uploads) });
   } catch (err) {
     return res.status(500).json({ message: err.message });
   }

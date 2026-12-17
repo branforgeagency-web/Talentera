@@ -7,7 +7,7 @@ import { buildJobSearchParams } from "../utils/jobFilters.js";
 import { WIZARD_STAGES, STAGE_POINTS, EXPERIENCED_STAGE_POINTS, isExperiencedCandidate } from "../data/wizardStages.js";
 import { careerReadinessStatus } from "../utils/careerReadiness.js";
 import CompanyLogo from "../components/CompanyLogo.jsx";
-
+import ApplyJobModal from "../components/ApplyJobModal.jsx";
 import Icon from "../components/Icon.jsx";
 
 function getJobSearchEligibility(candidate) {
@@ -103,6 +103,8 @@ export default function Jobs() {
   const [myApplications, setMyApplications] = useState([]);
   const [appliedJobIds, setAppliedJobIds] = useState([]);
   const [applyingJobId, setApplyingJobId] = useState(null);
+  const [applyTarget, setApplyTarget] = useState(null);
+  const [applyError, setApplyError] = useState("");
 
   const eligibility = getJobSearchEligibility(candidate);
 
@@ -159,34 +161,43 @@ export default function Jobs() {
     }
   }
 
-  async function handleApply(jobId) {
+  function handleApply(job) {
     if (authLoading) return;
     if (!candidate) {
       toast("Create your free candidate profile to apply.", "!");
       navigate("/register", { state: { redirectTo: "/jobs" } });
       return;
     }
-    // Belt-and-suspenders — the job list/Apply button shouldn't even be
-    // reachable while locked, but the backend is what actually enforces
-    // this (POST /candidate/apply/:jobId).
     if (!eligibility.isEligible) {
       toast(`Complete Career Readiness (${eligibility.missing.join(", ") || "Assessment and Communication & Video"}) to apply for jobs.`, "!");
       return;
     }
+    setApplyError("");
+    setApplyTarget(job);
+  }
+
+  async function confirmApply(extraPayload = {}) {
+    if (!applyTarget) return;
+    const jobId = applyTarget.jobId;
     setApplyingJobId(jobId);
+    setApplyError("");
     try {
-      const res = await api.post(`/candidate/apply/${jobId}`);
+      const res = await api.post(`/candidate/apply/${jobId}`, extraPayload);
       if (res.data?.application) {
         setMyApplications((prev) => [res.data.application, ...prev]);
       }
       setAppliedJobIds((prev) => [...prev, jobId]);
+      setApplyTarget(null);
       toast("Application submitted successfully!", "✓");
     } catch (err) {
       const msg = err.response?.data?.message || "Couldn't submit your application.";
       if (err.response?.status === 400 && /already applied/i.test(msg)) {
         setAppliedJobIds((prev) => (prev.includes(jobId) ? prev : [...prev, jobId]));
+        setApplyTarget(null);
+        toast(msg, "!");
+      } else {
+        setApplyError(msg);
       }
-      toast(msg, "!");
     } finally {
       setApplyingJobId(null);
     }
@@ -534,7 +545,7 @@ export default function Jobs() {
                         <button
                           type="button"
                           disabled={applyingJobId === job.jobId}
-                          onClick={() => handleApply(job.jobId)}
+                          onClick={() => handleApply(job)}
                           style={{
                             padding: "12px 22px",
                             borderRadius: 10,
@@ -556,6 +567,12 @@ export default function Jobs() {
                       <div style={{ marginTop: 12, fontSize: 12.5, color: "#64748B", borderTop: "1px solid #F1F5F9", paddingTop: 10 }}>
                         <strong style={{ color: "#334155" }}>Must-haves: </strong>
                         {job.mustHaves}
+                      </div>
+                    )}
+                    {(job.niceToHaves || job.nicetohaves) && (
+                      <div style={{ marginTop: 8, fontSize: 12.5, color: "#64748B" }}>
+                        <strong style={{ color: "#334155" }}>Nice-to-Haves: </strong>
+                        {job.niceToHaves || job.nicetohaves}
                       </div>
                     )}
                   </div>
@@ -620,6 +637,14 @@ export default function Jobs() {
           </div>
         )}
       </main>
+      <ApplyJobModal
+        job={applyTarget}
+        open={Boolean(applyTarget)}
+        busy={Boolean(applyingJobId)}
+        serverError={applyError}
+        onClose={() => { setApplyTarget(null); setApplyError(""); }}
+        onConfirm={confirmApply}
+      />
     </div>
   );
 }

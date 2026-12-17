@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from "react";
 import companyApi from "../../api/companyClient";
 import { Card, Pill, Btn, Modal, inputStyle, fmtDate, fmtDay } from "./hiringUi.jsx";
+import ReferrerBadge from "./ReferrerBadge.jsx";
 import { openProtectedFile } from "./openProtectedFile.js";
 import { downloadDocx } from "./ExtraRounds.jsx";
 
@@ -56,6 +57,7 @@ function CandidateDetails({ id, onClose, onChanged }) {
           <div>{c.email}{c.mobile ? ` · ${c.mobile}` : ""}{c.city ? ` · ${c.city}` : ""}{c.experience ? ` · ${c.experience}` : ""}</div>
           <div style={{ color: "#475569" }}>{[c.degree, c.college, c.specialty, c.academy && `Academy: ${c.academy}${c.batch ? ` (${c.batch})` : ""}`].filter(Boolean).join(" · ") || "No education details on profile"}{c.verified ? " · Verified profile" : ""}</div>
           <div style={{ marginTop: 4 }}>Applied for <b>{d.jobTitle || "—"}</b> · now at <b>{STAGE[d.stage] || d.stage}</b> · {d.offerStatus}</div>
+          <ReferrerBadge referral={d.referral} style={{ marginTop: 6 }} />
           <div style={sec}>RESUME &amp; AUTHORIZED DOCUMENTS</div>
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
             {d.documents?.resume ? <Btn small kind="ghost" onClick={() => openProtectedFile(companyApi, d.documents.resume.fileApi)}>View resume</Btn> : <span style={{ color: "#94A3B8" }}>No resume on file.</span>}
@@ -209,7 +211,7 @@ export default function AdminMonitor() {
               {rows.length === 0 && <tr><td style={td} colSpan={8}>No candidates match.</td></tr>}
               {rows.map((c) => (
                 <tr key={c.id}>
-                  <td style={td}><b>{c.name}</b><div style={{ color: "#94A3B8", fontSize: 11 }}>{c.code}{c.jobTitle ? ` · ${c.jobTitle}` : ""}</div></td>
+                  <td style={td}><b>{c.name}</b><div style={{ color: "#94A3B8", fontSize: 11 }}>{c.code}{c.jobTitle ? ` · ${c.jobTitle}` : ""}</div><ReferrerBadge referral={c.referral} style={{ marginTop: 4 }} /></td>
                   <td style={td}>{STAGE[c.stage] || c.stage}</td>
                   <td style={td}>{c.examPct != null ? `Exam ${c.examPct}%` : ""}{c.examPct != null && c.technicalPct != null ? " · " : ""}{c.technicalPct != null ? `Tech ${c.technicalPct}%` : ""}{c.examPct == null && c.technicalPct == null ? "—" : ""}</td>
                   <td style={td}>{c.interviewers.join(", ") || "—"}</td>

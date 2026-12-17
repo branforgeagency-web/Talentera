@@ -1,18 +1,16 @@
 import { useEffect, useRef, useState } from "react";
 import { FilesetResolver, FaceLandmarker } from "@mediapipe/tasks-vision";
 
-const WASM_PATH = "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@latest/wasm";
-const MODEL_PATH =
-  "https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task";
+import { MEDIAPIPE_WASM_URL as WASM_PATH, FACE_MODEL_URL as MODEL_PATH, withRetry } from "./mediapipeConfig";
 
 // A covered / closed camera produces an almost black frame (mean luma well
 // under this on a 0-255 scale), so it is rejected even before the AI model runs.
 const DARK_FRAME_LUMA = 14;
 
 let sharedLandmarkerPromise = null;
-function loadLandmarker() {
+export function loadLandmarker() {
   if (!sharedLandmarkerPromise) {
-    sharedLandmarkerPromise = (async () => {
+    sharedLandmarkerPromise = withRetry(async () => {
       const fileset = await FilesetResolver.forVisionTasks(WASM_PATH);
       const make = (delegate) =>
         FaceLandmarker.createFromOptions(fileset, {
@@ -28,7 +26,7 @@ function loadLandmarker() {
       } catch {
         return await make("CPU");
       }
-    })().catch((err) => {
+    }).catch((err) => {
       sharedLandmarkerPromise = null;
       throw err;
     });
