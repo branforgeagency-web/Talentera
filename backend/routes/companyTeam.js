@@ -7,19 +7,21 @@ const { sendTransactionalEmail, wrapEmailTemplate } = require("../utils/email");
 const { sendTransactionalSms } = require("../utils/sms");
 const logger = require("../utils/logger");
 const { releasePendingInterviews } = require("../utils/panelRelease");
+const { releaseHrCandidates } = require("../utils/hrAllocation");
 const { memberCode } = require("../utils/ids");
 
 const router = express.Router();
 
 const MAX_LOGINS_PER_BRANCH = 5;
 const MAX_LOGINS_TOTAL = 50;
-const ROLES = ["branch_admin", "recruiter", "viewer", "panel_member"];
+const ROLES = ["branch_admin", "recruiter", "viewer", "panel_member", "hr_member"];
 const MAX_PANEL_MEMBERS = 10; // panel members are not counted against the per-branch login limit
 const ROLE_NAMES = {
   branch_admin: "Branch Admin",
   recruiter: "Recruiter",
   viewer: "Viewer (Read Only)",
   panel_member: "Interview Panel Member",
+  hr_member: "HR Executive",
 };
 const emailRe = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -162,6 +164,7 @@ router.post("/", async (req, res) => {
     const rounds = (Array.isArray(req.body.rounds) ? req.body.rounds : []).filter((r) => ["technical", "hr"].includes(r));
     const interviewLimit = Math.max(0, Math.min(500, parseInt(req.body.interviewLimit, 10) || 0));
     const expertise = String(req.body.expertise || "").trim().slice(0, 200);
+    const city = String(req.body.city || "").trim().slice(0, 80);
     const availability = String(req.body.availability || "").trim().slice(0, 200);
 
     if (!name) return res.status(400).json({ message: "Enter the person's name." });
@@ -176,7 +179,10 @@ router.post("/", async (req, res) => {
       CompanyUser.countDocuments({ companyId: req.companyId }),
     ]);
     if (companyTaken || userTaken) return res.status(409).json({ message: "This email already has a login. Use a different email." });
-    if (role === "panel_member") {
+    if (role === "hr_member") {
+      const hrCount = await CompanyUser.countDocuments({ companyId: req.companyId, role: "hr_member" });
+      if (hrCount >= MAX_PANEL_MEMBERS) return res.status(400).json({ message: `Maximum ${MAX_PANEL_MEMBERS} HR executives reached.` });
+    } else if (role === "panel_member") {
       const panelCount = await CompanyUser.countDocuments({ companyId: req.companyId, role: "panel_member" });
       if (panelCount >= MAX_PANEL_MEMBERS) return res.status(400).json({ message: `Maximum ${MAX_PANEL_MEMBERS} panel members reached.` });
     } else if (branchCount >= MAX_LOGINS_PER_BRANCH) {
@@ -195,11 +201,12 @@ router.post("/", async (req, res) => {
       designation,
       branch,
       role,
-      responsibility: role === "panel_member" ? responsibility : "",
-      rounds: role === "panel_member" ? rounds : [],
-      interviewLimit: role === "panel_member" ? interviewLimit : 0,
-      expertise: role === "panel_member" ? expertise : "",
-      availability: role === "panel_member" ? availability : "",
+      responsibility: role === "panel_member" ? responsibility : role === "hr_member" ? "HR round" : "",
+      rounds: role === "panel_member" ? rounds : role === "hr_member" ? ["hr"] : [],
+      interviewLimit: role === "panel_member" || role === "hr_member" ? interviewLimit : 0,
+      expertise: role === "panel_member" || role === "hr_member" ? expertise : "",
+      city: role === "hr_member" ? city : "",
+      availability: role === "panel_member" || role === "hr_member" ? availability : "",
       passwordHash: await bcrypt.hash(password, 10),
       createdByName: (head && (head.contactName || head.companyName)) || "Head admin",
     });
@@ -248,7 +255,7 @@ router.put("/:id", async (req, res) => {
     if (req.body.branch !== undefined) {
       const b = String(req.body.branch).trim();
       if (!b) return res.status(400).json({ message: "Branch cannot be empty." });
-      if (user.role !== "panel_member" && b.toLowerCase() !== String(user.branch).toLowerCase()) {
+      if (user.role !== "panel_member" && user.role !== "hr_member" && b.toLowerCase() !== String(user.branch).toLowerCase()) {
         const count = await CompanyUser.countDocuments({
           companyId: req.companyId,
           _id: { $ne: user._id },
@@ -263,6 +270,7 @@ router.put("/:id", async (req, res) => {
     if (req.body.interviewLimit !== undefined) user.interviewLimit = Math.max(0, Math.min(500, parseInt(req.body.interviewLimit, 10) || 0));
     const wasActive = user.active !== false;
     if (req.body.expertise !== undefined) user.expertise = String(req.body.expertise).trim().slice(0, 200);
+    if (req.body.city !== undefined) user.city = String(req.body.city).trim().slice(0, 80);
     if (req.body.availability !== undefined) user.availability = String(req.body.availability).trim().slice(0, 200);
     if (req.body.active !== undefined) user.active = !!req.body.active;
     if (req.body.isBackupAdmin !== undefined) {
@@ -271,6 +279,7 @@ router.put("/:id", async (req, res) => {
       user.isBackupAdmin = on;
     }
     if (user.role !== "branch_admin" && user.role !== "recruiter") user.isBackupAdmin = false;
+    if (user.role === "hr_member") user.rounds = ["hr"];
 
     let passwordChanged = false;
     let newPassword = "";
@@ -284,8 +293,8 @@ router.put("/:id", async (req, res) => {
     await user.save();
 
     let released = 0;
-    if (user.role === "panel_member" && wasActive && user.active === false) {
-      try { released = await releasePendingInterviews(req.companyId, user, "Company admin", "login switched off"); } catch (e) { logger.warn(`Release interviews failed: ${e.message}`); }
+    if ((user.role === "panel_member" || user.role === "hr_member") && wasActive && user.active === false) {
+      try { released = user.role === "hr_member" ? await releaseHrCandidates(req.companyId, user, "Company admin", "login switched off") : await releasePendingInterviews(req.companyId, user, "Company admin", "login switched off"); } catch (e) { logger.warn(`Release interviews failed: ${e.message}`); }
     }
 
     if (passwordChanged) {
@@ -321,8 +330,8 @@ router.delete("/:id", async (req, res) => {
     const result = await CompanyUser.deleteOne({ _id: req.params.id, companyId: req.companyId });
     if (!result.deletedCount) return res.status(404).json({ message: "Login not found." });
     let released = 0;
-    if (target && target.role === "panel_member") {
-      try { released = await releasePendingInterviews(req.companyId, target, "Company admin", "login removed"); } catch (e) { logger.warn(`Release interviews failed: ${e.message}`); }
+    if (target && (target.role === "panel_member" || target.role === "hr_member")) {
+      try { released = target.role === "hr_member" ? await releaseHrCandidates(req.companyId, target, "Company admin", "login removed") : await releasePendingInterviews(req.companyId, target, "Company admin", "login removed"); } catch (e) { logger.warn(`Release interviews failed: ${e.message}`); }
     }
     res.json({ message: released ? `Login removed. ${released} pending interview${released === 1 ? "" : "s"} need a new interviewer.` : "Login removed." });
   } catch (err) {

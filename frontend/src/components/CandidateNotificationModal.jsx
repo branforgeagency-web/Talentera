@@ -34,22 +34,27 @@ export default function CandidateNotificationModal({
     };
   }, [isOpen]);
 
-  // Automatically mark notifications as seen/read on server when modal is opened
+  // Default to unread when opened with unread notifications so updates stand out immediately
   useEffect(() => {
-    if (isOpen && unreadCount > 0) {
-      api.post("/candidate/notifications/mark-read").catch((err) => {
-        console.warn("Could not mark notifications read on server:", err);
-      });
-      if (setUnreadCount) {
-        setUnreadCount(0);
-      }
-      if (setNotifications) {
-        setNotifications((prev) => prev.map((n) => ({ ...n, read: true })));
-      }
+    if (isOpen) {
+      setFilter(unreadCount > 0 ? "unread" : "all");
     }
-  }, [isOpen]);
+  }, [isOpen, unreadCount]);
 
   if (!isOpen) return null;
+
+  const markSingleRead = (item) => {
+    if (!item || item.read) return;
+    api.post("/candidate/notifications/mark-read", { id: item._id }).catch(() => {});
+    if (setNotifications) {
+      setNotifications((prev) =>
+        prev.map((n) => (n._id === item._id ? { ...n, read: true } : n))
+      );
+    }
+    if (setUnreadCount) {
+      setUnreadCount((prev) => Math.max(0, prev - 1));
+    }
+  };
 
   const handleMarkAllRead = async () => {
     try {
@@ -66,18 +71,7 @@ export default function CandidateNotificationModal({
   };
 
   const handleItemClick = (item) => {
-    // Mark individual as read on server and in local state
-    if (!item.read) {
-      api.post("/candidate/notifications/mark-read", { id: item._id }).catch(() => {});
-      if (setNotifications) {
-        setNotifications((prev) =>
-          prev.map((n) => (n._id === item._id ? { ...n, read: true } : n))
-        );
-      }
-      if (setUnreadCount) {
-        setUnreadCount((prev) => Math.max(0, prev - 1));
-      }
-    }
+    markSingleRead(item);
 
     if (item.actionType && onActionClick) {
       onActionClick(item.actionType);
@@ -278,7 +272,7 @@ export default function CandidateNotificationModal({
                   e.currentTarget.style.background = "rgba(255, 255, 255, 0.08)";
                 }}
               >
-                <i className="fa-solid fa-check-double"></i> Mark read
+                <i className="fa-solid fa-check-double"></i> Mark all as read
               </button>
             )}
             <button
@@ -537,20 +531,43 @@ export default function CandidateNotificationModal({
                         {n.message}
                       </p>
 
-                      {n.actionType && (
-                        <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
-                          <span
-                            style={{
-                              fontSize: 11,
-                              fontWeight: 800,
-                              color: "#2563EB",
-                              display: "inline-flex",
-                              alignItems: "center",
-                              gap: 4,
-                            }}
-                          >
-                            {n.actionLabel || "View details"} <i className="fa-solid fa-arrow-right" style={{ fontSize: 9 }}></i>
-                          </span>
+                      {(n.actionType || isUnread) && (
+                        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, flexWrap: "wrap" }}>
+                          {n.actionType ? (
+                            <span
+                              style={{
+                                fontSize: 11,
+                                fontWeight: 800,
+                                color: "#2563EB",
+                                display: "inline-flex",
+                                alignItems: "center",
+                                gap: 4,
+                              }}
+                            >
+                              {n.actionLabel || "View details"} <i className="fa-solid fa-arrow-right" style={{ fontSize: 9 }}></i>
+                            </span>
+                          ) : <span />}
+                          {isUnread && (
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                markSingleRead(n);
+                              }}
+                              style={{
+                                background: "#FFFFFF",
+                                border: "1px solid #CBD5E1",
+                                borderRadius: 6,
+                                padding: "3px 9px",
+                                fontSize: 11,
+                                fontWeight: 700,
+                                color: "#0A1F3D",
+                                cursor: "pointer",
+                              }}
+                            >
+                              Mark as read
+                            </button>
+                          )}
                         </div>
                       )}
                     </div>
@@ -576,25 +593,48 @@ export default function CandidateNotificationModal({
             <i className="fa-solid fa-building-shield" style={{ marginRight: 5, color: "#E5A82E" }}></i>
             Talentera &bull; Company &amp; Admin Notifications Only
           </span>
-          <button
-            type="button"
-            onClick={onClose}
-            style={{
-              background: "#0A1F3D",
-              color: "#FFFFFF",
-              border: "none",
-              borderRadius: 8,
-              padding: "7px 18px",
-              fontSize: 12,
-              fontWeight: 700,
-              cursor: "pointer",
-              transition: "all 0.15s ease",
-            }}
-            onMouseOver={(e) => (e.currentTarget.style.background = "#132D54")}
-            onMouseOut={(e) => (e.currentTarget.style.background = "#0A1F3D")}
-          >
-            Close
-          </button>
+          <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+            {unreadCount > 0 && (
+              <button
+                type="button"
+                onClick={async () => {
+                  await handleMarkAllRead();
+                  onClose();
+                }}
+                style={{
+                  background: "#F5B82E",
+                  color: "#0A1F3D",
+                  border: "none",
+                  borderRadius: 8,
+                  padding: "7px 14px",
+                  fontSize: 12,
+                  fontWeight: 800,
+                  cursor: "pointer",
+                }}
+              >
+                Mark all as read
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={onClose}
+              style={{
+                background: "#0A1F3D",
+                color: "#FFFFFF",
+                border: "none",
+                borderRadius: 8,
+                padding: "7px 18px",
+                fontSize: 12,
+                fontWeight: 700,
+                cursor: "pointer",
+                transition: "all 0.15s ease",
+              }}
+              onMouseOver={(e) => (e.currentTarget.style.background = "#132D54")}
+              onMouseOut={(e) => (e.currentTarget.style.background = "#0A1F3D")}
+            >
+              Close
+            </button>
+          </div>
         </div>
       </div>
     </div>

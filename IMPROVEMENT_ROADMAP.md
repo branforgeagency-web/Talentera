@@ -1,84 +1,62 @@
-# Talentera: What to Fix and What to Build Next
+# Talentera: Current-State Audit and What's Left
 
-*Codebase review — August 21, 2026. Covers `backend` (Express/Mongoose) and `frontend` (React/Vite) across all four portals: candidate, company, academy, staff.*
+*Re-audit — December 15, 2026. Supersedes the August 21, 2026 roadmap, which is now badly out of date: nearly every item it listed has since been implemented. Verified by reading the current `backend` (Express/Mongoose) and `frontend` (React/Vite) code directly — routes, models, middleware, utils, and both `package.json` files.*
 
-This picks up from the security audit and AI-interview work done earlier this week — those items are folded in below rather than repeated separately, and marked accordingly.
+## Why this rewrite
 
-## How to read this
-
-Four sections, roughly in the order to tackle them: fix-now security and correctness bugs, then missing features by portal, then engineering foundations (the stuff with no user-facing surface but that everything else depends on), then a suggested sequence. Every item names the file it lives in.
+The previous version of this file described a system that no longer exists. It listed live security bugs (CORS, OTP-in-logs), a total absence of tests/CI, and "exactly one database index" — all of which have been fixed since August. Left in place, it actively misleads: it nearly caused a "fix" pass to re-apply changes already in the code. Treat the status below as the real baseline.
 
 ---
 
-## 1. Fix now — security and correctness
+## 1. Done since the August audit (verified in code)
 
-These aren't "nice to have" — a couple are live bugs already shipping to production.
+These were open in August and are now implemented — do **not** re-do them:
 
-**CORS accepts every origin, silently.** `backend/server.js` builds an `allowedOrigins` whitelist and checks `allowedOrigins.includes(origin)` — but the callback below it is hardcoded to `callback(null, true)` no matter what the check returned. Combined with `credentials: true`, every origin is currently allowed; the whitelist is dead code. Given the two recent commits titled "changes in cors," this looks like an in-progress fix that didn't land. The one-line correction: return `callback(new Error("Not allowed by CORS"))` on the non-matching branch instead of `true`.
+- **CORS** — `server.js` now rejects non-whitelisted origins (`callback(new Error(...))`), with an env-driven whitelist, LAN/localhost allowances, and gated preview origins. The old "allow every origin" bug is gone.
+- **helmet** — installed and configured (`server.js`), with `crossOriginResourcePolicy` tuned for the frontend.
+- **Rate limiting** — `middleware/security.js` `apiLimiter` (per-login-token + per-IP) on all `/api`, plus `middleware/rateLimit.js` `authLimiter` / `otpLimiter` on login, OTP send/verify, forgot-password and reset.
+- **OTP logging** — real codes are logged only outside production (`routes/otp.js` `logOtpForDev`), and `devOtp` is returned only when `NODE_ENV !== "production"`.
+- **Upload type-checking** — `middleware/upload.js` enforces a per-field MIME allowlist via `fileFilter`, alongside the size cap.
+- **Candidate forgot/reset password** — present in `routes/auth.js` (`forgot-password` / `reset-password`).
+- **Candidate notifications** — `utils/hiringFlow.js` `notifyCandidate` is wired throughout the pipeline (in-app + email) for stage changes, interviews, and offers.
+- **Database indexes** — ~30 index declarations across the models, including `Application`'s `companyId + createdAt` and `candidateId` (August claimed only one existed).
+- **Automated tests + CI** — a full `backend/tests/` suite (Jest) and `.github/workflows/ci.yml` now exist.
+- **Structured logging** — `utils/logger.js` uses winston (JSON lines in production, colorized in dev), replacing raw `console.*`.
+- **Candidate job search/filter** — `frontend/src/pages/Jobs.jsx` + `utils/jobFilters.js` provide search/filter state (August said there was none).
+- **`.env.example`** — now present in `backend/`.
+- **Dead code** — `utils/aiInterviewConversation.js` has been removed.
 
-**Candidates have no working `/login` page.** `frontend/src/App.jsx` routes `/login` to `StaffLogin.jsx`. The actual candidate login page, `Login.jsx`, is imported but never mounted on any route — a candidate can only reach it through Register's "Log in" tab. Anyone who types `talentera.in/login` expecting to sign in as a candidate lands on the staff portal instead. This has been sitting in the README as a known quirk; worth just fixing — mount `Login.jsx` at `/login` and move `StaffLogin` fully under `/staff/login` (it's already duplicated there).
+## 2. The hiring flow — production-grade, nothing broken
 
-**Candidates can't reset a forgotten password.** `companyAuth.js` has a full OTP-based `forgot-password` / `reset-password` pair; `auth.js` (candidate) has neither. Any candidate who forgets their password is stuck — this is likely already generating support requests.
+Reviewed end to end (`routes/hiring.js`, `routes/panelAccess.js`, `utils/hiringFlow.js`, `models/HiringSetup.js`, `models/CompanyUser.js`). It is correct and well-guarded:
 
-**OTP codes are written to server logs.** `backend/routes/otp.js` logs the literal OTP value (`console.log([BREVO OTP CODE]: ${generatedOtp})`) in both the failure-fallback path and a permanent dev-log line that isn't gated behind `NODE_ENV`. Anyone with log access (hosting dashboard, log aggregator, a misconfigured public logging endpoint) can read live OTP codes and take over any account mid-login. Gate this behind `NODE_ENV !== "production"` at minimum; better, drop it entirely and rely on the email/SMS delivery.
+- **Flow:** applicants -> exam (auto-scored + cutoff gate) -> technical round (specialty panels, keyword routing + floater + capacity) -> HR round -> management approval -> offer release. Round order, cutoffs, durations and workflow are configurable company-wide and per job (`jobConfigs`).
+- **Role separation is enforced, not cosmetic.** Panel members (`role: panel_member`) can only see their allocated interviews and submit scores + a recommendation; they never decide. `canAdmin` gates final selection and offer release to the head/branch admin (or a designated backup admin). Recruiters allocate and schedule but cannot approve.
+- **Offer release is a deliberate two-step gate.** `approval/select` records the admin's final selection; `approval/bulk` (action=approve) releases offers only for selected candidates and is blocked until selection is done ("Approve the final selection first..."). BGV must be cleared; joining date and offered CTC are validated before any letter goes out.
+- **HR proposes, management decides the number.** HR records current/expected CTC and recommends; the admin sets the offered CTC. When a panel member submits the HR scorecard, those marks are locked against admin overwrite.
+- **Audit trail** on every action (`H.audit`).
 
-**No rate limiting anywhere.** Login, OTP request/verify, and password-reset endpoints have no throttling (`express-rate-limit` isn't even a dependency). All of them are brute-forceable today. This was flagged in the security audit two days ago and is still open — worth prioritizing given the OTP-logging issue above compounds it.
+No code change is warranted here. The remaining improvements for this area are operational, not code: (a) set `isBackupAdmin` on at least one recruiter per branch so approvals/offers don't stall when the head admin is away; (b) standardise on one scorecard mode per role so panel recommendations are comparable.
 
-**Uploads aren't type-checked.** `backend/middleware/upload.js` enforces a 50MB size cap but no MIME-type or extension allowlist — a candidate "resume" or "video" upload can be any file type. Add a `fileFilter` in the multer config restricting to the expected types per field (PDF/DOCX for resumes, WebM/MP4 for interview recordings, images for photos).
+## 3. Genuinely still open (verified today)
 
-**No security headers.** `helmet` isn't installed or used in `server.js`. Fifteen minutes of work (`app.use(helmet())`) closes a batch of low-effort issues (clickjacking, MIME-sniffing, missing CSP baseline) for free.
+Ordered by risk/compliance first. Each names its file and its blast radius, because several touch auth or sensitive data and must not be changed casually.
 
-**Aadhaar numbers: no visible encryption-at-rest.** `backend/utils/aadhaarService.js` and `routes/aadhaar.js` process and presumably store Aadhaar data with no encryption calls beyond generating a random transaction ID. Given the Aadhaar Act and DPDP Act both impose specific handling obligations, this deserves a dedicated pass — encrypt the field at the Mongoose-schema level (e.g., `mongoose-encryption` or manual AES-256 in a pre-save hook) and write down a retention/deletion policy.
-
-*(Carried over from the prior audit, still unfixed: 30-day JWTs with no rotation/revocation on logout, and no documented `.env.example` — both READMEs reference one that doesn't exist in the repo, so a new environment setup means grepping `.env` by hand.)*
-
----
-
-## 2. Missing features, by portal
-
-### Candidate side
-- **No job search or filtering.** `Jobs.jsx` renders whatever the API returns with no keyword, location, or category filter — despite the landing page's own copy promising companies can "filter by score, location, domain," candidates browsing jobs get no equivalent. Given the RCM/medical-billing niche, filters by domain (billing, coding, AR, claims) and experience level would directly help match quality.
-- **No application-status notifications.** The `Notification` model exists and is written to from `company.js`/`staff.js`, but there's no email touchpoint for candidates ("your application moved to interview," "you were shortlisted") — Brevo is wired for OTP only. This is exactly the kind of silent-funnel problem that quietly kills conversion; candidates who don't check the dashboard daily just churn.
-- **Dead code left from an earlier interview design.** `backend/utils/aiInterviewConversation.js` is unused since the question-bank rework — flagged before, still on disk since this tool can't delete files on your machine. Worth a manual delete next time you're in the repo.
-
-### Company side
-- **No plans, seats, or billing.** There's no subscription, usage cap, or payment integration anywhere in the codebase — every "billing"/"payment" string that turns up in a search is RCM domain vocabulary (job categories), not a monetization feature. If the business model depends on company accounts eventually paying, that's currently entirely unbuilt: no Razorpay/Stripe integration, no plan tiers, no seat limits on staff users per company.
-- **No candidate search across the applicant pool.** `CompanyApplicants.jsx` and `company.js` return applicants scoped to a company's own jobs with no scoring/skill/location search — for a platform whose pitch is "pre-verified talent," letting companies search the broader verified pool (with appropriate gating) is a natural growth feature, not just a per-job applicant list.
-
-### Staff / admin side
-- **"Reports & Metrics" tab has no charts.** `StaffHub.jsx` has a dedicated reports tab, but there's no charting library in `frontend/package.json` (no Recharts, Chart.js, or D3) — metrics are presumably rendered as raw numbers. Given this is the ops team's main visibility into pipeline health, even a lightweight sparkline/bar setup here would pay for itself quickly.
-- **No audit trail on staff actions.** Staff can edit interview questions, override scores, and move candidates through stages, but nothing logs *who* changed *what* and *when* — worth a simple `AuditLog` model if more than one staff member has write access, both for accountability and for debugging "why did this candidate's score change."
-
-### Academy portal
-- Lighter footprint than the others in this review; worth a closer look in a follow-up pass once the above is triaged — flag if you want that done next.
-
----
-
-## 3. Engineering foundations
-
-None of these are visible to an end user, but they're the reason each of the fixes above will be slow and risky to make without them.
-
-- **Zero automated tests, no CI.** No test framework in either `package.json`, no `.github/workflows`. Every change — including the fixes in this document — is currently verified by hand. Given four portals and shared logic (`aiAssessment.js`, `msg91Widget.js`) that many routes depend on, even a thin layer of tests around scoring logic and auth would catch regressions the manual QA misses.
-- **No lint or format config.** No `.eslintrc`, no Prettier config, in a codebase edited by more than one person concurrently (per the earlier audit's note that another developer works on this repo in parallel). This is the cheapest investment on this whole list — a shared ESLint + Prettier setup takes under an hour and immediately reduces merge-conflict noise and style drift between contributors.
-- **No structured logging.** Every route uses raw `console.log`/`console.error`. That's fine locally, but in production there's no way to search, filter by severity, or alert on errors without a log aggregation service reading unstructured text. A lightweight `winston` or `pino` setup with log levels would also make it natural to *remove* the OTP-logging problem above rather than just hiding it.
-- **No error monitoring.** Nothing like Sentry is wired in — the only record of a production crash is whatever's in the hosting provider's console log, if it's even retained. Given `server.js`'s central error handler already funnels every error through one function, adding a Sentry/error-tracker call there is a small, high-leverage change.
-- **Almost no database indexes.** Across every model, there's exactly one index (`Application`'s compound `candidateId`+`jobId`). Fields queried constantly — candidate email lookups on login, job status filters, company approval state — have no index, which will show up as slow queries as the candidate/application tables grow past a few thousand rows. Worth an index-planning pass now, before it's a production incident.
-- **No pagination on list endpoints.** `academy.js`, `company.js`, and `staff.js` mostly hardcode `.limit(30)` or `.limit(50)` with no `skip`/page parameter — once any of these collections pass that count, users silently stop seeing the tail of the list with no indication more exists.
-- **Stale documentation.** The root `README.md` still describes the company, academy, and admin portals as "still on the roadmap" — they're built and in the routes today. A five-minute pass to bring this in line with reality will save the next person (or the next Claude session) from re-discovering what's actually shipped.
-- **No SEO surface on the marketing site.** `frontend/index.html` has a title and favicon but no meta description, Open Graph tags, `robots.txt`, or sitemap — for a page whose whole job is candidate/company acquisition via search and social shares, this is currently invisible to both.
-
----
+- **Aadhaar encryption at rest - NOT a gap (corrected Dec 15).** The August roadmap listed this, and an earlier version of this rewrite repeated it, but reading the code shows there is no raw Aadhaar number stored at rest to encrypt. `routes/aadhaar.js` only ever persists the *masked* value ("XXXX XXXX 1234") and a transaction id to `candidate.stage1`; the full 12-digit number lives only transiently in `aadhaarService.js`'s in-memory map during the OTP flow and is never written to the DB. `utils/encryption.js` is deliberately left unwired (see its header): encrypting the masked value would protect nothing and would break every call site that reads it for display. No action needed unless a raw-number field is ever added - that is the only scenario the helper is for.
+- **JWT revocation on logout - partial today; full version is a risky cross-cutting change.** Already present: company team logins (`subId`) and academy branch coordinators (`coordinatorId`) are re-checked against the DB on every request (`middleware/auth.js`), so disabling one of those delegated logins cuts access immediately. Missing: the five *primary* account types (candidate, company head, academy head, staff, college) have no logout/compromise revocation - their 30-day token stays valid until expiry. Implementing it means a `tokenVersion` on five models, threading it through `signToken`/`signCompanyUserToken`/etc., a new per-request DB lookup on paths that currently do none (latency/load cost), and a logout endpoint per portal, plus bumping the version on password reset. Backward-compatible approach: tokens with no `tv` claim keep working until expiry; only new tokens carry and enforce it. Blast radius is all six auth paths and must be tested against a live DB/staging before shipping (not doable from this session), because an error locks out an entire user class. Treat as a deliberate, reviewed change, not a one-pass edit.
+- **No error monitoring.** No Sentry (or equivalent) wired into `server.js`'s central error handler. The handler is the natural single integration point. Low risk, high operational value.
+- **Reports tab has no charts.** No charting library in `frontend/package.json` (no Recharts/Chart.js/D3), so pipeline metrics render as raw numbers. A lightweight Recharts setup on the admin/ops reports view (funnel per stage, drop-off, time-to-offer) is the highest-value pure-feature addition for visibility.
+- **`loadApps` is unbounded at scale.** `routes/hiring.js` `loadApps` loads and populates *every* application for a company with no limit. This is not the "silent truncation" the old audit feared (nothing is cut off) — it is a memory/performance concern as a company passes a few thousand applications. Do NOT naively paginate it: the pipeline board's funnel counts, auto-allocation, and bulk operations all depend on the full set. The right fix is a separate lightweight aggregation/count query for the board and paginated fetches only for the detailed lists — a deliberate refactor, not a one-liner.
+- **Billing / plans / subscriptions** remain unbuilt — no payment integration, plan tiers, or seat limits anywhere. A from-scratch project when the business model needs it (Razorpay vs Stripe given the India focus; seat- vs usage-based).
+- **Academy portal** was not deeply reviewed in this pass; flag if a dedicated audit is wanted.
 
 ## 4. Suggested sequence
 
-**This week:** the CORS bug, the OTP-in-logs issue, and rate limiting on auth endpoints — these three combined are the actual account-takeover risk surface right now. The `/login` routing fix and candidate forgot-password flow are both small and high-visibility; bundle them together.
-
-**Next couple of weeks:** ESLint/Prettier setup (low cost, immediate payoff on a multi-developer repo), upload type-checking, helmet, database indexes, and candidate job search/filtering — this last one is the most impactful pure-feature addition for the money since it directly affects conversion on the core candidate flow.
-
-**Before the next scale-up:** pagination across list endpoints, structured logging plus an error monitor, and a first pass at automated tests around the scoring/auth logic specifically (highest blast-radius code, per the audit history of bugs already found there).
-
-**When the business model needs it:** the billing/plans/subscription system for company accounts — currently a from-scratch build, so worth scoping deliberately (Stripe vs. Razorpay given the India focus, seat-based vs. usage-based) rather than bolting on ad hoc.
+1. **Security hardening (deliberate, tested):** full JWT revocation for the primary account types - a reviewed change tested on staging first (see section 3), not a rushed edit. (Aadhaar encryption was removed from this list: there is no raw Aadhaar at rest - see section 3.)
+2. **Next:** wire an error monitor into the central handler (small, high-leverage), then add Recharts to the reports tab.
+3. **Before the next scale-up:** the `loadApps` board-vs-list refactor.
+4. **When the business model needs it:** the billing/subscription build.
 
 ---
 
-*Everything above was found by reading the current code directly (`backend/routes`, `backend/models`, `backend/middleware`, `frontend/src/App.jsx`, `server.js`, `package.json` in both halves, and the two READMEs) on 2026-08-21, cross-checked against the security audit and AI-interview fix notes from the prior two sessions. No live browser testing was done this pass — the routing and CORS findings are static-analysis-certain; the UX gaps (search, notifications, charts) are inferred from what the code does and doesn't call, and worth a quick click-through to confirm before treating them as final.*
+*Found by reading the current code on 2026-12-15: `backend/server.js`, `routes/{hiring,panelAccess,auth,otp,companyAuth}.js`, `middleware/{security,rateLimit,upload,auth}.js`, `utils/{hiringFlow,encryption,logger,companyAccess}.js`, `models/{HiringSetup,CompanyUser,InterviewPipeline,Application,Candidate}.js`, and both `package.json` files. Static-analysis-certain for the security/flow findings; the Aadhaar and JWT gaps were confirmed by the absence of any wiring (grep), which is worth a quick manual double-check before acting.*

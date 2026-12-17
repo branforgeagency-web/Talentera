@@ -1,19 +1,7 @@
-const axios = require("axios");
+const { generateText, hasLlmKey } = require("./aiProvider");
 
-const ANTHROPIC_URL = "https://api.anthropic.com/v1/messages";
-const MODEL = "claude-haiku-4-5-20251001";
-
-function apiKey() {
-  return process.env.CLAUDE_API_KEY || process.env.ANTHROPIC_API_KEY || "";
-}
-
-function authHeaders(key) {
-  return {
-    "x-api-key": key,
-    "anthropic-version": "2023-06-01",
-    "content-type": "application/json",
-  };
-}
+// All LLM calls go through ./aiProvider (Gemini by default when GEMINI_API_KEY
+// is set, Claude/OpenAI as configured fallbacks - see that file for AI_PROVIDER).
 
 const MESSI_SYSTEM_PROMPT = `You are Jessy, an expert medical coding and healthcare RCM technical interviewer conducting a mock interview for Talentera candidates.
 You evaluate the candidate's spoken response by directly comparing it against the Reference Correct Answer stored in the question database.
@@ -442,7 +430,7 @@ DOMAIN_PROMPT_TOPICS["AR Calling"] = DOMAIN_PROMPT_TOPICS["Accounts Receivable"]
  * Generate or fetch structured interview questions tailored to candidate domain
  */
 async function generateInterviewQuestions({ candidateName = "", role = "", experienceYears, excludeQuestions = [], domain = "Medical Coding" } = {}) {
-  const key = apiKey();
+  const key = hasLlmKey();
   const targetDomain = domain && DOMAIN_INTERVIEW_BANKS[domain] ? domain : "Medical Coding";
   const roleLabel = role || targetDomain;
   const topics = DOMAIN_PROMPT_TOPICS[targetDomain] || DOMAIN_PROMPT_TOPICS["Medical Coding"];
@@ -470,19 +458,14 @@ Return STRICT JSON only as an array of 5 objects:
   }
 ]`;
 
-      const response = await axios.post(
-        ANTHROPIC_URL,
-        {
-          model: MODEL,
-          max_tokens: 1800,
-          system: `You are an experienced ${targetDomain} supervisor and technical interviewer. Return valid JSON only.`,
-          messages: [{ role: "user", content: prompt }],
-          temperature: 0.7,
-        },
-        { headers: authHeaders(key), timeout: 25000 }
-      );
-
-      const text = response.data?.content?.[0]?.text || "";
+      const text = await generateText({
+        system: `You are an experienced ${targetDomain} supervisor and technical interviewer. Return valid JSON only.`,
+        prompt,
+        maxTokens: 1800,
+        temperature: 0.7,
+        timeoutMs: 25000,
+        json: true,
+      });
       const match = text.match(/\[[\s\S]*\]/);
       if (match) {
         const parsed = JSON.parse(match[0]);
@@ -842,7 +825,7 @@ async function getMessiTurn({ session, candidateUtterance }) {
   const utterance = String(candidateUtterance || "").trim();
   const currentQuestion = session.questions[session.currentQuestionIndex] || {};
   const quickIntent = detectQuickIntent(utterance);
-  const key = apiKey();
+  const key = hasLlmKey();
 
   if (key) {
     try {
@@ -876,19 +859,17 @@ Instructions:
 Return STRICT JSON only:
 {"intent": "answer|repeat|skip|hint|clarify|stop|unclear", "evaluation": "correct|partial|incorrect|no_answer", "score": 0-10, "matchedKeywords": string[], "missingKeywords": string[], "keywordMatchCount": 0-3, "missingConcepts": string[], "messiReply": string, "askFollowUp": false}`;
 
-      const response = await axios.post(
-        ANTHROPIC_URL,
-        {
-          model: MODEL,
-          max_tokens: 450,
-          system: MESSI_SYSTEM_PROMPT,
-          messages: [{ role: "user", content: prompt }],
-          temperature: 0.35,
-        },
-        { headers: authHeaders(key), timeout: 20000 }
-      );
-
-      const text = response.data?.content?.[0]?.text || "";
+      const text = await generateText({
+        system: MESSI_SYSTEM_PROMPT,
+        prompt,
+        maxTokens: 450,
+        temperature: 0.35,
+        // Live voice turn: keep this short so a fallback provider still
+        // answers before the candidate gives up waiting.
+        timeoutMs: 9000,
+        budgetMs: 10000,
+        json: true,
+      });
       const match = text.match(/\{[\s\S]*\}/);
       if (match) {
         const parsed = JSON.parse(match[0]);
@@ -906,6 +887,7 @@ Return STRICT JSON only:
 // Final Report Generation from Evaluated Question Records
 // ---------------------------------------------------------------------------
 function clampPercent(n, fallback = 70) {
+  if (n === null || n === undefined || n === "" || typeof n === "boolean") return fallback;
   const v = Number(n);
   return Number.isFinite(v) ? Math.max(0, Math.min(100, Math.round(v))) : fallback;
 }
@@ -1007,8 +989,8 @@ function computeHeuristicFinalReport({ candidateName, role, questionRecords = []
 /**
  * Generate final scored report from question records evaluated against the database key
  */
-async function generateFinalReport({ candidateName = "", role = "", questionRecords = [] } = {}) {
-  const key = apiKey();
+async function generateFinalReport({ candidateName = "", role = "", questionRecords = [], live = false } = {}) {
+  const key = hasLlmKey();
   if (!questionRecords.length) {
     return computeHeuristicFinalReport({ candidateName, role, questionRecords: [] });
   }
@@ -1056,19 +1038,17 @@ Return STRICT JSON only:
   "recommendedTopics": string[]
 }`;
 
-      const response = await axios.post(
-        ANTHROPIC_URL,
-        {
-          model: MODEL,
-          max_tokens: 2200,
-          system: "You are a senior healthcare RCM & Medical Coding director providing a rigorous, fair interview evaluation report. Return valid JSON only.",
-          messages: [{ role: "user", content: prompt }],
-          temperature: 0.3,
-        },
-        { headers: authHeaders(key), timeout: 25000 }
-      );
-
-      const text = response.data?.content?.[0]?.text || "";
+      const text = await generateText({
+        system: "You are a senior healthcare RCM & Medical Coding director providing a rigorous, fair interview evaluation report. Return valid JSON only.",
+        prompt,
+        maxTokens: 2200,
+        temperature: 0.3,
+        // `live`: the candidate is waiting on the phone for the closing line, so cap the wait and let the
+        // keyword-based report (same overall score) stand in if the AI is slow.
+        timeoutMs: live ? 14000 : 25000,
+        ...(live ? { budgetMs: 15000 } : {}),
+        json: true,
+      });
       const match = text.match(/\{[\s\S]*\}/);
       if (match) {
         const parsed = JSON.parse(match[0]);
@@ -1162,7 +1142,7 @@ function heuristicCareerObjective(profile = {}, candidateNotes = "") {
 }
 
 async function generateCareerObjective({ profile = {}, candidateNotes = "" }) {
-  const key = apiKey();
+  const key = hasLlmKey();
   const notes = String(candidateNotes || "").trim().slice(0, 800);
 
   if (key) {
@@ -1206,19 +1186,14 @@ Rules:
 - Keep each field under 500 characters.
 - Return STRICT JSON only, no markdown: {"objective": string, "summary": string}`;
 
-      const response = await axios.post(
-        ANTHROPIC_URL,
-        {
-          model: MODEL,
-          max_tokens: 400,
-          system: "You are a concise, accurate resume-writing assistant. You never invent facts and always return strict JSON.",
-          messages: [{ role: "user", content: prompt }],
-          temperature: 0.6,
-        },
-        { headers: authHeaders(key), timeout: 20000 }
-      );
-
-      const text = response.data?.content?.[0]?.text || "";
+      const text = await generateText({
+        system: "You are a concise, accurate resume-writing assistant. You never invent facts and always return strict JSON.",
+        prompt,
+        maxTokens: 400,
+        temperature: 0.6,
+        timeoutMs: 20000,
+        json: true,
+      });
       const match = text.match(/\{[\s\S]*\}/);
       if (match) {
         const parsed = JSON.parse(match[0]);

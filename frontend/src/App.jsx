@@ -11,7 +11,6 @@ import ForAcademies from "./pages/ForAcademies.jsx";
 import CompanyRegister from "./pages/CompanyRegister.jsx";
 import CompanyPortal from "./pages/CompanyPortal.jsx";
 import CompanyDashboardSetup from "./pages/CompanyDashboardSetup.jsx";
-import CompanyApplicants from "./pages/CompanyApplicants.jsx";
 import CompanyHiring from "./pages/CompanyHiring.jsx";
 import CompanyMain from "./pages/CompanyMain.jsx";
 import CompanyJobs from "./pages/CompanyJobs.jsx";
@@ -91,11 +90,7 @@ export default function App() {
       />
       <Route
         path="/companies/applicants"
-        element={
-          <CompanyRequireAuth>
-            <CompanyApplicants />
-          </CompanyRequireAuth>
-        }
+        element={<Navigate to="/companies/home?section=candidates" replace />}
       />
       <Route
         path="/companies/hiring"

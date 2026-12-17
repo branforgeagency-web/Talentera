@@ -56,6 +56,18 @@ export default function CandidateWizard({ portal } = {}) {
   const [showVerifiedPool, setShowVerifiedPool] = useState(false);
 
   useEffect(() => {
+    const id = requestAnimationFrame(() => {
+      try {
+        window.scrollTo({ top: 0, behavior: "auto" });
+        document.querySelectorAll(".main, .wiz-main, .xp-main, .wizard-stage-pane").forEach((el) => {
+          el.scrollTop = 0;
+        });
+      } catch { /* ignore */ }
+    });
+    return () => cancelAnimationFrame(id);
+  }, [activeStageId, showDashboard, showVerifiedPool]);
+
+  useEffect(() => {
     api
       .get("/candidate/me")
       .then((res) => {

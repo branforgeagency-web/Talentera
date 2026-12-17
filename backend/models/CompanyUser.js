@@ -19,7 +19,9 @@ const CompanyUserSchema = new mongoose.Schema(
     // branch_admin: manages jobs + applicants for the company
     // recruiter:    posts jobs, handles applicants
     // viewer:       read-only
-    role: { type: String, enum: ["branch_admin", "recruiter", "viewer", "panel_member"], default: "recruiter" },
+    role: { type: String, enum: ["branch_admin", "recruiter", "viewer", "panel_member", "hr_member"], default: "recruiter" },
+    // hr_member: HR executive. Sees only the HR-round candidates allocated to them, runs the HR round, drafts the offer, and sends it once the admin approves.
+    city: { type: String, default: "", trim: true }, // used to match candidates to an HR by city
     // panel_member: sees only interviews the admin allocated to them (routes/panelAccess.js)
     responsibility: { type: String, default: "", trim: true }, // e.g. "Technical - coding", "HR round"
     rounds: { type: [String], default: [] }, // subset of ["technical", "hr"]; empty = any round

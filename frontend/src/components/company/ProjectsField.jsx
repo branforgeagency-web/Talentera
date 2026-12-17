@@ -1,10 +1,11 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
+import { COMPANY_DEPT_GROUPS } from "../../data/companyDepartments.js";
 
 /**
- * Projects: pick a domain, then tick any number of its projects (or "Select all"); add custom projects with the Other box.
+ * Projects: pick a domain/category, then tick any number of its projects (or "Select all"); add custom projects with the Other box.
  * Stored as one text value (one "Domain - Project" line per project) so everything that already reads it keeps working.
  */
-export const PROJECT_DOMAINS = {
+const BASE_PROJECT_DOMAINS = {
   "AR Caller": [
     "Insurance AR Follow-up",
     "Denial Follow-up & Resolution",
@@ -111,6 +112,15 @@ export const PROJECT_DOMAINS = {
     "Value-Based Care / Risk Adjustment Support",
   ],
 };
+
+// Include every department category from Company Departments so users can always select projects for any department they chose.
+export const PROJECT_DOMAINS = { ...BASE_PROJECT_DOMAINS };
+COMPANY_DEPT_GROUPS.forEach((g) => {
+  const key = g.name === "AR Calling" ? "AR Caller" : g.name;
+  if (!PROJECT_DOMAINS[key] && Array.isArray(g.specialties) && g.specialties.length) {
+    PROJECT_DOMAINS[key] = g.specialties;
+  }
+});
 const SEP = " - ";
 const MAX_ROWS = 10;
 const MAX_LEN = 6000;
@@ -195,6 +205,13 @@ const chipX = { border: "none", background: "transparent", cursor: "pointer", co
 
 export default function ProjectsField({ value, onCommit }) {
   const [rows, setRows] = useState(() => parse(value));
+
+  useEffect(() => {
+    const cleanVal = String(value || "").trim();
+    if (cleanVal && serialize(rows) !== cleanVal) {
+      setRows(parse(cleanVal));
+    }
+  }, [value]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const update = (next) => {
     setRows(next);

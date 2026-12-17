@@ -12,6 +12,7 @@ import CompanyJobs from "./CompanyJobs.jsx";
 import CompanyPortal from "./CompanyPortal.jsx";
 import CompanyHiring from "./CompanyHiring.jsx";
 import CompanyTeam from "./CompanyTeam.jsx";
+import CompanyEmployees from "../components/company/CompanyEmployees.jsx";
 import CustomRubric from "../components/company/CustomRubric.jsx";
 import "../styles/companyMain.css";
 
@@ -108,11 +109,11 @@ export default function CompanyMain() {
   const [params, setParams] = useSearchParams();
   const section = SECTIONS.some(([k]) => k === params.get("section")) ? params.get("section") : "overview";
   const [candTab, setCandTab] = useState(() => (params.get("tab") === "employees" ? "employees" : "all"));
-  const [settingsTab, setSettingsTab] = useState(() => (params.get("tab") === "setup" ? "setup" : "team"));
+  const [settingsTab, setSettingsTab] = useState(() => (["setup", "employees"].includes(params.get("tab")) ? params.get("tab") : "team"));
   useEffect(() => {
     const t = params.get("tab");
     if (section === "candidates" && (t === "employees" || t === "all" || t === "directory")) setCandTab(t);
-    if (section === "settings" && (t === "setup" || t === "team")) setSettingsTab(t);
+    if (section === "settings" && (t === "setup" || t === "team" || t === "employees")) setSettingsTab(t);
   }, [params, section]);
   const [unread, setUnread] = useState(0);
   const goto = useCallback((k, tab) => { setParams(tab ? { section: k, tab } : { section: k }); try { document.querySelector(".cm-body")?.scrollTo({ top: 0 }); window.scrollTo({ top: 0 }); } catch { /* ignore */ } }, [setParams]);
@@ -157,6 +158,7 @@ export default function CompanyMain() {
             <>
               <div className="ac-seg" role="tablist">
                 <button type="button" className={settingsTab === "team" ? "on" : ""} onClick={() => setSettingsTab("team")}>Team Logins &amp; Profile</button>
+                <button type="button" className={settingsTab === "employees" ? "on" : ""} onClick={() => setSettingsTab("employees")}>Employees</button>
                 <button type="button" className={settingsTab === "setup" ? "on" : ""} onClick={() => setSettingsTab("setup")}>Setup (Panels, HRs &amp; Extra Rounds)</button>
               </div>
               {settingsTab === "team" ? (
@@ -164,6 +166,8 @@ export default function CompanyMain() {
                   <Card title="Company profile & KYC"><div style={{ fontSize: 13, color: "#475569", marginBottom: 10 }}>Edit your company profile, KYC documents, team and communication setup.</div><Link to="/companies/dashboard?edit=1"><Btn small kind="navy">Open company profile</Btn></Link></Card>
                   <CompanyTeam embedded />
                 </>
+              ) : settingsTab === "employees" ? (
+                <CompanyEmployees />
               ) : (
                 <CompanyHiring embedded onlySection="setup" />
               )}

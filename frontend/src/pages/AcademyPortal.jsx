@@ -2284,6 +2284,7 @@ export default function AcademyPortal() {
                                             specialty: DOMAIN_OPTIONS.includes(editDomainRaw) ? editDomainRaw : "Other",
                                             specialtyOther: DOMAIN_OPTIONS.includes(editDomainRaw) ? "" : editDomainRaw,
                                             aadhaarLast4: "",
+                                            academyAssessmentScore: c.academyAssessmentScore !== null && c.academyAssessmentScore !== undefined ? String(c.academyAssessmentScore) : "",
                                           });
                                         }}
                                         style={{
@@ -4176,6 +4177,47 @@ export default function AcademyPortal() {
               </div>
 
               <div style={{ marginBottom: 18 }}>
+              {editCandidateModal.experience === "Fresher" && (
+                <div style={{ marginBottom: 14, padding: "10px 12px", borderRadius: 8, background: "#FFFBEB", border: "1px solid #FDE68A" }}>
+                  <label style={{ fontSize: 11, fontWeight: 800, color: "#06152A", display: "block", marginBottom: 6 }}>
+                    ACADEMY ASSESSMENT SCORE (STAGE 2 · UP TO +5 PTS)
+                  </label>
+                  <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                    <input
+                      type="number"
+                      min="0"
+                      max="100"
+                      value={editCandidateModal.academyAssessmentScore ?? ""}
+                      onChange={(e) => setEditCandidateModal({ ...editCandidateModal, academyAssessmentScore: e.target.value })}
+                      placeholder="0-100"
+                      style={{ width: 84, padding: "7px 10px", borderRadius: 8, border: "1px solid #CBD5E1", fontSize: 13, fontWeight: 700, textAlign: "center", background: "#fff" }}
+                    />
+                    <span style={{ fontSize: 12, fontWeight: 700, color: "#475569" }}>%</span>
+                    {[85, 70, 50].map((preset) => (
+                      <button
+                        key={preset}
+                        type="button"
+                        onClick={() => setEditCandidateModal({ ...editCandidateModal, academyAssessmentScore: String(preset) })}
+                        style={{
+                          padding: "5px 9px",
+                          borderRadius: 6,
+                          border: "1px solid #CBD5E1",
+                          background: Number(editCandidateModal.academyAssessmentScore) === preset ? "#06152A" : "#fff",
+                          color: Number(editCandidateModal.academyAssessmentScore) === preset ? "#F5C95B" : "#334155",
+                          fontSize: 11,
+                          fontWeight: 700,
+                          cursor: "pointer",
+                        }}
+                      >
+                        {preset}% (+{preset >= 80 ? 5 : preset >= 60 ? 4 : 3} pts)
+                      </button>
+                    ))}
+                  </div>
+                  <div style={{ fontSize: 11, color: "#64748B", marginTop: 5 }}>
+                    ≥80% awards +5 pts · 60%–79% awards +4 pts · &lt;60% awards +3 pts and verifies Stage 2.
+                  </div>
+                </div>
+              )}
                 <label style={{ fontSize: 11, fontWeight: 800, color: "#475569", display: "block", marginBottom: 4 }}>AADHAAR (LAST 4 DIGITS)</label>
                 <input
                   type="text"

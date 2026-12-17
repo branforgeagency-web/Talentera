@@ -174,6 +174,8 @@ export default function CompanyDashboardSetup() {
   }
 
   async function goToStage(targetId) {
+    // Flush any active field blur before validating stage transition
+    try { if (document.activeElement && document.activeElement.blur) document.activeElement.blur(); } catch { /* ignore */ }
     const currentIdx = ONBOARDING_STAGES.findIndex((s) => s.id === activeStageId);
     const targetIdx = ONBOARDING_STAGES.findIndex((s) => s.id === targetId);
 
@@ -181,8 +183,12 @@ export default function CompanyDashboardSetup() {
     if (targetIdx > currentIdx) {
       const missing = checkMustFields(activeStageId);
       if (missing.length > 0) {
-        setStageErrors((prev) => ({ ...prev, [activeStageId]: missing.map((i) => i.name) }));
-        toast(`Please complete all required (*) fields in Section ${activeStage.key} before advancing.`, "!");
+        const names = missing.map((i) => i.name);
+        setStageErrors((prev) => ({ ...prev, [activeStageId]: names }));
+        toast(`Please complete required (*) fields in Section ${activeStage.key}: ${names.join(", ")}`, "!");
+        if (mainContentRef.current) {
+          mainContentRef.current.scrollTo({ top: 0, behavior: "smooth" });
+        }
         return;
       }
 
@@ -627,6 +633,12 @@ export default function CompanyDashboardSetup() {
                 </div>
               );
             })()}
+
+            {Array.isArray(stageErrors[activeStageId]) && stageErrors[activeStageId].length > 0 && (
+              <div style={{ marginTop: 12, padding: "10px 14px", borderRadius: 8, background: "#FEF2F2", border: "1px solid #FCA5A5", color: "#991B1B", fontSize: 12.5, fontWeight: 700 }}>
+                Required fields remaining before moving on: {stageErrors[activeStageId].join(", ")}
+              </div>
+            )}
 
             <div className="conb-form-footer" style={{ display: "flex", gap: 12, flexWrap: "wrap", alignItems: "center" }}>
               {(() => {

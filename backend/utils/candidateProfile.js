@@ -1,6 +1,7 @@
 /** All Candidates: list rows, filters and the 11-tab profile, built from data the portal already holds (no second database). */
 const { candidateCode } = require("./ids");
 const { buildCandidateHistory, offerStatusOf } = require("./candidateHistory");
+const { resolveRejectionReason } = require("./hiringFlow");
 
 const SECRET = /url|link|password|hash|token|secret|key/i;
 /** Plain scalar fields only: no file links, secrets or nested blobs leave the server through a profile tab. */
@@ -66,7 +67,17 @@ function buildCandidateProfile(c, apps = [], titles = {}, docs = {}, setup = nul
   const attempts = Array.isArray(s4.attempts) ? s4.attempts : [];
   const exams = apps.filter((a) => a.hiring && a.hiring.exam).map((a) => {
     const ex = a.hiring.exam;
-    return { job: titles[a.jobId] || "", score: ex.score ?? null, cutoffPct: ex.cutoffPct ?? null, result: ex.score != null && ex.cutoffPct ? (Number(ex.score) >= Number(ex.cutoffPct) ? "Passed" : "Failed") : (ex.status || "Pending"), completedAt: ex.completedAt || null, attempts: ex.attempts ?? 1 };
+    const failed = ex.score != null && ex.cutoffPct && Number(ex.score) < Number(ex.cutoffPct);
+    const isRejected = a.status === "rejected" || a.hiring?.stage === "rejected";
+    return {
+      job: titles[a.jobId] || "",
+      score: ex.score ?? null,
+      cutoffPct: ex.cutoffPct ?? null,
+      result: ex.score != null && ex.cutoffPct ? (failed ? "Failed" : "Passed") : (ex.status || "Pending"),
+      rejectionReason: isRejected ? resolveRejectionReason(a) : "",
+      completedAt: ex.completedAt || null,
+      attempts: ex.attempts ?? 1,
+    };
   });
   const events = [
     c.createdAt && { at: c.createdAt, event: "Registered on Talentera" },
@@ -85,7 +96,15 @@ function buildCandidateProfile(c, apps = [], titles = {}, docs = {}, setup = nul
     resume: docs.resume || null,
     assessments: { foundation: { score: s4.score ?? null, highestScore: s4.highestScore ?? s4.score ?? null, attempts: attempts.length || (s4.score != null ? 1 : 0), completedAt: s4.completedAt || null }, talenteraScore: c.talenteraScore ?? null, companyExams: exams },
     communication: { selfIntro: { status: c.stage5 && !c.stage5.skipped && Object.keys(c.stage5 || {}).length ? "Submitted" : "Pending", ...plain(c.stage5, 10) }, videoResume: { status: (c.videoResume && c.videoResume.status) || "PENDING", duration: (c.videoResume && c.videoResume.duration) || 0, recordedAt: (c.videoResume && c.videoResume.recordedAt) || null } },
-    applications: apps.map((a) => ({ applicationId: String(a._id), job: titles[a.jobId] || "", status: a.status, stage: (a.hiring && a.hiring.stage) || "applied", offerStatus: offerStatusOf(a.hiring), appliedAt: a.createdAt || null })),
+    applications: apps.map((a) => ({
+      applicationId: String(a._id),
+      job: titles[a.jobId] || "",
+      status: a.status,
+      stage: (a.hiring && a.hiring.stage) || "applied",
+      offerStatus: offerStatusOf(a.hiring),
+      rejectionReason: (a.status === "rejected" || a.hiring?.stage === "rejected") ? resolveRejectionReason(a) : "",
+      appliedAt: a.createdAt || null,
+    })),
     interviews: history.map((h) => ({ job: h.jobTitle, stage: h.stage, offerStatus: h.offerStatus, rounds: h.rounds, feedback: h.feedback, audit: h.audit })),
     verification: { isVerified: !!c.isVerified, status: vr.readinessStatus || "", checklist: vr.checklist || {}, events },
   };

@@ -17,6 +17,10 @@ const { emitAcademyEvent } = require("../utils/academyEvents");
 const logger = require("../utils/logger");
 const { isEduDoc, eduUnlocked, eduDocsForCompany } = require("../utils/educationDocs");
 const { announcePostedJob, announceOnboardingJd } = require("../utils/jobAlerts");
+const { resolveRejectionReason } = require("../utils/hiringFlow");
+const Employee = require("../models/Employee");
+const { canAdmin } = require("../utils/companyAccess");
+const { escapeRegex, parseEmployeeCsv } = require("../utils/referrals");
 
 const router = express.Router();
 router.use(requireCompanyAuth); // every route below requires a valid company JWT
@@ -918,7 +922,7 @@ router.get("/applications", async (req, res) => {
       jobId: app.jobId,
       jobTitle: jobTitleByJobId[app.jobId] || "Untitled role",
       coverNote: app.coverNote,
-      rejectionReason: app.rejectionReason || "",
+      rejectionReason: resolveRejectionReason(app),
       rejectionDetails: app.rejectionDetails || "",
       createdAt: app.createdAt,
       isKycVerified,
@@ -1166,9 +1170,18 @@ router.put("/applications/:id/status", async (req, res) => {
   application.status = status;
   // Keep the batch hiring pipeline (routes/hiring.js) in step when a recruiter closes someone out by hand.
   if (application.hiring && application.hiring.stage && ["rejected", "on_hold"].includes(status)) {
+    const manualReason = req.body.reason || req.body.rejectionReason || resolveRejectionReason(application) || "Rejected by recruiter";
     application.hiring.stage = status === "rejected" ? "rejected" : "hold";
-    if (status === "rejected") application.hiring.rejection = { at: new Date().toISOString(), round: "manual", reason: req.body.reason || req.body.rejectionReason || "Rejected by recruiter", futurePool: true };
-    if (Array.isArray(application.hiring.audit)) application.hiring.audit.push({ at: new Date().toISOString(), by: "Company HR", action: `Status set to ${status}`, detail: "" });
+    if (status === "rejected") {
+      const existingRound = application.hiring.rejection?.round;
+      application.hiring.rejection = {
+        at: new Date().toISOString(),
+        round: existingRound || "manual",
+        reason: manualReason,
+        futurePool: true,
+      };
+    }
+    if (Array.isArray(application.hiring.audit)) application.hiring.audit.push({ at: new Date().toISOString(), by: "Company HR", action: `Status set to ${status}`, detail: status === "rejected" ? manualReason : "" });
     // Already handled by this route's own academy/college wiring below - tell the hiring-flow sync to skip it.
     application.hiring.linked = { key: `${application.hiring.stage}|${application.hiring.offer?.status || ""}`, at: new Date().toISOString() };
     application.markModified("hiring");
@@ -1190,8 +1203,12 @@ router.put("/applications/:id/status", async (req, res) => {
     }
   }
   if (status === "rejected") {
-    application.rejectionReason = req.body.reason || req.body.rejectionReason || application.rejectionReason || "";
+    application.rejectionReason = req.body.reason || req.body.rejectionReason || resolveRejectionReason(application) || "";
     application.rejectionDetails = req.body.details || req.body.rejectionDetails || application.rejectionDetails || "";
+    if (application.referral && application.referral.employeeId && !["hired", "joined"].includes(application.referral.status)) {
+      application.referral.status = "rejected";
+      if (typeof application.markModified === "function") application.markModified("referral");
+    }
   }
   await application.save();
 
@@ -1447,7 +1464,7 @@ router.put("/applications/:id/interview-outcome", async (req, res) => {
       const d = new Date(rawWhen);
       if (Number.isNaN(d.getTime())) return res.status(400).json({ message: "Enter a valid new interview date and time." });
       application.interviewScheduledAt = d;
-      application.interviewTimeText = d.toLocaleString("en-IN");
+      application.interviewTimeText = d.toLocaleString("en-IN", { timeZone: "Asia/Kolkata" });
       application.interviewConfirmed = false;
       application.interviewConfirmedAt = null;
       application.rescheduleCount = (application.rescheduleCount || 0) + 1;
@@ -1506,6 +1523,148 @@ router.put("/applications/:id/interview-outcome", async (req, res) => {
   } catch (err) {
     logger.error(`Interview outcome error: ${err.message}`);
     res.status(500).json({ message: "Could not record the interview outcome." });
+  }
+});
+
+// ---------------------------------------------------------------------------
+// Employee Directory (for Employee Referrals) - Admin-only CRUD + CSV import
+// ---------------------------------------------------------------------------
+function maybeEmployeeCsvUpload(req, res, next) {
+  if (req.is("multipart/form-data")) return handleUpload(upload.single("doc"))(req, res, next);
+  return next();
+}
+
+router.get("/employees", async (req, res) => {
+  try {
+    if (!canAdmin(req)) return res.status(403).json({ message: "Admin access only." });
+    const q = { companyId: req.companyId };
+    if (req.query.active === "true") q.active = true;
+    else if (req.query.active === "false") q.active = false;
+    const rows = await Employee.find(q);
+    const list = (Array.isArray(rows) ? rows : []).sort((a, b) => String(a.name || "").localeCompare(String(b.name || "")));
+    const search = String(req.query.q || "").trim().toLowerCase();
+    const filtered = search
+      ? list.filter((e) => `${e.employeeId} ${e.name} ${e.email} ${e.department}`.toLowerCase().includes(search))
+      : list;
+    res.json({ employees: filtered });
+  } catch (err) {
+    logger.error(`List employees error: ${err.message}`);
+    res.status(500).json({ message: "Could not load employees." });
+  }
+});
+
+router.post("/employees", async (req, res) => {
+  try {
+    if (!canAdmin(req)) return res.status(403).json({ message: "Admin access only." });
+    const employeeId = String(req.body.employeeId || "").trim();
+    const name = String(req.body.name || "").trim();
+    const email = String(req.body.email || "").trim().toLowerCase();
+    const department = String(req.body.department || "").trim();
+    const active = req.body.active !== undefined ? Boolean(req.body.active) : true;
+    if (!employeeId) return res.status(400).json({ message: "Employee ID is required." });
+    if (!name) return res.status(400).json({ message: "Employee name is required." });
+    if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return res.status(400).json({ message: "Enter a valid email address." });
+
+    const dup = await Employee.findOne({ companyId: req.companyId, employeeId: new RegExp(`^${escapeRegex(employeeId)}$`, "i") });
+    if (dup) return res.status(409).json({ message: `Employee ID "${employeeId}" already exists.` });
+
+    const employee = await Employee.create({ companyId: req.companyId, employeeId, name, email, department, active });
+    res.status(201).json({ employee });
+  } catch (err) {
+    if (err && err.code === 11000) return res.status(409).json({ message: "Employee ID already exists." });
+    logger.error(`Create employee error: ${err.message}`);
+    res.status(500).json({ message: "Could not create employee." });
+  }
+});
+
+router.post("/employees/import", maybeEmployeeCsvUpload, async (req, res) => {
+  try {
+    if (!canAdmin(req)) return res.status(403).json({ message: "Admin access only." });
+    const csvText = req.file?.buffer ? req.file.buffer.toString("utf8") : String(req.body?.csv ?? req.body?.text ?? "");
+    const parsed = parseEmployeeCsv(csvText);
+    if (parsed.error) return res.status(400).json({ message: parsed.error });
+
+    const existingRows = await Employee.find({ companyId: req.companyId });
+    const existingIds = new Set((existingRows || []).map((e) => String(e.employeeId || "").trim().toLowerCase()));
+    let created = 0;
+    let skipped = parsed.skipped || 0;
+    const errors = [...(parsed.errors || [])];
+    const createdEmployees = [];
+
+    for (const item of parsed.items) {
+      const key = item.employeeId.toLowerCase();
+      if (existingIds.has(key)) {
+        skipped += 1;
+        continue;
+      }
+      try {
+        const doc = await Employee.create({ companyId: req.companyId, ...item, active: true });
+        existingIds.add(key);
+        created += 1;
+        createdEmployees.push(doc);
+      } catch (e) {
+        if (e && e.code === 11000) {
+          skipped += 1;
+        } else {
+          errors.push({ employeeId: item.employeeId, reason: e.message || "Could not save" });
+        }
+      }
+    }
+
+    res.json({ created, skipped, errors, totalRows: parsed.items.length + (parsed.skipped || 0) + (parsed.errors?.length || 0), employees: createdEmployees });
+  } catch (err) {
+    logger.error(`Import employees error: ${err.message}`);
+    res.status(500).json({ message: "Could not import employees." });
+  }
+});
+
+router.put("/employees/:empId", async (req, res) => {
+  try {
+    if (!canAdmin(req)) return res.status(403).json({ message: "Admin access only." });
+    const emp = await Employee.findOne({ _id: req.params.empId, companyId: req.companyId });
+    if (!emp) return res.status(404).json({ message: "Employee not found." });
+
+    if (req.body.employeeId !== undefined) {
+      const nextId = String(req.body.employeeId || "").trim();
+      if (!nextId) return res.status(400).json({ message: "Employee ID cannot be blank." });
+      if (nextId.toLowerCase() !== String(emp.employeeId || "").toLowerCase()) {
+        const dup = await Employee.findOne({ companyId: req.companyId, employeeId: new RegExp(`^${escapeRegex(nextId)}$`, "i") });
+        if (dup && String(dup._id) !== String(emp._id)) return res.status(409).json({ message: `Employee ID "${nextId}" already exists.` });
+      }
+      emp.employeeId = nextId;
+    }
+    if (req.body.name !== undefined) {
+      const nm = String(req.body.name || "").trim();
+      if (!nm) return res.status(400).json({ message: "Employee name cannot be blank." });
+      emp.name = nm;
+    }
+    if (req.body.email !== undefined) {
+      const em = String(req.body.email || "").trim().toLowerCase();
+      if (em && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(em)) return res.status(400).json({ message: "Enter a valid email address." });
+      emp.email = em;
+    }
+    if (req.body.department !== undefined) emp.department = String(req.body.department || "").trim();
+    if (req.body.active !== undefined) emp.active = Boolean(req.body.active);
+
+    await emp.save();
+    res.json({ employee: emp });
+  } catch (err) {
+    logger.error(`Update employee error: ${err.message}`);
+    res.status(500).json({ message: "Could not update employee." });
+  }
+});
+
+router.delete("/employees/:empId", async (req, res) => {
+  try {
+    if (!canAdmin(req)) return res.status(403).json({ message: "Admin access only." });
+    const emp = await Employee.findOne({ _id: req.params.empId, companyId: req.companyId });
+    if (!emp) return res.status(404).json({ message: "Employee not found." });
+    emp.active = false;
+    await emp.save();
+    res.json({ message: "Employee deactivated.", employee: emp });
+  } catch (err) {
+    logger.error(`Delete employee error: ${err.message}`);
+    res.status(500).json({ message: "Could not deactivate employee." });
   }
 });
 

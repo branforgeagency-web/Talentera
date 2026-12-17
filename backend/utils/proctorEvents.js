@@ -5,6 +5,8 @@ const TYPES = {
   background_movement: "backgroundMovement",
   no_face: "faceMissing", head_turned: "lookingAway", looking_up: "lookingAway", looking_down: "lookingAway",
   tab_switch: "tabSwitches", focus_loss: "focusLosses",
+  // The camera-check models could not load in the candidate's browser: recorded for the report, never a strike.
+  proctor_unavailable: "proctorUnavailable",
 };
 const maxStrikes = () => Math.max(1, Number(process.env.PROCTOR_MAX_STRIKES) || 5);
 

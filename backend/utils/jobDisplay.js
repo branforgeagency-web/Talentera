@@ -37,7 +37,13 @@ const buildJobDetails = (fd) => {
   if (isFresherRole || String(fd.level || "") !== "Experienced only") add("Passout year", fd.elgpassout);
   if (!experiencedOnly) add("Backlogs", fd.elgbacklogs);
   add("Mode of interview", asList(fd.interviewmode).join(", "));
-  add("Interview date & time", formatLocalDateTime(fd.interviewdates));
+  const startDt = fd.interviewStartDate || fd.interviewdates;
+  if (hasVal(fd.interviewStartDate) || hasVal(fd.interviewEndDate)) {
+    add("Interview start date & time", formatLocalDateTime(startDt));
+    add("Interview end date & time", formatLocalDateTime(fd.interviewEndDate));
+  } else {
+    add("Interview date & time", formatLocalDateTime(fd.interviewdates));
+  }
   return rows;
 };
 

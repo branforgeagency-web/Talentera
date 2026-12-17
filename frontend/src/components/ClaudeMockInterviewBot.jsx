@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
+import { MEDIAPIPE_WASM_URL, FACE_MODEL_URL, OBJECT_MODEL_URL, withRetry } from "../utils/mediapipeConfig";
 import { FilesetResolver, FaceLandmarker, ObjectDetector } from "@mediapipe/tasks-vision";
 import Vapi from "@vapi-ai/web";
 import api from "../api/client";
@@ -452,16 +453,27 @@ export default function ClaudeMockInterviewBot({ candidateData, onCompleted }) {
     let bodyHits = 0;
     let lastVideoTime = -1;
 
+    // Loads the camera-check models, retrying a flaky download. If they still cannot load, the interview carries
+    // on (a camera-check outage must not block a candidate) but the gap is recorded on the session.
     async function initMediaPipe() {
       try {
+        await withRetry(() => (isRunning ? initMediaPipeOnce() : undefined), { attempts: 3, delayMs: 1500, shouldStop: () => !isRunning });
+      } catch (err) {
+        console.error("Failed to initialize MediaPipe FaceLandmarker:", err);
+        if (isRunning) api.post("/candidate/ai-interview/proctor-event", { type: "proctor_unavailable" }).catch(() => { /* best effort */ });
+      }
+    }
+
+    async function initMediaPipeOnce() {
+      {
         const filesetResolver = await FilesetResolver.forVisionTasks(
-          "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@latest/wasm"
+          MEDIAPIPE_WASM_URL
         );
         let landmarker;
         try {
           landmarker = await FaceLandmarker.createFromOptions(filesetResolver, {
             baseOptions: {
-              modelAssetPath: "https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task",
+              modelAssetPath: FACE_MODEL_URL,
               delegate: "GPU",
             },
             runningMode: "VIDEO",
@@ -474,7 +486,7 @@ export default function ClaudeMockInterviewBot({ candidateData, onCompleted }) {
           console.warn("GPU delegate failed, falling back to CPU delegate:", gpuErr);
           landmarker = await FaceLandmarker.createFromOptions(filesetResolver, {
             baseOptions: {
-              modelAssetPath: "https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task",
+              modelAssetPath: FACE_MODEL_URL,
               delegate: "CPU",
             },
             runningMode: "VIDEO",
@@ -493,7 +505,7 @@ export default function ClaudeMockInterviewBot({ candidateData, onCompleted }) {
         // Optional second model (person / body detection). If it cannot load, face + movement checks still run.
         try {
           const odOptions = (delegate) => ({
-            baseOptions: { modelAssetPath: "https://storage.googleapis.com/mediapipe-models/object_detector/efficientdet_lite0/float16/1/efficientdet_lite0.tflite", delegate },
+            baseOptions: { modelAssetPath: OBJECT_MODEL_URL, delegate },
             runningMode: "VIDEO", scoreThreshold: 0.55, maxResults: 6, categoryAllowlist: ["person"],
           });
           try { objectDetector = await ObjectDetector.createFromOptions(filesetResolver, odOptions("GPU")); }
@@ -504,8 +516,6 @@ export default function ClaudeMockInterviewBot({ candidateData, onCompleted }) {
           objectDetector = null;
         }
         startDetectionLoop();
-      } catch (err) {
-        console.error("Failed to initialize MediaPipe FaceLandmarker:", err);
       }
     }
 
@@ -1082,6 +1092,12 @@ export default function ClaudeMockInterviewBot({ candidateData, onCompleted }) {
       }
     };
     rec.onend = () => {
+      // Preserve any trailing interim words before restarting after a browser pause
+      if (liveInterimRef.current) {
+        finalText = `${finalText} ${liveInterimRef.current}`.trim();
+        liveInterimRef.current = "";
+        setLiveInterim(finalText);
+      }
       // Browsers end recognition on their own after a pause; keep listening until answered.
       if (submitted || recognitionRef.current !== rec || !browserVoiceRef.current) return;
       // Keep listening through pauses: the silence timer (not the browser's own cut-off) submits the answer.

@@ -272,6 +272,31 @@ function mergeEmploymentIntoPassport(candidate) {
   return added;
 }
 
+/**
+ * Keeps the Work Experience tab's Employment Timeline in step when a job in Employment History is edited or removed.
+ * Only the entry copied from that job (same id) is touched. job = the updated record, or null to remove the entry.
+ * Returns true when something changed.
+ */
+function syncJobToPassport(candidate, id, job) {
+  const px = candidate && candidate.experienced;
+  const list = px && px.stages && px.stages[3] && px.stages[3]["current-previous-employment-entry"];
+  if (!id || !Array.isArray(list)) return false;
+  const idx = list.findIndex((e) => e && e.id === id);
+  if (idx < 0) return false;
+  let next;
+  if (job) {
+    const fresh = historyToEntries([job])[0];
+    if (!fresh) return false;
+    next = list.map((e, i) => (i === idx ? { ...e, ...fresh } : e));
+  } else {
+    next = list.filter((_, i) => i !== idx);
+  }
+  px.stages[3] = { ...px.stages[3], "current-previous-employment-entry": next };
+  candidate.experienced = { ...px, stages: { ...px.stages } };
+  candidate.markModified("experienced");
+  return true;
+}
+
 async function loadPlacements(candidate) {
   try {
     return await PlacementConfirmation.find({ candidateId: candidate._id }).sort({ placedDate: -1 }).lean();
@@ -387,4 +412,4 @@ function switchProfile(candidate, type) {
   return true;
 }
 
-module.exports = { buildPrefill, applyFresherPrefill, mergeEmploymentIntoPassport, historyToEntries, mergeTimeline, syncInitialRegToExperienced, addProfile, switchProfile, loadPlacements, toIsoDate, activeType, typesOf };
+module.exports = { buildPrefill, applyFresherPrefill, mergeEmploymentIntoPassport, syncJobToPassport, historyToEntries, mergeTimeline, syncInitialRegToExperienced, addProfile, switchProfile, loadPlacements, toIsoDate, activeType, typesOf };

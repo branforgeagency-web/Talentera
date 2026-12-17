@@ -125,6 +125,17 @@ export default function CompanyJobs({ embedded = false } = {}) {
           next.expmax = "";
         }
       }
+      if (id === "intl") {
+        if (value === "Domestic (India)") {
+          next.country = "India";
+          next.visa = "";
+        } else if (value === "International") {
+          if (next.country === "India") next.country = "";
+        } else {
+          next.country = "";
+          next.visa = "";
+        }
+      }
       return next;
     });
   }
@@ -175,9 +186,14 @@ export default function CompanyJobs({ embedded = false } = {}) {
       setFieldErrors(errs);
       toast(`Please fill the required fields (${missing.length}): ${missing.map((i) => i.name).join(", ")}`, "!");
       setTimeout(() => {
-        const el = document.getElementById(`job-field-${missing[0].id}`);
-        if (el && el.scrollIntoView) el.scrollIntoView({ behavior: "smooth", block: "center" });
+      const el = document.getElementById(`job-field-${missing[0].id}`);
+      if (el && el.scrollIntoView) el.scrollIntoView({ behavior: "smooth", block: "center" });
       }, 50);
+      return;
+    }
+    if (form.interviewStartDate && form.interviewEndDate && new Date(form.interviewEndDate) < new Date(form.interviewStartDate)) {
+      setFieldErrors({ interviewEndDate: "Interview end date & time cannot be earlier than the start date & time." });
+      toast("Interview end date & time cannot be earlier than start date & time.", "!");
       return;
     }
     setFieldErrors({});
@@ -233,6 +249,7 @@ export default function CompanyJobs({ embedded = false } = {}) {
       else if (item.input === "file") base[item.id] = v;
       else base[item.id] = Array.isArray(v) ? v.join(", ") : v;
     });
+    if (!base.interviewStartDate && saved.interviewdates) base.interviewStartDate = saved.interviewdates;
     setForm(base);
     setEditingJob(job);
     setShowForm(true);
@@ -421,6 +438,15 @@ export default function CompanyJobs({ embedded = false } = {}) {
                     </div>
                   ) : null;
                 }
+                const hideCountry = item.id === "country" && !form.intl;
+                const hideVisa = item.id === "visa" && form.intl !== "International";
+                if (hideCountry || hideVisa) return null;
+                const fieldLabel = item.id === "country"
+                  ? (form.intl === "Domestic (India)" ? "Domestic Country" : "International Hiring Country")
+                  : item.name;
+                const selectOptions = item.id === "country" && form.intl === "Domestic (India)"
+                  ? ["India"]
+                  : (item.options || []);
                 return (
                   <React.Fragment key={item.id}>
                   {item.section && (
@@ -473,7 +499,7 @@ export default function CompanyJobs({ embedded = false } = {}) {
                   {!hideExperience && (
                   <div id={`job-field-${item.id}`} style={{ gridColumn: isFullWidth ? "1 / -1" : "auto", ...(fieldErrors[item.id] ? { outline: "1.5px solid #DC2626", outlineOffset: 4, borderRadius: 10 } : {}) }}>
                     <label style={{ display: "flex", gap: 6, alignItems: "center", fontSize: 11, fontWeight: 700, letterSpacing: "0.05em", textTransform: "uppercase", color: "#475569", marginBottom: 6 }}>
-                      {item.name}
+                      {fieldLabel}
                       {REQUIRED_IDS.has(item.id) && <span style={{ color: "#DC2626" }}>*</span>}
                     </label>
                     {item.desc && <div style={{ fontSize: 12, color: "#64748B", marginTop: -2, marginBottom: 6 }}>{item.desc}</div>}
@@ -508,7 +534,7 @@ export default function CompanyJobs({ embedded = false } = {}) {
                           onChange={(e) => setField(item.id, e.target.value)}
                         >
                           <option value="">Select…</option>
-                          {(item.options || []).map((opt) => (
+                          {selectOptions.map((opt) => (
                             <option key={opt} value={opt}>{opt}</option>
                           ))}
                         </select>
@@ -590,7 +616,7 @@ export default function CompanyJobs({ embedded = false } = {}) {
                       <input
                         type="text"
                         style={{ ...inputStyle, marginTop: 8 }}
-                        placeholder="Please specify (other)"
+                        placeholder={item.id === "certs" ? "Enter certification name(s), e.g. CPB, BCHH-C, CMRS" : "Please specify (other)"}
                         value={multiOtherText(form[item.id])}
                         onChange={(e) => setField(item.id, multiSetOther(form[item.id], e.target.value))}
                       />
@@ -730,7 +756,7 @@ export default function CompanyJobs({ embedded = false } = {}) {
                       {job.source === "posted" && " Fix the issue with Edit details, then use Reopen & resubmit."}
                     </div>
                   )}
-                  <Link to="/companies/applicants" style={{ fontSize: 12.5, color: "var(--gold)", fontWeight: 700, textDecoration: "none" }}>
+                  <Link to={`/companies/home?section=hiring&job=${encodeURIComponent(job.jobId)}`} style={{ fontSize: 12.5, color: "var(--gold)", fontWeight: 700, textDecoration: "none" }}>
                     {job.applicantsCount} applicant{job.applicantsCount === 1 ? "" : "s"} →
                   </Link>
                 </div>

@@ -34,4 +34,13 @@ describe("proctoring events", () => {
     expect(s.proctorLogs.events).toHaveLength(60);
     expect(s.proctorLogs.faceMissing).toBe(100);
   });
+
+  test("camera checks that could not start are recorded but never count as a strike", () => {
+    process.env.PROCTOR_MAX_STRIKES = "1";
+    const s = {};
+    const out = applyProctorEvent(s, "proctor_unavailable");
+    expect(out).toMatchObject({ recorded: true, strikes: 0, terminate: false });
+    expect(s.proctorLogs.proctorUnavailable).toBe(1);
+    expect(s.proctorLogs.events.map((e) => e.type)).toEqual(["proctor_unavailable"]);
+  });
 });

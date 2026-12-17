@@ -245,11 +245,12 @@ async function buildFreshAiInterviewSession(candidate) {
 // Shared by the natural end-of-interview path (last question answered, or
 // the candidate says "stop the interview") and the explicit End Interview
 // button - both need the exact same finalize behavior.
-async function finalizeAiInterviewSession(candidate, session, status) {
+async function finalizeAiInterviewSession(candidate, session, status, { live = false } = {}) {
   const result = await generateFinalReport({
     candidateName: session.candidateName,
     role: session.role,
     questionRecords: session.questionRecords,
+    live,
   });
   session.status = status; // "COMPLETED" | "STOPPED"
   session.endedAt = new Date();

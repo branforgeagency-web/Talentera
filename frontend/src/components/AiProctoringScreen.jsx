@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef, useCallback } from "react";
+import { MEDIAPIPE_WASM_URL, FACE_MODEL_URL } from "../utils/mediapipeConfig";
 import { startVoiceDetector } from "../utils/voiceDetector.js";
 import { createPortal } from "react-dom";
 import { FilesetResolver, FaceLandmarker } from "@mediapipe/tasks-vision";
@@ -47,8 +48,8 @@ import { createMotionDetector, detectBackgroundMotion } from "../utils/proctorMo
 
 // Pinned to the installed package version: "@latest" redirects on every load and can't be cached long-term
 // (it could also serve a WASM build that doesn't match the JS in package.json).
-const MEDIAPIPE_WASM_PATH = "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.0.1/wasm";
-const MEDIAPIPE_MODEL_PATH = "https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task";
+const MEDIAPIPE_WASM_PATH = MEDIAPIPE_WASM_URL;
+const MEDIAPIPE_MODEL_PATH = FACE_MODEL_URL;
 
 // Calibrated geometric ratio thresholds with increased tolerance for reading question panels and natural movements
 // Download the face model + WASM once per page load and reuse it (retakes, re-mounts, React StrictMode).
@@ -71,9 +72,10 @@ export function preloadProctoringModel() {
 export const DEFAULT_PROCTOR_THRESHOLDS = {
   YAW_MIN: 0.30,   // Ratio < 0.30 (Turned Right - generous tolerance to read question panel on right side)
   YAW_MAX: 3.20,   // Ratio > 3.20 (Turned Left)
-  PITCH_MIN: 0.45, // Ratio < 0.45 (Looking Up)
-  PITCH_MAX: 1.38, // Ratio > 1.38 (Looking Down - catches looking down at mobile phone / desk / lap)
-  CONSECUTIVE_ANOMALIES: 16, // ~500ms of sustained looking away before triggering warning
+  PITCH_MIN: 0.40, // Ratio < 0.40 (Looking Up)
+  PITCH_MAX: 2.15, // Ratio > 2.15 (Looking Down - calibrated for laptop top-bezel cameras; only flags severe downward tilt at phone/desk)
+  CONSECUTIVE_ANOMALIES: 18, // ~600ms of sustained looking away before triggering warning
+  CONSECUTIVE_PITCH_ANOMALIES: 40, // ~1.3s sustained downward/upward tilt before warning
   CONSECUTIVE_NORMALS: 2,   // 2 consecutive normal frames to clear
   MIN_WARNING_DISPLAY_MS: 2000, // Warning banner display duration
 };
@@ -584,6 +586,8 @@ export default function AiProctoringScreen({
             ? 8
             : anomaly === "background_voice"
             ? 6
+            : (anomaly === "pitch_down" || anomaly === "pitch_up")
+            ? (thresholds.CONSECUTIVE_PITCH_ANOMALIES || 40)
             : (thresholds.CONSECUTIVE_ANOMALIES || 22);
         if (consecutiveAnomaliesRef.current >= requiredFrames) {
           if (consecutiveAnomaliesRef.current === requiredFrames) {

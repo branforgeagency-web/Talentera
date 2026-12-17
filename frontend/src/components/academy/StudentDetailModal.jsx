@@ -39,6 +39,8 @@ export default function StudentDetailModal({ studentId, candidate, token, onClos
   const [feedbackModal, setFeedbackModal] = useState(false);
   const [feedbackText, setFeedbackText] = useState("");
   const [actionLoading, setActionLoading] = useState(false);
+  const [academyScoreInput, setAcademyScoreInput] = useState("");
+  const [savingScore, setSavingScore] = useState(false);
 
   const candId = studentId || candidate?._id || candidate?.id;
 
@@ -79,6 +81,16 @@ export default function StudentDetailModal({ studentId, candidate, token, onClos
     fetchDetails();
   }, [candId, token]);
 
+  useEffect(() => {
+    const s2 = stageProgress?.stage2 || candidate?.stage2 || {};
+    const existing = s2.academyAssessmentScore ?? s2.assessmentScore ?? s2.score ?? candidate?.academyAssessmentScore;
+    if (existing !== undefined && existing !== null && existing !== "" && existing !== "—") {
+      setAcademyScoreInput(String(existing));
+    } else {
+      setAcademyScoreInput("");
+    }
+  }, [stageProgress, candidate]);
+
   const handleNudge = async (channel = "all", reminderType = "general") => {
     setNudgeLoading(true);
     try {
@@ -106,13 +118,17 @@ export default function StudentDetailModal({ studentId, candidate, token, onClos
   const handleApproveStage = async (stageNumber) => {
     setActionLoading(true);
     try {
+      const payload = { stageNumber };
+      if (stageNumber === 2 && academyScoreInput !== "" && Number.isFinite(Number(academyScoreInput))) {
+        payload.assessmentScore = Number(academyScoreInput);
+      }
       const res = await fetch(`/api/academy/approvals/${candId}_stage${stageNumber}/approve`, {
         method: "POST",
         headers: {
           Authorization: `Bearer ${token}`,
           "Content-Type": "application/json",
         },
-        body: JSON.stringify({ stageNumber }),
+        body: JSON.stringify(payload),
       });
       const data = await res.json();
       if (res.ok) {
@@ -126,6 +142,39 @@ export default function StudentDetailModal({ studentId, candidate, token, onClos
       showNotification("Error approving stage.", "error");
     } finally {
       setActionLoading(false);
+    }
+  };
+
+  const handleSaveAcademyScore = async (overrideScore) => {
+    const raw = overrideScore !== undefined ? overrideScore : academyScoreInput;
+    const num = Math.round(Number(raw));
+    if (raw === "" || raw === null || !Number.isFinite(num) || num < 0 || num > 100) {
+      showNotification("Enter an Academy Assessment Score between 0 and 100.", "error");
+      return;
+    }
+    setSavingScore(true);
+    try {
+      const res = await fetch(`/api/academy/students/${candId}/academy-score`, {
+        method: "PUT",
+        headers: {
+          Authorization: `Bearer ${token}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ academyAssessmentScore: num, verifyStage2: true }),
+      });
+      const data = await res.json();
+      if (res.ok) {
+        setAcademyScoreInput(String(num));
+        showNotification(data.message || `Academy score saved (${num}%).`);
+        fetchDetails();
+        if (onRefresh) onRefresh();
+      } else {
+        showNotification(data.message || "Failed to save academy assessment score.", "error");
+      }
+    } catch (err) {
+      showNotification("Error saving academy assessment score.", "error");
+    } finally {
+      setSavingScore(false);
     }
   };
 
@@ -349,6 +398,68 @@ export default function StudentDetailModal({ studentId, candidate, token, onClos
                 </div>
                 <StageTracker8Dots stages={stages} size={16} />
               </div>
+
+              {candType !== "Experienced" && (
+                <div style={{ background: "#FFFBEB", border: "1px solid #FDE68A", borderRadius: 12, padding: "14px 16px", display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
+                  <div>
+                    <div style={{ fontSize: 12.5, fontWeight: 800, color: "#06152A" }}>
+                      Academy Assessment Score (Stage 2 · up to +5 pts)
+                    </div>
+                    <div style={{ fontSize: 11.5, color: "#475569", marginTop: 2 }}>
+                      ≥80% → <strong>+5 pts</strong> · 60%–79% → <strong>+4 pts</strong> · &lt;60% → <strong>+3 pts</strong>
+                    </div>
+                  </div>
+                  <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                    <input
+                      type="number"
+                      min="0"
+                      max="100"
+                      value={academyScoreInput}
+                      onChange={(e) => setAcademyScoreInput(e.target.value)}
+                      placeholder="0-100"
+                      style={{ width: 72, padding: "6px 8px", borderRadius: 7, border: "1px solid #CBD5E1", fontSize: 13, fontWeight: 700, textAlign: "center", background: "#FFFFFF" }}
+                    />
+                    <span style={{ fontSize: 12, fontWeight: 700, color: "#475569" }}>%</span>
+                    {[85, 70, 50].map((preset) => (
+                      <button
+                        key={preset}
+                        type="button"
+                        onClick={() => setAcademyScoreInput(String(preset))}
+                        style={{
+                          padding: "5px 8px",
+                          borderRadius: 6,
+                          border: "1px solid #E2E8F0",
+                          background: Number(academyScoreInput) === preset ? "#06152A" : "#FFFFFF",
+                          color: Number(academyScoreInput) === preset ? "#F5C95B" : "#334155",
+                          fontSize: 11,
+                          fontWeight: 700,
+                          cursor: "pointer",
+                        }}
+                      >
+                        {preset}% (+{preset >= 80 ? 5 : preset >= 60 ? 4 : 3} pts)
+                      </button>
+                    ))}
+                    <button
+                      type="button"
+                      disabled={savingScore}
+                      onClick={() => handleSaveAcademyScore()}
+                      style={{
+                        background: "#15803D",
+                        color: "#FFFFFF",
+                        border: "none",
+                        padding: "7px 14px",
+                        borderRadius: 7,
+                        fontSize: 12,
+                        fontWeight: 800,
+                        cursor: savingScore ? "default" : "pointer",
+                        opacity: savingScore ? 0.7 : 1,
+                      }}
+                    >
+                      {savingScore ? "Saving…" : "Save Score & Verify"}
+                    </button>
+                  </div>
+                </div>
+              )}
 
               <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
                 {stages.map((st) => (

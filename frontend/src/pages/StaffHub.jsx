@@ -1,4 +1,7 @@
 import StaffChapterEvents from "../components/staff/StaffChapterEvents.jsx";
+import CollegeKycPanel from "../components/staff/CollegeKycPanel.jsx";
+import MappingEnginePanel from "../components/staff/MappingEnginePanel.jsx";
+import DailyUpdatesPanel from "../components/staff/DailyUpdatesPanel.jsx";
 import React, { useState, useEffect, useRef } from "react";
 import CandidateProfileEditor from "../components/staff/CandidateProfileEditor.jsx";
 import StaffEnquiries from "../components/StaffEnquiries.jsx";
@@ -623,7 +626,7 @@ export default function StaffHub() {
       `"${(c.currentRole || "").replace(/"/g, '""')}"`,
       `"${(c.stage2?.academyName || "").replace(/"/g, '""')}"`,
       c.aadhaarVerified || c.stage1?.aadhaarVerified ? "Yes" : "No",
-      `${(c.completedStages || []).length}/8 (${c.stageProgressPct || 0}%)`,
+      `${(c.displayStages || c.completedStages || []).length}/8 (${c.stageProgressPct || 0}%)`,
       c.stage4?.score || c.stage4?.foundationScore || "N/A",
       c.isVerified ? "Verified (Gold)" : "Pending",
       c.applicationsCount || c.applicationMetrics?.total || 0,
@@ -671,7 +674,7 @@ export default function StaffHub() {
   };
 
   const [selectedKycId, setSelectedKycId] = useState(null);
-  const [kycQueueType, setKycQueueType] = useState("company"); // "company" | "academy" - which KYC queue the KYC Verification tab shows
+  const [kycQueueType, setKycQueueType] = useState("company"); // "company" | "academy" | "college" - which KYC queue the KYC Verification tab shows
   const [selectedCertId, setSelectedCertId] = useState(null);
   const [selectedJobId, setSelectedJobId] = useState(null);
 
@@ -967,6 +970,7 @@ export default function StaffHub() {
     fetchCandidates();
     fetchCompanies();
     fetchAcademies();
+    fetchColleges();
     fetchEmployees();
     fetchRetakeRequests();
     fetch("/api/staff/enquiries", { headers: { ...getAuthHeader() } })
@@ -983,7 +987,6 @@ export default function StaffHub() {
       fetchRetakeRequests(retakeStatusFilter);
     }
     if (activeNav === "dept_crm_data") {
-      fetchActivityLog(1);
       if (!candidatesList.length) fetchCandidates(candidateSearch, candidateStatusFilter);
       if (!companiesList.length) fetchCompanies(companySearch, companyKycFilter);
     }
@@ -1003,10 +1006,24 @@ export default function StaffHub() {
     if (activeNav === "colleges") {
       fetchColleges(collegeSearch, collegeStatusFilter);
     }
+    if (activeNav === "kyc") {
+      fetchColleges();
+    }
     if (activeNav === "employees") {
       fetchEmployees(employeeSearch, employeeStatusFilter);
     }
   }, [activeNav]);
+
+  // Keep the candidate stage progress in step with the Candidate Dashboard: refresh quietly every minute while a
+  // candidate page is open and the tab is visible, and again when the staff member comes back to the tab.
+  useEffect(() => {
+    const onCandidatePage = activeNav === "candidates" || activeNav === "dept_candidate_acquisition" || activeNav === "dept_crm_data";
+    if (!onCandidatePage) return undefined;
+    const refresh = () => { if (document.visibilityState === "visible") fetchCandidates(candidateSearch, candidateStatusFilter, true); };
+    const timer = setInterval(refresh, 60000);
+    document.addEventListener("visibilitychange", refresh);
+    return () => { clearInterval(timer); document.removeEventListener("visibilitychange", refresh); };
+  }, [activeNav, candidateSearch, candidateStatusFilter]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const fetchDashboard = async (silent = false) => {
     if (!silent) setLoading(true);
@@ -1419,8 +1436,8 @@ export default function StaffHub() {
     }
   };
 
-  const fetchCandidates = async (search = "", status = "") => {
-    setCandidatesLoading(true);
+  const fetchCandidates = async (search = "", status = "", silent = false) => {
+    if (!silent) setCandidatesLoading(true);
     try {
       let url = "/api/staff/candidates?limit=500";
       if (search) url += `&search=${encodeURIComponent(search)}`;
@@ -1435,7 +1452,7 @@ export default function StaffHub() {
     } catch (err) {
       console.error(err);
     } finally {
-      setCandidatesLoading(false);
+      if (!silent) setCandidatesLoading(false);
     }
   };
 
@@ -2282,6 +2299,11 @@ export default function StaffHub() {
     verified: (academiesList || []).filter((a) => a.kycStatus === "verified").length,
     rejected: (academiesList || []).filter((a) => a.kycStatus === "rejected").length,
   };
+  const collegeKycCounts = {
+    pending: (collegesList || []).filter((c) => c.verificationStatus === "PENDING" || c.verificationStatus === "UNDER_REVIEW").length,
+    verified: (collegesList || []).filter((c) => c.verificationStatus === "VERIFIED").length,
+    rejected: (collegesList || []).filter((c) => c.verificationStatus === "REJECTED").length,
+  };
   const certCounts = {
     pending: (certificationQueue || []).filter((c) => c.certStatus === "pending").length,
     verified: (certificationQueue || []).filter((c) => c.certStatus === "verified").length,
@@ -2589,6 +2611,7 @@ export default function StaffHub() {
                 { id: "certifications", icon: "graduation", label: "Certifications", count: certCounts.pending },
                 { id: "retakes", icon: "zap", label: "Assessment Retakes", count: retakeCounts.pending },
                 { id: "enquiries", icon: "message", label: "Candidate Enquiries", count: enquiryCounts.open },
+                { id: "daily_updates", icon: "calendar", label: "Daily Candidate Updates" },
                 { id: "questions", icon: "mic", label: "Interview Questions" },
                 { id: "chapterEvents", icon: "graduation", label: "CEUs & Webinars" },
                 { id: "reports", icon: "chartBar", label: "Reports & Metrics" },
@@ -2869,29 +2892,6 @@ export default function StaffHub() {
                       </div>
                       <span className="sf-dir-badge" style={{ background: row.badgeBg, color: row.badgeColor }}>{row.badge}</span>
                       <div className="sf-dir-cta">{row.cta}</div>
-                    </div>
-                  ))}
-                </div>
-              </div>
-
-              {/* CORE PIPELINE VISUALIZATION */}
-              <div className="sf-pipeline-card">
-                <span className="sf-pipeline-badge">CORE PIPELINE</span>
-                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 18, flexWrap: "wrap", gap: 10 }}>
-                  <div>
-                    <div className="tt-card-title">Candidate Pipeline</div>
-                    <div className="tt-card-sub">All candidates on the platform · each box shows how many have completed that stage · Click any stage to drill down</div>
-                  </div>
-                  <span className="tt-card-link" onClick={() => setActiveModal("kanban")}>Open Full Kanban →</span>
-                </div>
-
-                {/* 7 STAGE CARDS - real, from dashData.pipeline (staff.js
-                    GET /dashboard), each a genuine completedStages count */}
-                <div className="sf-pipeline-stages">
-                  {(dashData?.pipeline || []).map((stg, idx) => (
-                    <div key={idx} className={`sf-pipe-stage${stg.isPlaced ? " placed" : ""}`} title={stg.hint || stg.stage} onClick={() => setActiveModal("kanban")}>
-                      <div className="sf-pipe-num">{stg.count}</div>
-                      <div className="sf-pipe-label">{stg.stage}</div>
                     </div>
                   ))}
                 </div>
@@ -3474,7 +3474,7 @@ export default function StaffHub() {
                               .slice(0, 2)
                               .join("")
                               .toUpperCase();
-                            const stages = c.completedStages || [];
+                            const stages = c.displayStages || c.completedStages || [];
                             const score = c.stage4?.score || c.stage4?.foundationScore || null;
                             const m = c.applicationMetrics || {
                               total: c.applicationsCount || 0,
@@ -3773,25 +3773,25 @@ export default function StaffHub() {
                       id: "stg_1_2",
                       title: "1. Sourced & Aadhaar",
                       color: "#64748B",
-                      items: filteredCandidates.filter((c) => (c.completedStages || []).length <= 2 && !c.isVerified),
+                      items: filteredCandidates.filter((c) => (c.displayStages || c.completedStages || []).length <= 2 && !c.isVerified),
                     },
                     {
                       id: "stg_3",
                       title: "2. Training & AAPC Cert",
                       color: "#2563EB",
-                      items: filteredCandidates.filter((c) => (c.completedStages || []).includes(3) && (c.completedStages || []).length < 4 && !c.isVerified),
+                      items: filteredCandidates.filter((c) => (c.displayStages || c.completedStages || []).includes(3) && (c.displayStages || c.completedStages || []).length < 4 && !c.isVerified),
                     },
                     {
                       id: "stg_4_5",
                       title: "3. Proctored Assessment",
                       color: "#7C3AED",
-                      items: filteredCandidates.filter((c) => ((c.completedStages || []).includes(4) || (c.completedStages || []).includes(5)) && (c.completedStages || []).length < 6 && !c.isVerified),
+                      items: filteredCandidates.filter((c) => ((c.displayStages || c.completedStages || []).includes(4) || (c.displayStages || c.completedStages || []).includes(5)) && (c.displayStages || c.completedStages || []).length < 6 && !c.isVerified),
                     },
                     {
                       id: "stg_6_7",
                       title: "4. Ready for Gold Audit",
                       color: "#D97706",
-                      items: filteredCandidates.filter((c) => (c.completedStages || []).length >= 6 && !c.isVerified),
+                      items: filteredCandidates.filter((c) => (c.displayStages || c.completedStages || []).length >= 6 && !c.isVerified),
                     },
                     {
                       id: "stg_8_placed",
@@ -3850,7 +3850,7 @@ export default function StaffHub() {
                                       </span>
                                     )}
                                     <span style={{ fontSize: 9.5, fontWeight: 700, padding: "2px 6px", borderRadius: 4, background: "var(--st-table-header-bg, #F1F5F9)", color: "var(--st-text-muted, #64748B)" }}>
-                                      Stage {(c.completedStages || []).length}/8
+                                      Stage {(c.displayStages || c.completedStages || []).length}/8
                                     </span>
                                   </div>
 
@@ -3887,7 +3887,7 @@ export default function StaffHub() {
                         .slice(0, 2)
                         .join("")
                         .toUpperCase();
-                      const stages = c.completedStages || [];
+                      const stages = c.displayStages || c.completedStages || [];
                       const score = c.stage4?.score || c.stage4?.foundationScore || null;
                       const m = c.applicationMetrics || {};
 
@@ -5994,24 +5994,6 @@ export default function StaffHub() {
               { stage: "Placed", count: 0, isPlaced: true },
             ];
 
-            // Filtered audit activity entries
-            const filteredActivities = activityEntries.filter((act) => {
-              if (crmActionFilter !== "all") {
-                if (crmActionFilter === "candidate" && !act.action?.includes("candidate") && act.targetType !== "Candidate") return false;
-                if (crmActionFilter === "company" && !act.action?.includes("company") && act.targetType !== "Company" && !act.action?.includes("kyc")) return false;
-                if (crmActionFilter === "plan" && !act.action?.includes("plan")) return false;
-                if (crmActionFilter === "video" && !act.action?.includes("video")) return false;
-                if (crmActionFilter === "cert" && !act.action?.includes("cert")) return false;
-              }
-              if (crmSearch.trim()) {
-                const q = crmSearch.trim().toLowerCase();
-                const staffMatch = (act.staffName || "").toLowerCase().includes(q);
-                const summaryMatch = (act.summary || "").toLowerCase().includes(q);
-                const actionMatch = (act.action || "").toLowerCase().includes(q);
-                if (!staffMatch && !summaryMatch && !actionMatch) return false;
-              }
-              return true;
-            });
 
             return (
               <div className="tt-content">
@@ -6025,7 +6007,6 @@ export default function StaffHub() {
                       <StatPill count={totalRecords} label="TOTAL CRM RECORDS" tone="pending" />
                       <StatPill count={verifiedCands} label="CANDIDATES VERIFIED" tone="good" />
                       <StatPill count={verifiedComps} label="COMPANIES VERIFIED" tone="good" />
-                      <StatPill count={activityEntries.length} label="AUDIT EVENTS" tone="pending" />
                     </>
                   }
                 />
@@ -6199,146 +6180,6 @@ export default function StaffHub() {
                   </div>
                 </div>
 
-                {/* LIVE AUDIT LOG & CRM ACTIVITY TRAIL */}
-                <div className="tt-card" style={{ marginTop: 20 }}>
-                  <div className="tt-card-head" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 14, borderBottom: "1px solid var(--border-light, #E2E8F0)", paddingBottom: 14, marginBottom: 14 }}>
-                    <div>
-                      <div className="tt-card-title" style={{ fontSize: 16, fontWeight: 700, color: "var(--navy, #0A1F3D)" }}>
-                        Platform Operations Audit Trail
-                      </div>
-                      <div className="tt-card-sub" style={{ fontSize: 12, color: "var(--text-muted, #4A5568)" }}>
-                        Immutable chronological record of staff verifications, plan modifications, and entity status transitions
-                      </div>
-                    </div>
-                    <button
-                      type="button"
-                      className="sf-action-btn outline"
-                      style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 12, padding: "6px 12px" }}
-                      onClick={() => fetchActivityLog(1)}
-                      disabled={activityLoading}
-                    >
-                      <><i className="fa-solid fa-arrows-rotate" style={{ marginRight: 6 }}></i> {activityLoading ? "Refreshing..." : "Refresh Audit Log"}</>
-                    </button>
-                  </div>
-
-                  {/* Filters bar */}
-                  <div style={{ display: "flex", gap: 12, flexWrap: "wrap", marginBottom: 14 }}>
-                    <div style={{ flex: 1, minWidth: 220, position: "relative" }}>
-                      <input
-                        type="text"
-                        placeholder="Search audit trail by staff name, action, or summary..."
-                        value={crmSearch}
-                        onChange={(e) => setCrmSearch(e.target.value)}
-                        className="sf-search-input"
-                        style={{ width: "100%", padding: "8px 12px 8px 32px", fontSize: 13, border: "1px solid var(--border-light, #E2E8F0)", borderRadius: 8 }}
-                      />
-                      <i className="fa-solid fa-magnifying-glass" style={{ position: "absolute", left: 10, top: 12, color: "var(--text-muted, #4A5568)" }}></i>
-                    </div>
-                    <select
-                      value={crmActionFilter}
-                      onChange={(e) => setCrmActionFilter(e.target.value)}
-                      style={{ padding: "8px 12px", borderRadius: 8, border: "1px solid var(--border-light, #E2E8F0)", fontSize: 13, background: "#fff", color: "var(--navy, #0A1F3D)", fontWeight: 600 }}
-                    >
-                      <option value="all">All Audit Actions</option>
-                      <option value="candidate">Candidate Verifications</option>
-                      <option value="company">Company KYC Audits</option>
-                      <option value="plan">Plan & Billing Changes</option>
-                      <option value="video">Video Reviews</option>
-                      <option value="cert">Certification Audits</option>
-                    </select>
-                  </div>
-
-                  {/* Audit Trail Table */}
-                  <div className="sf-table-wrap" style={{ maxHeight: 460, overflowY: "auto" }}>
-                    <table className="staff-table" style={{ width: "100%", borderCollapse: "collapse" }}>
-                      <thead>
-                        <tr style={{ background: "#F8FAFC", borderBottom: "1px solid var(--border-light, #E2E8F0)" }}>
-                          <th style={{ padding: "10px 14px", textAlign: "left", fontSize: 11.5, fontWeight: 700, color: "#64748B", textTransform: "uppercase" }}>Timestamp</th>
-                          <th style={{ padding: "10px 14px", textAlign: "left", fontSize: 11.5, fontWeight: 700, color: "#64748B", textTransform: "uppercase" }}>Staff Auditor</th>
-                          <th style={{ padding: "10px 14px", textAlign: "left", fontSize: 11.5, fontWeight: 700, color: "#64748B", textTransform: "uppercase" }}>Action Type</th>
-                          <th style={{ padding: "10px 14px", textAlign: "left", fontSize: 11.5, fontWeight: 700, color: "#64748B", textTransform: "uppercase" }}>Target Entity</th>
-                          <th style={{ padding: "10px 14px", textAlign: "left", fontSize: 11.5, fontWeight: 700, color: "#64748B", textTransform: "uppercase" }}>Summary & Details</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {activityLoading ? (
-                          <tr><td colSpan={5} style={{ textAlign: "center", padding: 30, color: "var(--text-muted, #4A5568)" }}>Loading audit records...</td></tr>
-                        ) : filteredActivities.length === 0 ? (
-                          <tr><td colSpan={5} style={{ textAlign: "center", padding: 30, color: "var(--text-muted, #4A5568)" }}>No audit activity records matched the filter criteria.</td></tr>
-                        ) : (
-                          filteredActivities.map((act) => {
-                            const actionColor = act.action?.includes("reject")
-                              ? { bg: "#FEE2E2", text: "#991B1B" }
-                              : act.action?.includes("plan")
-                              ? { bg: "#FEF3C7", text: "#92400E" }
-                              : act.action?.includes("company")
-                              ? { bg: "#E0E7FF", text: "#3730A3" }
-                              : { bg: "#DCFCE7", text: "#166534" };
-
-                            return (
-                              <tr key={act._id} style={{ borderBottom: "1px solid #F1F5F9" }}>
-                                <td style={{ padding: "10px 14px", fontSize: 12, color: "#64748B", whiteSpace: "nowrap" }}>
-                                  {act.createdAt ? new Date(act.createdAt).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" }) : "—"}
-                                </td>
-                                <td style={{ padding: "10px 14px" }}>
-                                  <div style={{ display: "flex", alignItems: "center", gap: 7 }}>
-                                    <span style={{ width: 24, height: 24, borderRadius: "50%", background: "#0A1F3D", color: "#E5A82E", display: "inline-flex", alignItems: "center", justifyContent: "center", fontSize: 10, fontWeight: 700 }}>
-                                      {(act.staffName || "S").slice(0, 2).toUpperCase()}
-                                    </span>
-                                    <div>
-                                      <div style={{ fontSize: 12.5, fontWeight: 700, color: "var(--navy, #0A1F3D)" }}>{act.staffName || "Staff Admin"}</div>
-                                      {act.staffEmail && <div style={{ fontSize: 10.5, color: "#94A3B8" }}>{act.staffEmail}</div>}
-                                    </div>
-                                  </div>
-                                </td>
-                                <td style={{ padding: "10px 14px" }}>
-                                  <span style={{ fontSize: 10.5, fontWeight: 700, textTransform: "uppercase", padding: "3px 8px", borderRadius: 6, background: actionColor.bg, color: actionColor.text }}>
-                                    {act.action?.replace(/_/g, " ") || "AUDIT EVENT"}
-                                  </span>
-                                </td>
-                                <td style={{ padding: "10px 14px", fontSize: 12, fontWeight: 600, color: "#334155" }}>
-                                  {act.targetType ? `${act.targetType} #${(act.targetId || "").slice(-6)}` : "System"}
-                                </td>
-                                <td style={{ padding: "10px 14px", fontSize: 12.5, color: "#1E293B", maxWidth: 360 }}>
-                                  {act.summary || "Action logged by staff."}
-                                </td>
-                              </tr>
-                            );
-                          })
-                        )}
-                      </tbody>
-                    </table>
-                  </div>
-
-                  {/* Pagination bar */}
-                  {activityTotalPages > 1 && (
-                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginTop: 14, paddingTop: 10, borderTop: "1px solid #F1F5F9" }}>
-                      <span style={{ fontSize: 12, color: "var(--text-muted, #4A5568)" }}>
-                        Page {activityPage} of {activityTotalPages}
-                      </span>
-                      <div style={{ display: "flex", gap: 8 }}>
-                        <button
-                          type="button"
-                          className="sf-action-btn outline"
-                          disabled={activityPage <= 1 || activityLoading}
-                          onClick={() => fetchActivityLog(activityPage - 1)}
-                          style={{ padding: "4px 10px", fontSize: 11.5 }}
-                        >
-                          ← Previous
-                        </button>
-                        <button
-                          type="button"
-                          className="sf-action-btn outline"
-                          disabled={activityPage >= activityTotalPages || activityLoading}
-                          onClick={() => fetchActivityLog(activityPage + 1)}
-                          style={{ padding: "4px 10px", fontSize: 11.5 }}
-                        >
-                          Next →
-                        </button>
-                      </div>
-                    </div>
-                  )}
-                </div>
               </div>
             );
           })()}
@@ -6676,7 +6517,7 @@ export default function StaffHub() {
                                       </span>
                                     ) : (
                                       <span style={{ display: "inline-flex", alignItems: "center", gap: 5, background: "#EFF6FF", color: "#1E40AF", padding: "3px 8px", borderRadius: 6, fontSize: 11, fontWeight: 700 }}>
-                                        Stage {(cand.completedStages || []).length}/8 Complete
+                                        Stage {(cand.displayStages || cand.completedStages || []).length}/8 Complete
                                       </span>
                                     )}
                                   </td>
@@ -6918,9 +6759,25 @@ export default function StaffHub() {
                     ))}
                   </div>
                 )}
+
+                {/* MAPPING ENGINE: manual match approval / override for candidate -> company shortlists */}
+                {activeNav === "dept_mapping_engine" && <MappingEnginePanel getAuthHeader={getAuthHeader} showToast={showToast} />}
               </div>
             );
           })()}
+
+          {/* DAILY CANDIDATE UPDATES: company-wise final discussions and offers per day, by Talentera point of contact */}
+          {activeNav === "daily_updates" && (
+            <div className="tt-content">
+              <QueuePageHeader
+                icon={<i className="fa-solid fa-calendar-day" style={{ color: "#5B21B6" }}></i>}
+                accent="#5B21B6"
+                title="Daily Candidate Updates"
+                subtitle="Company-wise view of candidates attending final discussions and receiving offers each day, for the companies you handle as Talentera point of contact."
+              />
+              <DailyUpdatesPanel getAuthHeader={getAuthHeader} showToast={showToast} />
+            </div>
+          )}
 
           {/* TAB MODULE 2: KYC VERIFICATION */}
           {activeNav === "kyc" && (
@@ -6930,15 +6787,17 @@ export default function StaffHub() {
                 accent="var(--navy, #0A1F3D)"
                 title="KYC Verification"
                 subtitle={
-                  kycQueueType === "academy"
+                  kycQueueType === "college"
+                    ? "Review the colleges registered with Talentera: profile, KYC verification, student batches, departments and placements."
+                    : kycQueueType === "academy"
                     ? "Audit institutional registration, GSTIN, PAN, and KYC certificates submitted by partner academies before granting the Verified Partner tier."
                     : "Audit business registration, GSTIN, PAN, and KYC certificates submitted by employer accounts before granting the Gold Trust Badge."
                 }
                 pills={
                   <>
-                    <StatPill count={kycQueueType === "academy" ? academyKycCounts.pending : kycCounts.pending} label="PENDING" tone="pending" />
-                    <StatPill count={kycQueueType === "academy" ? academyKycCounts.verified : kycCounts.verified} label="VERIFIED" tone="good" />
-                    <StatPill count={kycQueueType === "academy" ? academyKycCounts.rejected : kycCounts.rejected} label="REJECTED" tone="bad" />
+                    <StatPill count={kycQueueType === "college" ? collegeKycCounts.pending : kycQueueType === "academy" ? academyKycCounts.pending : kycCounts.pending} label="PENDING" tone="pending" />
+                    <StatPill count={kycQueueType === "college" ? collegeKycCounts.verified : kycQueueType === "academy" ? academyKycCounts.verified : kycCounts.verified} label="VERIFIED" tone="good" />
+                    <StatPill count={kycQueueType === "college" ? collegeKycCounts.rejected : kycQueueType === "academy" ? academyKycCounts.rejected : kycCounts.rejected} label="REJECTED" tone="bad" />
                   </>
                 }
               />
@@ -7007,7 +6866,43 @@ export default function StaffHub() {
                     {academyKycCounts.pending}
                   </span>
                 </button>
+                <button
+                  type="button"
+                  onClick={() => { setKycQueueType("college"); fetchColleges(); }}
+                  style={{
+                    display: "flex",
+                    alignItems: "center",
+                    gap: 8,
+                    padding: "10px 18px",
+                    borderRadius: 10,
+                    border: kycQueueType === "college" ? "1px solid var(--navy, #0A1F3D)" : "1px solid #E2E8F0",
+                    background: kycQueueType === "college" ? "var(--navy, #0A1F3D)" : "#fff",
+                    color: kycQueueType === "college" ? "#fff" : "#475569",
+                    fontWeight: 800,
+                    fontSize: 13,
+                    cursor: "pointer",
+                  }}
+                >
+                  <i className="fa-solid fa-school"></i> College KYC
+                  <span
+                    style={{
+                      fontSize: 10,
+                      fontWeight: 800,
+                      padding: "1px 7px",
+                      borderRadius: 999,
+                      background: kycQueueType === "college" ? "rgba(255,255,255,0.18)" : "#EEF2F7",
+                      color: kycQueueType === "college" ? "#fff" : "var(--navy, #0A1F3D)",
+                    }}
+                  >
+                    {collegeKycCounts.pending}
+                  </span>
+                </button>
               </div>
+
+              {/* COLLEGE KYC - colleges registered with Talentera; opens a detail view with 5 sections */}
+              {kycQueueType === "college" && (
+                <CollegeKycPanel colleges={collegesList} loading={collegesLoading} getAuthHeader={getAuthHeader} onVerify={updateCollegeStatus} />
+              )}
 
               {/* ACADEMY KYC QUEUE - simple list; opens the existing Academy detail
                   modal (KYC tab) for the full audit + approve/reject workflow. */}
@@ -9113,28 +9008,175 @@ export default function StaffHub() {
           )}
 
           {/* TAB MODULE 7: ACTIVITY LOG */}
-          {activeNav === "activity" && (
+          {activeNav === "activity" && (() => {
+            // Filtered audit activity entries
+            const filteredActivities = activityEntries.filter((act) => {
+              if (crmActionFilter !== "all") {
+                if (crmActionFilter === "candidate" && !act.action?.includes("candidate") && act.targetType !== "Candidate") return false;
+                if (crmActionFilter === "company" && !act.action?.includes("company") && act.targetType !== "Company" && !act.action?.includes("kyc")) return false;
+                if (crmActionFilter === "plan" && !act.action?.includes("plan")) return false;
+                if (crmActionFilter === "video" && !act.action?.includes("video")) return false;
+                if (crmActionFilter === "cert" && !act.action?.includes("cert")) return false;
+              }
+              if (crmSearch.trim()) {
+                const q = crmSearch.trim().toLowerCase();
+                const staffMatch = (act.staffName || "").toLowerCase().includes(q);
+                const summaryMatch = (act.summary || "").toLowerCase().includes(q);
+                const actionMatch = (act.action || "").toLowerCase().includes(q);
+                if (!staffMatch && !summaryMatch && !actionMatch) return false;
+              }
+              return true;
+            });
+            return (
             <div className="tt-content">
               <QueuePageHeader
                 icon={<i className="fa-solid fa-clipboard-list" style={{ color: "#4B5563" }}></i>}
                 accent="#4B5563"
-                title="Staff Audit Trail & Activity Log"
-                subtitle="Immutable log of staff actions, approvals, and candidate status updates."
+                title="Activity Log"
+                subtitle="Platform operations audit trail: staff verifications, plan changes and entity status transitions."
               />
-              <div style={{ background: "#fff", padding: 24, borderRadius: 16, border: "1px solid var(--border-light, #E2E8F0)" }}>
-                {activityLoading ? <p>Loading log...</p> : (
-                  <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-                    {activityEntries.map((act) => (
-                      <div key={act._id} style={{ padding: 10, background: "#F8FAFC", borderRadius: 8, borderLeft: "3px solid #3B82F6" }}>
-                        <strong style={{ fontSize: 12 }}>{act.staffName}</strong>: {act.summary}
-                        <div style={{ fontSize: 10, color: "#94A3B8", marginTop: 2 }}>{new Date(act.createdAt).toLocaleString()}</div>
+                <div className="tt-card" style={{ marginTop: 0 }}>
+                  <div className="tt-card-head" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 14, borderBottom: "1px solid var(--border-light, #E2E8F0)", paddingBottom: 14, marginBottom: 14 }}>
+                    <div>
+                      <div className="tt-card-title" style={{ fontSize: 16, fontWeight: 700, color: "var(--navy, #0A1F3D)" }}>
+                        Platform Operations Audit Trail
                       </div>
-                    ))}
+                      <div className="tt-card-sub" style={{ fontSize: 12, color: "var(--text-muted, #4A5568)" }}>
+                        Immutable chronological record of staff verifications, plan modifications, and entity status transitions
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      className="sf-action-btn outline"
+                      style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 12, padding: "6px 12px" }}
+                      onClick={() => fetchActivityLog(1)}
+                      disabled={activityLoading}
+                    >
+                      <><i className="fa-solid fa-arrows-rotate" style={{ marginRight: 6 }}></i> {activityLoading ? "Refreshing..." : "Refresh Audit Log"}</>
+                    </button>
                   </div>
-                )}
-              </div>
+
+                  {/* Filters bar */}
+                  <div style={{ display: "flex", gap: 12, flexWrap: "wrap", marginBottom: 14 }}>
+                    <div style={{ flex: 1, minWidth: 220, position: "relative" }}>
+                      <input
+                        type="text"
+                        placeholder="Search audit trail by staff name, action, or summary..."
+                        value={crmSearch}
+                        onChange={(e) => setCrmSearch(e.target.value)}
+                        className="sf-search-input"
+                        style={{ width: "100%", padding: "8px 12px 8px 32px", fontSize: 13, border: "1px solid var(--border-light, #E2E8F0)", borderRadius: 8 }}
+                      />
+                      <i className="fa-solid fa-magnifying-glass" style={{ position: "absolute", left: 10, top: 12, color: "var(--text-muted, #4A5568)" }}></i>
+                    </div>
+                    <select
+                      value={crmActionFilter}
+                      onChange={(e) => setCrmActionFilter(e.target.value)}
+                      style={{ padding: "8px 12px", borderRadius: 8, border: "1px solid var(--border-light, #E2E8F0)", fontSize: 13, background: "#fff", color: "var(--navy, #0A1F3D)", fontWeight: 600 }}
+                    >
+                      <option value="all">All Audit Actions</option>
+                      <option value="candidate">Candidate Verifications</option>
+                      <option value="company">Company KYC Audits</option>
+                      <option value="plan">Plan & Billing Changes</option>
+                      <option value="video">Video Reviews</option>
+                      <option value="cert">Certification Audits</option>
+                    </select>
+                  </div>
+
+                  {/* Audit Trail Table */}
+                  <div className="sf-table-wrap" style={{ maxHeight: 460, overflowY: "auto" }}>
+                    <table className="staff-table" style={{ width: "100%", borderCollapse: "collapse" }}>
+                      <thead>
+                        <tr style={{ background: "#F8FAFC", borderBottom: "1px solid var(--border-light, #E2E8F0)" }}>
+                          <th style={{ padding: "10px 14px", textAlign: "left", fontSize: 11.5, fontWeight: 700, color: "#64748B", textTransform: "uppercase" }}>Timestamp</th>
+                          <th style={{ padding: "10px 14px", textAlign: "left", fontSize: 11.5, fontWeight: 700, color: "#64748B", textTransform: "uppercase" }}>Staff Auditor</th>
+                          <th style={{ padding: "10px 14px", textAlign: "left", fontSize: 11.5, fontWeight: 700, color: "#64748B", textTransform: "uppercase" }}>Action Type</th>
+                          <th style={{ padding: "10px 14px", textAlign: "left", fontSize: 11.5, fontWeight: 700, color: "#64748B", textTransform: "uppercase" }}>Target Entity</th>
+                          <th style={{ padding: "10px 14px", textAlign: "left", fontSize: 11.5, fontWeight: 700, color: "#64748B", textTransform: "uppercase" }}>Summary & Details</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {activityLoading ? (
+                          <tr><td colSpan={5} style={{ textAlign: "center", padding: 30, color: "var(--text-muted, #4A5568)" }}>Loading audit records...</td></tr>
+                        ) : filteredActivities.length === 0 ? (
+                          <tr><td colSpan={5} style={{ textAlign: "center", padding: 30, color: "var(--text-muted, #4A5568)" }}>No audit activity records matched the filter criteria.</td></tr>
+                        ) : (
+                          filteredActivities.map((act) => {
+                            const actionColor = act.action?.includes("reject")
+                              ? { bg: "#FEE2E2", text: "#991B1B" }
+                              : act.action?.includes("plan")
+                              ? { bg: "#FEF3C7", text: "#92400E" }
+                              : act.action?.includes("company")
+                              ? { bg: "#E0E7FF", text: "#3730A3" }
+                              : { bg: "#DCFCE7", text: "#166534" };
+
+                            return (
+                              <tr key={act._id} style={{ borderBottom: "1px solid #F1F5F9" }}>
+                                <td style={{ padding: "10px 14px", fontSize: 12, color: "#64748B", whiteSpace: "nowrap" }}>
+                                  {act.createdAt ? new Date(act.createdAt).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" }) : "—"}
+                                </td>
+                                <td style={{ padding: "10px 14px" }}>
+                                  <div style={{ display: "flex", alignItems: "center", gap: 7 }}>
+                                    <span style={{ width: 24, height: 24, borderRadius: "50%", background: "#0A1F3D", color: "#E5A82E", display: "inline-flex", alignItems: "center", justifyContent: "center", fontSize: 10, fontWeight: 700 }}>
+                                      {(act.staffName || "S").slice(0, 2).toUpperCase()}
+                                    </span>
+                                    <div>
+                                      <div style={{ fontSize: 12.5, fontWeight: 700, color: "var(--navy, #0A1F3D)" }}>{act.staffName || "Staff Admin"}</div>
+                                      {act.staffEmail && <div style={{ fontSize: 10.5, color: "#94A3B8" }}>{act.staffEmail}</div>}
+                                    </div>
+                                  </div>
+                                </td>
+                                <td style={{ padding: "10px 14px" }}>
+                                  <span style={{ fontSize: 10.5, fontWeight: 700, textTransform: "uppercase", padding: "3px 8px", borderRadius: 6, background: actionColor.bg, color: actionColor.text }}>
+                                    {act.action?.replace(/_/g, " ") || "AUDIT EVENT"}
+                                  </span>
+                                </td>
+                                <td style={{ padding: "10px 14px", fontSize: 12, fontWeight: 600, color: "#334155" }}>
+                                  {act.targetType ? `${act.targetType} #${(act.targetId || "").slice(-6)}` : "System"}
+                                </td>
+                                <td style={{ padding: "10px 14px", fontSize: 12.5, color: "#1E293B", maxWidth: 360 }}>
+                                  {act.summary || "Action logged by staff."}
+                                </td>
+                              </tr>
+                            );
+                          })
+                        )}
+                      </tbody>
+                    </table>
+                  </div>
+
+                  {/* Pagination bar */}
+                  {activityTotalPages > 1 && (
+                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginTop: 14, paddingTop: 10, borderTop: "1px solid #F1F5F9" }}>
+                      <span style={{ fontSize: 12, color: "var(--text-muted, #4A5568)" }}>
+                        Page {activityPage} of {activityTotalPages}
+                      </span>
+                      <div style={{ display: "flex", gap: 8 }}>
+                        <button
+                          type="button"
+                          className="sf-action-btn outline"
+                          disabled={activityPage <= 1 || activityLoading}
+                          onClick={() => fetchActivityLog(activityPage - 1)}
+                          style={{ padding: "4px 10px", fontSize: 11.5 }}
+                        >
+                          ← Previous
+                        </button>
+                        <button
+                          type="button"
+                          className="sf-action-btn outline"
+                          disabled={activityPage >= activityTotalPages || activityLoading}
+                          onClick={() => fetchActivityLog(activityPage + 1)}
+                          style={{ padding: "4px 10px", fontSize: 11.5 }}
+                        >
+                          Next →
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </div>
             </div>
-          )}
+            );
+          })()}
 
           </main>
         </div>

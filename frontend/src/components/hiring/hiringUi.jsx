@@ -1,4 +1,5 @@
 import React from "react";
+import { createPortal } from "react-dom";
 import "../../styles/companyMain.css";
 
 export const STAGE_META = {
@@ -71,17 +72,22 @@ export function Field({ label, children, style }) {
 }
 
 export function Modal({ title, onClose, children, width = 560 }) {
-  return (
-    <div className="hx-overlay" onClick={onClose}>
+  const close = (e) => {
+    if (e && typeof e.stopPropagation === "function") e.stopPropagation();
+    if (onClose) onClose(e);
+  };
+  const node = (
+    <div className="hx-overlay" onClick={close}>
       <div className="hx-modal" style={{ maxWidth: width }} onClick={(e) => e.stopPropagation()}>
         <div className="hx-modal-head">
           <h3>{title}</h3>
-          <button type="button" onClick={onClose} aria-label="Close"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round"><path d="M18 6 6 18M6 6l12 12" /></svg></button>
+          <button type="button" onClick={close} aria-label="Close"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round"><path d="M18 6 6 18M6 6l12 12" /></svg></button>
         </div>
         {children}
       </div>
     </div>
   );
+  return typeof document !== "undefined" ? createPortal(node, document.body) : node;
 }
 
 export function Table({ head, children, empty }) {

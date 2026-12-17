@@ -156,14 +156,8 @@ export default function ForCompanies() {
           </p>
 
           <div className="fco-hero-ctas">
-            <Link to="/companies/register" className="fco-btn-gold" style={{ padding: "14px 32px", fontSize: 16 }}>
-              <i className="fa-solid fa-users" style={{ marginRight: 6 }} /> Browse Candidates →
-            </Link>
-            <Link to="/companies/jobs" className="fco-btn-outline" style={{ padding: "14px 28px", fontSize: 16 }}>
-              Post a Job / Requirement
-            </Link>
-            <Link to="/companies/register?tab=login" className="fco-btn-outline" style={{ padding: "14px 28px", fontSize: 16 }}>
-              Access Hiring Portal
+            <Link to="/companies/home" className="fco-btn-gold" style={{ padding: "14px 32px", fontSize: 16 }}>
+              <i className="fa-solid fa-building-columns" style={{ marginRight: 8 }} /> Open Company Dashboard →
             </Link>
           </div>
 
@@ -524,24 +518,12 @@ export default function ForCompanies() {
               </span>
             </div>
 
-            {/* Action Buttons */}
+            {/* Action Button */}
             <div className="fco-cta-actions">
-              <Link to="/companies/register" className="fco-cta-btn-primary">
-                <i className="fa-solid fa-users" />
-                <span>Browse Candidates</span>
+              <Link to="/companies/home" className="fco-cta-btn-primary">
+                <i className="fa-solid fa-building-columns" />
+                <span>Open Company Dashboard</span>
                 <i className="fa-solid fa-arrow-right fco-btn-arrow" />
-              </Link>
-              <Link to="/companies/jobs" className="fco-cta-btn-secondary">
-                <i className="fa-solid fa-briefcase" />
-                <span>Post a Job / Requirement</span>
-              </Link>
-            </div>
-
-            {/* Member Sign-in Row */}
-            <div className="fco-cta-login-row">
-              <span>Already registered as an employer?</span>
-              <Link to="/companies/register?tab=login" className="fco-cta-login-link">
-                Log in to Portal →
               </Link>
             </div>
 

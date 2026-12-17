@@ -227,3 +227,35 @@ describe("Placement with new statuses", () => {
     expect(res.status).toBe(400);
   });
 });
+
+describe("Academy Stage 2 assessment score for a student", () => {
+  test("awards +5 pts and verifies Stage 2 when academy sets score >= 80", async () => {
+    const doc = {
+      _id: "60d0fe4f5311236168a109fb",
+      email: "stu@example.com",
+      completedStages: [1],
+      stage1: { fullName: "Student A" },
+      stage2: { academyId, academyName: "Test Academy" },
+      markModified: jest.fn(),
+      save: jest.fn().mockResolvedValue(true),
+    };
+    Academy.findById = jest.fn().mockReturnValue(chain({ _id: academyId, name: "Test Academy" }));
+    StudentInvite.find = jest.fn().mockReturnValue(chain([]));
+    Candidate.findOne = jest.fn().mockResolvedValue(doc);
+    const res = await auth(request(app).put(`/api/academy/students/${doc._id}/academy-score`)).send({ academyAssessmentScore: 85 });
+    expect(res.status).toBe(200);
+    expect(res.body.academyAssessmentScore).toBe(85);
+    expect(res.body.pointsAwarded).toBe(5);
+    expect(doc.stage2.verified).toBe(true);
+    expect(doc.completedStages).toContain(2);
+  });
+
+  test("rejects out-of-range academy score", async () => {
+    const doc = { _id: "60d0fe4f5311236168a109fb", stage2: { academyId } };
+    Academy.findById = jest.fn().mockReturnValue(chain({ _id: academyId, name: "Test Academy" }));
+    StudentInvite.find = jest.fn().mockReturnValue(chain([]));
+    Candidate.findOne = jest.fn().mockResolvedValue(doc);
+    const res = await auth(request(app).put(`/api/academy/students/${doc._id}/academy-score`)).send({ academyAssessmentScore: 140 });
+    expect(res.status).toBe(400);
+  });
+});

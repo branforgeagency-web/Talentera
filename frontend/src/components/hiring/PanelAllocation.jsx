@@ -26,7 +26,7 @@ function AllocateByCount({ members, candidates, run }) {
       <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
         <select value={job} onChange={(e) => setJob(e.target.value)} style={field}><option value="">All job openings</option>{jobs.map(([id, t]) => <option key={id} value={id}>{t}</option>)}</select>
         <select value={round} onChange={(e) => setRound(e.target.value)} style={field}><option value="technical">Technical round</option><option value="hr">HR round</option></select>
-        <select value={memberId} onChange={(e) => setMemberId(e.target.value)} style={field}><option value="">Select panel member</option>{eligible.map((m) => <option key={m.id} value={m.id}>{m.name} ({m.assigned}/{m.interviewLimit || "∞"})</option>)}</select>
+        <select value={memberId} onChange={(e) => setMemberId(e.target.value)} style={field}><option value="">Select panel member</option>{eligible.map((m) => <option key={m.id} value={m.id}>{m.name}{m.email ? ` · ${m.email}` : ""} ({m.assigned}/{m.interviewLimit || "∞"})</option>)}</select>
         <input type="number" min="1" max={free.length} value={count} onChange={(e) => setCount(e.target.value)} placeholder={`Count (max ${free.length})`} style={{ ...field, width: 150 }} />
         <Btn disabled={!memberId || n < 1} onClick={go}>Allocate {n || ""} candidate{n === 1 ? "" : "s"}</Btn>
       </div>
@@ -149,7 +149,7 @@ export default function PanelAllocation() {
                       {(c.assignedMemberIds || []).map((id) => { const m = members.find((x) => x.id === id); return m ? <div key={id} style={{ marginBottom: 3 }}><Pill>{m.name}</Pill> <button type="button" disabled={busy} onClick={() => removeOne(c.id, id)} style={{ border: 0, background: "none", cursor: "pointer", color: "#B91C1C" }} title="Remove">×</button></div> : null; })}
                       <select disabled={busy} value="" onChange={(e) => ((c.assignedMemberIds || []).length ? addCo(c.id, e.target.value) : assign(c.id, e.target.value))} style={{ padding: "5px 8px", borderRadius: 8, border: "1px solid #CBD5E1", fontSize: 12.5 }}>
                         <option value="">{(c.assignedMemberIds || []).length ? "+ Add co-interviewer" : "Allocate to…"}</option>
-                        {members.filter((m) => m.active && !(c.assignedMemberIds || []).includes(m.id) && (!m.rounds.length || m.rounds.includes(c.stage))).map((m) => <option key={m.id} value={m.id}>{m.name} ({m.assigned}/{m.interviewLimit || "∞"})</option>)}
+                        {members.filter((m) => m.active && !(c.assignedMemberIds || []).includes(m.id) && (!m.rounds.length || m.rounds.includes(c.stage))).map((m) => <option key={m.id} value={m.id}>{m.name}{m.email ? ` · ${m.email}` : ""} ({m.assigned}/{m.interviewLimit || "∞"})</option>)}
                       </select>
                     </td>
                     <td style={td}>
