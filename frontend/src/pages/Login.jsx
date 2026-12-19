@@ -9,7 +9,7 @@ import { safeJson } from "../utils/safeJson.js";
 import { dashboardPathFor } from "../utils/candidateType.js";
 
 export default function Login() {
-  const { login } = useAuth();
+  const { login, demoLogin } = useAuth();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const redirectUrl = searchParams.get("redirect") || "/dashboard";
@@ -38,6 +38,19 @@ export default function Login() {
       navigate(searchParams.get("redirect") ? redirectUrl : dashboardPathFor(loggedIn));
     } catch (err) {
       setError(err.response?.data?.message || "Login failed. Please try again.");
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  async function handleDemoLogin() {
+    setError("");
+    setSubmitting(true);
+    try {
+      const loggedIn = await demoLogin();
+      navigate(searchParams.get("redirect") ? redirectUrl : dashboardPathFor(loggedIn));
+    } catch (err) {
+      setError(err.response?.data?.message || "Demo login failed. Please try again.");
     } finally {
       setSubmitting(false);
     }
@@ -88,6 +101,36 @@ export default function Login() {
           {submitting ? "Logging in…" : "Log In"}
         </button>
       </form>
+      <div style={{ display: "flex", alignItems: "center", gap: 10, margin: "18px 0 12px" }}>
+        <div style={{ flex: 1, height: 1, background: "rgba(255,255,255,0.12)" }} />
+        <span style={{ fontSize: 10, fontWeight: 800, color: "rgba(255,255,255,0.45)", letterSpacing: "0.08em" }}>OR</span>
+        <div style={{ flex: 1, height: 1, background: "rgba(255,255,255,0.12)" }} />
+      </div>
+      <button
+        type="button"
+        onClick={handleDemoLogin}
+        disabled={submitting}
+        style={{
+          width: "100%",
+          padding: "12px",
+          background: "rgba(229,168,46,0.12)",
+          color: "#E5A82E",
+          border: "1.5px dashed #E5A82E",
+          borderRadius: 10,
+          fontWeight: 800,
+          fontSize: 13,
+          cursor: submitting ? "not-allowed" : "pointer",
+          fontFamily: "inherit",
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "center",
+          gap: 8,
+          opacity: submitting ? 0.6 : 1,
+        }}
+        title="1-Click Instant Demo Access as Verified Candidate"
+      >
+        ⚡ Quick Demo Candidate Login →
+      </button>
       <ForgotPasswordModal
         open={showFp}
         onClose={() => setShowFp(false)}

@@ -503,10 +503,26 @@ export default function ExperiencedPassportWizard({ candidate, initialStage, onC
   const invalid = attempted ? computeMissing(active, data) : EMPTY_SET;
   const pct = Math.round((completed.length / STAGE_COUNT) * 100);
 
-  const goto = (n) => {
-    if (!unlocked(n)) { setNotice(tabs ? "That part is in your Career Passport registration. Edit it from My Profile." : `Complete Stage ${n - 1} first.`); return; }
+  const goto = (n, force = false) => {
+    if (!force && !unlocked(n)) { setNotice(tabs ? "That part is in your Career Passport registration. Edit it from My Profile." : `Complete Stage ${n - 1} first.`); return; }
     setErrors([]); setNotice(""); setAttempted(false); setActive(n);
     if (!tabs) topRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }); // embedded tabs stay where they are
+  };
+
+  const skipAndContinue = () => {
+    if (tabs) {
+      const nxt = tabs[tabIdx + 1];
+      if (nxt) {
+        goto(nxt, true);
+        setNotice(`Stage ${active} skipped for now. You can complete it anytime.`);
+      }
+      return;
+    }
+    if (active < STAGE_COUNT) {
+      const nxt = active + 1;
+      goto(nxt, true);
+      setNotice(`Stage ${active} skipped for now. You can complete it anytime.`);
+    }
   };
 
   const patch = (fn) => setForm((f) => { const next = { ...f, [active]: JSON.parse(JSON.stringify(f[active])) }; fn(next[active]); return next; });
@@ -2354,6 +2370,11 @@ export default function ExperiencedPassportWizard({ candidate, initialStage, onC
         <div className="xp-foot" style={docGate ? { opacity: 0.45, pointerEvents: "none" } : undefined}>
           <button type="button" className="xp-btn xp-ghost" disabled={tabs ? tabIdx <= 0 : active === 1} onClick={() => goto(tabs ? tabs[tabIdx - 1] : active - 1)}>← Previous</button>
           <div className="r">
+            {active < STAGE_COUNT && (!tabs || tabIdx < tabs.length - 1) && (
+              <button type="button" className="xp-btn xp-ghost" disabled={!!busy} onClick={skipAndContinue}>
+                Skip &amp; Continue →
+              </button>
+            )}
             {active < STAGE_COUNT && <button type="button" className="xp-btn xp-ghost" disabled={!!busy} onClick={() => save(true)}>{busy === "draft" ? "Saving…" : "Save Draft"}</button>}
             {active < STAGE_COUNT && (
               <button type="button" className="xp-btn xp-primary" disabled={!!busy} onClick={() => save(false)}>

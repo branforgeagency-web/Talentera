@@ -60,7 +60,7 @@ function PasswordInput({ value, onChange, placeholder, required, minLength, auto
 export default function CompanyRegister() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
-  const { register, login, company } = useCompanyAuth();
+  const { register, login, demoLogin, company } = useCompanyAuth();
 
   const [activeTab, setActiveTab] = useState(searchParams.get("tab") === "login" ? "login" : "register");
   const [step, setStep] = useState(1);
@@ -263,6 +263,19 @@ export default function CompanyRegister() {
       navigate("/companies/dashboard");
     } catch (err) {
       setError(err.response?.data?.message || err.message || "Invalid work email or password.");
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleDemoLogin = async () => {
+    setError("");
+    setSubmitting(true);
+    try {
+      await demoLogin();
+      navigate("/companies/dashboard");
+    } catch (err) {
+      setError(err.response?.data?.message || err.message || "Demo employer login failed.");
     } finally {
       setSubmitting(false);
     }
@@ -715,6 +728,38 @@ export default function CompanyRegister() {
 
                 <button type="submit" className="cauth-btn" disabled={submitting}>
                   {submitting ? "Signing In…" : "Sign in to Portal →"}
+                </button>
+
+                <div style={{ display: "flex", alignItems: "center", gap: 10, margin: "16px 0 12px" }}>
+                  <div style={{ flex: 1, height: 1, background: "#E2E8F0" }} />
+                  <span style={{ fontSize: 11, fontWeight: 800, color: "#94A3B8", letterSpacing: "0.08em" }}>OR</span>
+                  <div style={{ flex: 1, height: 1, background: "#E2E8F0" }} />
+                </div>
+
+                <button
+                  type="button"
+                  onClick={handleDemoLogin}
+                  disabled={submitting}
+                  style={{
+                    width: "100%",
+                    padding: "13px",
+                    background: "rgba(10,31,61,0.06)",
+                    color: "var(--navy)",
+                    fontSize: 13,
+                    fontWeight: 800,
+                    borderRadius: 10,
+                    border: "1.5px dashed var(--navy)",
+                    cursor: submitting ? "not-allowed" : "pointer",
+                    fontFamily: "inherit",
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "center",
+                    gap: 8,
+                    opacity: submitting ? 0.6 : 1,
+                  }}
+                  title="1-Click Instant Demo Access as Verified Employer (Access RCM Solutions)"
+                >
+                  ⚡ Quick Demo Employer Login →
                 </button>
 
                 <div style={{ textAlign: "center", marginTop: 18, fontSize: 13, color: "#64748B" }}>

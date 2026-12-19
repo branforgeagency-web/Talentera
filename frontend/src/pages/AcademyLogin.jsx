@@ -25,6 +25,28 @@ export default function AcademyLogin() {
     document.title = authMode === "signup" ? "Academy Sign Up | Talentera" : "Academy Login | Talentera";
   }, [authMode]);
 
+  async function handleDemoLogin() {
+    setError("");
+    setSuccessMsg("");
+    setLoading(true);
+    try {
+      const res = await fetch("/api/academy/demo-login", { method: "POST" });
+      const data = await safeJson(res);
+      if (res.ok && data.token) {
+        localStorage.setItem("talentera_academy_token", data.token);
+        localStorage.setItem("talentera_academy_info", JSON.stringify(data.academy));
+        localStorage.removeItem("talentera_coordinator_info");
+        navigate("/academy/dashboard");
+      } else {
+        setError(data.message || "Demo academy login failed.");
+      }
+    } catch (err) {
+      setError(err.message || "Demo academy login failed.");
+    } finally {
+      setLoading(false);
+    }
+  }
+
   async function handleSubmit(e) {
     e.preventDefault();
     setError("");
@@ -478,6 +500,38 @@ export default function AcademyLogin() {
               : "Log In"}
           </button>
         </form>
+
+        <div style={{ display: "flex", alignItems: "center", gap: 10, margin: "18px 0 12px" }}>
+          <div style={{ flex: 1, height: 1, background: "rgba(255,255,255,0.12)" }} />
+          <span style={{ fontSize: 10, fontWeight: 800, color: "rgba(255,255,255,0.45)", letterSpacing: "0.08em" }}>OR</span>
+          <div style={{ flex: 1, height: 1, background: "rgba(255,255,255,0.12)" }} />
+        </div>
+
+        <button
+          type="button"
+          onClick={handleDemoLogin}
+          disabled={loading}
+          style={{
+            width: "100%",
+            padding: "13px",
+            background: "rgba(229,168,46,0.12)",
+            color: "#E5A82E",
+            border: "1.5px dashed #E5A82E",
+            borderRadius: 10,
+            fontWeight: 800,
+            fontSize: 13,
+            cursor: loading ? "not-allowed" : "pointer",
+            fontFamily: "inherit",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            gap: 8,
+            opacity: loading ? 0.6 : 1,
+          }}
+          title="1-Click Instant Demo Access as Verified Academy Partner"
+        >
+          <Icon name="zap" gap />Quick Demo Academy Login →
+        </button>
       <ForgotPasswordModal
         open={showFp}
         onClose={() => setShowFp(false)}

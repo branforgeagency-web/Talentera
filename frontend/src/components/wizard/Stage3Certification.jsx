@@ -827,6 +827,19 @@ export default function Stage3Certification({ stage, existingData = {}, candidat
     }
   }
 
+  async function handleSkipStage3() {
+    setSaving(true);
+    try {
+      const res = await api.post("/candidate/stage/3/skip");
+      toast("Stage 03 skipped for now. Continuing →", "✓");
+      if (onSaved) onSaved(res.data, { advance: true, nextStage: isExperiencedCand ? 5 : 4 });
+    } catch (err) {
+      toast(err.response?.data?.message || "Could not skip Stage 03.", "!");
+    } finally {
+      setSaving(false);
+    }
+  }
+
   return (
     <div className="stage03-wrapper">
       <style>{`
@@ -2829,7 +2842,26 @@ export default function Stage3Certification({ stage, existingData = {}, candidat
               </div>
               <div><b>50 / 100</b> · Stage 03 in progress</div>
             </div>
-            <div className="s3-sticky-actions">
+            <div className="s3-sticky-actions" style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
+              <button
+                type="button"
+                onClick={handleSkipStage3}
+                disabled={saving}
+                style={{
+                  background: "transparent",
+                  color: "#475569",
+                  border: "1px solid #CBD5E1",
+                  borderRadius: 10,
+                  padding: "11px 16px",
+                  fontSize: 13,
+                  fontWeight: 700,
+                  cursor: saving ? "not-allowed" : "pointer",
+                  fontFamily: "inherit",
+                }}
+                title="Skip Stage 03 for now and continue"
+              >
+                Skip &amp; Continue →
+              </button>
               <button
                 type="button"
                 className="s3-action-btn"

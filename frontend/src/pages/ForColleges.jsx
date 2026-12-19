@@ -112,22 +112,29 @@ export default function ForColleges() {
   }
 
   // Handle Demo Login
-  function handleDemoLogin() {
-    localStorage.setItem("talentera_college_token", "demo_college_token_12345");
-    localStorage.setItem(
-      "talentera_college_info",
-      JSON.stringify({
-        name: "PSG Institute of Technology & Allied Health Sciences",
-        city: "Coimbatore",
-        state: "Tamil Nadu",
-        placementOfficerName: "Prof. S. Ranganathan",
-        placementOfficerEmail: "placement@demo-college.edu.in",
-        tier: "Gold RCM Center of Excellence",
-        verificationStatus: "VERIFIED",
-      })
-    );
-    toast("Logged in as Demo Placement Officer", "✓");
-    navigate("/college/dashboard");
+  async function handleDemoLogin() {
+    setError("");
+    setLoading(true);
+    try {
+      const res = await fetch("/api/college/demo-login", { method: "POST" });
+      const data = await safeJson(res);
+      if (res.ok && data.token) {
+        localStorage.setItem("talentera_college_token", data.token);
+        localStorage.setItem("talentera_college_info", JSON.stringify(data.college));
+        toast("Logged in as Demo Placement Officer", "✓");
+        navigate("/college/dashboard");
+      } else {
+        const msg = data.message || "Demo college login failed.";
+        setError(msg);
+        toast(msg, "!");
+      }
+    } catch (err) {
+      const msg = err.message || "Demo college login failed.";
+      setError(msg);
+      toast(msg, "!");
+    } finally {
+      setLoading(false);
+    }
   }
 
   // Handle Register

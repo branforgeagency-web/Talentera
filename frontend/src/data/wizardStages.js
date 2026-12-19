@@ -15,7 +15,7 @@
 // Matches backend/routes/candidate.js SKIPPABLE_STAGES exactly.
 // Stage 4 (Assessment), Stage 5 (Video Pitch), Stage 6 (Live Charts), and
 // Stage 7 (Resume) can be skipped for now and completed later when prepared.
-const SKIPPABLE_STAGE_NUMS = [4, 5, 6, 7];
+const SKIPPABLE_STAGE_NUMS = [1, 2, 3, 4, 5, 6, 7];
 
 const RAW_WIZARD_STAGES = [
   {

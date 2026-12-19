@@ -846,6 +846,19 @@ export default function Stage2Training({ stage, existingData = {}, candidate = {
     }
   }
 
+  async function handleSkipStage2() {
+    setSaving(true);
+    try {
+      const res = await api.post("/candidate/stage/2/skip");
+      toast("Stage 02 skipped for now. Moving to Stage 03 →", "✓");
+      if (onSaved) onSaved(res.data, { advance: true, nextStage: 3 });
+    } catch (err) {
+      toast(err.response?.data?.message || "Could not skip Stage 02.", "!");
+    } finally {
+      setSaving(false);
+    }
+  }
+
   return (
     <div className="stage02-wrapper">
       <style>{`
@@ -3190,7 +3203,26 @@ export default function Stage2Training({ stage, existingData = {}, candidate = {
               </div>
               <div><b>25 / 100</b> · Stage 02 in progress</div>
             </div>
-            <div className="s2-sticky-actions">
+            <div className="s2-sticky-actions" style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
+              <button
+                type="button"
+                onClick={handleSkipStage2}
+                disabled={saving}
+                style={{
+                  background: "transparent",
+                  color: "#475569",
+                  border: "1px solid #CBD5E1",
+                  borderRadius: 10,
+                  padding: "11px 16px",
+                  fontSize: 13,
+                  fontWeight: 700,
+                  cursor: saving ? "not-allowed" : "pointer",
+                  fontFamily: "inherit",
+                }}
+                title="Skip Stage 02 for now and continue to Stage 03"
+              >
+                Skip &amp; Continue →
+              </button>
               <button
                 type="button"
                 className="s2-action-btn"

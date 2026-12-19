@@ -1729,6 +1729,19 @@ export default function Stage1Aadhaar({ stage, existingData, candidate, onSaved 
     }
   };
 
+  const handleSkipStage1 = async () => {
+    setSaving(true);
+    try {
+      const res = await api.post("/candidate/stage/1/skip");
+      toast("Stage 01 skipped for now. Moving to Stage 02 →", "✓");
+      if (onSaved) onSaved(res.data, { advance: true, nextStage: 2 });
+    } catch (err) {
+      toast(err.response?.data?.message || "Could not skip Stage 01.", "!");
+    } finally {
+      setSaving(false);
+    }
+  };
+
   return (
     <div className="talentera-stage01-root">
       <style>{`
@@ -3675,7 +3688,26 @@ export default function Stage1Aadhaar({ stage, existingData, candidate, onSaved 
               </div>
               <div><b>15 / 100</b> · Stage 01 in progress</div>
             </div>
-            <div className="sticky-actions">
+            <div className="sticky-actions" style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
+              <button
+                type="button"
+                onClick={handleSkipStage1}
+                disabled={saving}
+                style={{
+                  background: "transparent",
+                  color: "#475569",
+                  border: "1px solid #CBD5E1",
+                  borderRadius: 10,
+                  padding: "11px 16px",
+                  fontSize: 13,
+                  fontWeight: 700,
+                  cursor: saving ? "not-allowed" : "pointer",
+                  fontFamily: "inherit",
+                }}
+                title="Skip Stage 01 for now and continue to Stage 02"
+              >
+                Skip &amp; Continue →
+              </button>
               <button
                 type="button"
                 className="action-btn"

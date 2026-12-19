@@ -281,6 +281,9 @@ function calculateVerificationScore(completedStages = [], candidate = null) {
       stageScores[1] = pts1;
       verifiedStages.push(1);
     } else if (stage === 2) {
+      if (candidate?.stage2?.skipped) {
+        continue; // skipped for now - no points until completed
+      }
       if (experienced) {
         const pts2 = scaleExperienced(2, getExperiencedStage2Points(candidate?.stage2 || {}));
         score += pts2;

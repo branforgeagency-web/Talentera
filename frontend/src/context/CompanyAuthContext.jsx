@@ -70,6 +70,14 @@ export function CompanyAuthProvider({ children }) {
     return res.data.company;
   }
 
+  async function demoLogin() {
+    const res = await companyApi.post("/company/auth/demo-login");
+    localStorage.setItem("talentera_company_token", res.data.token);
+    localStorage.setItem("talentera_company_info", JSON.stringify(res.data.company));
+    setCompany(res.data.company);
+    return res.data.company;
+  }
+
   function logout() {
     localStorage.removeItem("talentera_company_token");
     localStorage.removeItem("talentera_company_info");
@@ -102,6 +110,7 @@ export function CompanyAuthProvider({ children }) {
         loginStart,
         verifyLoginOtp,
         login,
+        demoLogin,
         logout,
         refreshCompany,
       }}

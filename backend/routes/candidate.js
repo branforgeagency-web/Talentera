@@ -71,11 +71,8 @@ const router = express.Router();
 router.use(requireAuth); // every route below requires a valid JWT
 
 const VALID_STAGES = [1, 2, 3, 4, 5, 6, 7, 8];
-// Stages the candidate is allowed to skip. Training (2) and Certification (3)
-// used to be skippable but are now mandatory, same as every other stage
-// except Build Resume (7) — matches frontend/src/data/wizardStages.js
-// SKIPPABLE_STAGE_NUMS exactly.
-const SKIPPABLE_STAGES = [4, 5, 6, 7];
+// Stages the candidate is allowed to skip. Matches frontend/src/data/wizardStages.js SKIPPABLE_STAGE_NUMS.
+const SKIPPABLE_STAGES = [1, 2, 3, 4, 5, 6, 7];
 
 // Self-trained = chose the self path, the "Non-Trained" level, or named a self-learning source instead of an academy.
 // Keep in sync with isSelfTrainedCandidate() in frontend/src/data/wizardStages.js.
@@ -1460,33 +1457,23 @@ router.put("/stage/:n", async (req, res) => {
   }
 });
 
-// POST /api/candidate/stage/:n/skip - skip-stage system (Stage 7 always, Stage 6 for self-trained)
+// POST /api/candidate/stage/:n/skip - skip-stage system (any stage 1-7 can be skipped for now)
 router.post("/stage/:n/skip", async (req, res) => {
   const stageNum = Number(req.params.n);
   const candidate = await Candidate.findById(req.candidateId);
   if (!candidate) return res.status(404).json({ message: "Not found." });
 
-  // Stages 5 (video), 6 (live charts) and 7 can be skipped by anyone - skipping just earns no points for that stage.
   const allowedSkip = SKIPPABLE_STAGES.includes(stageNum);
   if (!allowedSkip) {
-    if (stageNum === 6) {
-      return res.status(400).json({ message: "Live Charts is mandatory for academy-trained candidates. It is optional for self-trained candidates." });
-    }
     return res.status(400).json({ message: `Stage ${stageNum} cannot be skipped.` });
   }
 
-  if (stageNum > 1 && !candidate.completedStages.includes(1)) {
-    return res.status(400).json({ message: "You must complete and save Stage 1 (Identity & Basics) before skipping higher stages." });
-  }
-  // Freshers: Stages 1-3 (Identity, Training, Certification) are mandatory; only 4-7 may be skipped and filled in later.
-  if (!isExperiencedCandidate(candidate)) {
-    const missing = [2, 3].filter((n) => !candidate.completedStages.includes(n));
-    if (missing.length) {
-      return res.status(400).json({ message: `Complete Stage ${missing.join(" and Stage ")} before skipping later stages. Stages 1-3 are mandatory.` });
-    }
-  }
-
-  if (stageNum === 5) {
+  if (stageNum >= 1 && stageNum <= 3) {
+    const key = `stage${stageNum}`;
+    const prev = candidate[key] && typeof candidate[key].toObject === "function" ? candidate[key].toObject() : (candidate[key] || {});
+    candidate[key] = { ...prev, skipped: true };
+    candidate.markModified(key);
+  } else if (stageNum === 5) {
     // keep anything already recorded; just mark the stage as skipped
     const prev5 = candidate.stage5 && typeof candidate.stage5.toObject === "function" ? candidate.stage5.toObject() : (candidate.stage5 || {});
     candidate.stage5 = { ...prev5, skipped: true, completedAt: prev5.completedAt || new Date() };

@@ -179,6 +179,41 @@ router.post("/login", authLimiter, async (req, res) => {
   }
 });
 
+// POST /api/college/demo-login - 1-Click Sandbox College Placement Officer Login
+router.post("/demo-login", async (req, res) => {
+  try {
+    const demoEmail = "placement@demo-college.edu.in";
+    let college = await College.findOne({ placementOfficerEmail: demoEmail });
+
+    if (!college) {
+      const passwordHash = await bcrypt.hash("DemoCollege2026", 10);
+      college = await College.create({
+        name: "PSG Institute of Technology & Allied Health Sciences",
+        city: "Coimbatore",
+        state: "Tamil Nadu",
+        placementOfficerName: "Prof. S. Ranganathan",
+        placementOfficerEmail: demoEmail,
+        placementOfficerMobile: "+91 9443210987",
+        passwordHash,
+        verificationStatus: "VERIFIED",
+      });
+    } else if (college.verificationStatus !== "VERIFIED") {
+      college.verificationStatus = "VERIFIED";
+      await college.save();
+    }
+
+    const token = signToken(college._id, "college");
+    return res.json({
+      token,
+      college,
+      message: "Logged in as Demo College Sandbox.",
+    });
+  } catch (err) {
+    logger.error(`Demo college login error: ${err.message}`);
+    return res.status(500).json({ message: "Failed to launch demo college sandbox." });
+  }
+});
+
 // GET /api/college/me - Get current authenticated college profile
 router.get("/me", requireCollegeAuth, async (req, res) => {
   try {

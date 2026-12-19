@@ -173,14 +173,14 @@ export default function CompanyDashboardSetup() {
     }
   }
 
-  async function goToStage(targetId) {
+  async function goToStage(targetId, { skipValidation = false } = {}) {
     // Flush any active field blur before validating stage transition
     try { if (document.activeElement && document.activeElement.blur) document.activeElement.blur(); } catch { /* ignore */ }
     const currentIdx = ONBOARDING_STAGES.findIndex((s) => s.id === activeStageId);
     const targetIdx = ONBOARDING_STAGES.findIndex((s) => s.id === targetId);
 
-    // Only block if trying to move FORWARD to a future section
-    if (targetIdx > currentIdx) {
+    // Only block if trying to move FORWARD to a future section (unless skipping)
+    if (!skipValidation && targetIdx > currentIdx) {
       const missing = checkMustFields(activeStageId);
       if (missing.length > 0) {
         const names = missing.map((i) => i.name);
@@ -192,6 +192,11 @@ export default function CompanyDashboardSetup() {
         return;
       }
 
+    }
+
+    if (skipValidation) {
+      setStageErrors((prev) => ({ ...prev, [activeStageId]: null }));
+      toast(`Stage ${activeStage.key} skipped for now. You can complete it anytime.`, "✓");
     }
 
     // Always allow moving backward to previous sections or switching to an earlier stage
@@ -658,6 +663,14 @@ export default function CompanyDashboardSetup() {
                       <button
                         type="button"
                         className="conb-cta-btn"
+                        style={{ background: "transparent", color: "#475569", border: "1px solid #CBD5E1" }}
+                        onClick={() => goToStage(next.id, { skipValidation: true })}
+                      >
+                        Skip &amp; Continue →
+                      </button>
+                      <button
+                        type="button"
+                        className="conb-cta-btn"
                         onClick={() => goToStage(next.id)}
                       >
                         {isProfile ? `Save & Continue to ${next.name} →` : `Continue: Stage ${next.key}: ${next.name} →`}
@@ -668,6 +681,17 @@ export default function CompanyDashboardSetup() {
                 // Final stage in onboarding flow (Stage 8: Settings & Integrations)
                 return (
                   <>
+                    <button
+                      type="button"
+                      className="conb-cta-btn"
+                      style={{ background: "transparent", color: "#475569", border: "1px solid #CBD5E1" }}
+                      onClick={() => {
+                        toast(`Stage ${activeStage.key} skipped for now. Opening Company Dashboard…`, "✓");
+                        navigate("/companies/home");
+                      }}
+                    >
+                      Skip &amp; Continue to Dashboard →
+                    </button>
                     <button
                       type="button"
                       className="conb-cta-btn"
