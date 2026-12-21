@@ -1,12 +1,18 @@
-import React, { useState } from "react";
+import React, { useState, useRef } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import LiquidNavCapsule from "../components/LiquidNavCapsule";
 import Footer from "../components/Footer.jsx";
-import "../styles/forAcademies.css";
 import { startOtpWidget } from "../utils/msg91Widget.js";
 import { safeJson } from "../utils/safeJson.js";
+import { Ic, useReveal, Head, Faq } from "../components/landing/lpKit.jsx";
+import { DpHero, DashWindow, Kpi, Rail } from "../components/landing/dashKit.jsx";
 
-import Icon from "../components/Icon.jsx";
+const STEPS = [
+  { icon: "building", title: "Create your academy account", text: "Sign up with your email and mobile number and verify with a one-time code." },
+  { icon: "sheet", title: "Upload your student batch", text: "Add your students from an Excel or CSV file instead of filling forms one by one." },
+  { icon: "award", title: "Verify and assess", text: "Credentials are verified and students complete skill assessments, so employers see proof." },
+  { icon: "briefcase", title: "Connect with employers", text: "Ready graduates are matched with verified hiring companies, and eligible placements earn your reward." },
+];
+
 export default function ForAcademies() {
   const navigate = useNavigate();
   const [authMode, setAuthMode] = useState("signup"); // "signup" | "login"
@@ -131,459 +137,195 @@ export default function ForAcademies() {
   ];
   const [openFaq, setOpenFaq] = useState(0);
 
+  const rootRef = useRef(null);
+  useReveal(rootRef);
+  const faqItems = faqs.map((f) => ({ ...f, q: f.q.replace(/^\d+\.\s*/, "") }));
+
   return (
-    <div className="fa-page">
-      {/* HERO SECTION */}
-      <section className="fa-hero">
-        {/* Top Left Corner Back to Home Button */}
-        <Link
-          to="/"
-          className="fa-btn-outline"
-          style={{
-            position: "absolute",
-            top: 20,
-            left: 24,
-            zIndex: 100,
-            display: "inline-flex",
-            alignItems: "center",
-            gap: 6
-          }}
-        >
-          ← Back to Home
-        </Link>
-        <div className="fc-hero-bg-grid" />
-        <div className="hero-clean-glow-1" />
-        <div className="hero-clean-glow-2" />
-
-        <div className="hero-particles">
-          <span className="hero-particle hero-particle-1" />
-          <span className="hero-particle hero-particle-2" />
-          <span className="hero-particle hero-particle-3" />
-          <span className="hero-particle hero-particle-4" />
-          <span className="hero-particle hero-particle-5" />
-          <span className="hero-particle hero-particle-6" />
-        </div>
-
-        <div className="container" style={{ position: "relative", zIndex: 2, paddingTop: 60 }}>
-          <div className="fa-eyebrow">
-            <i className="fa-solid fa-graduation-cap" /> MEDICAL CODING INSTITUTE PARTNERSHIP
-          </div>
-
-          <h1 className="fa-hero-title">
-            Your Students. <span style={{ color: "var(--gold-bright)" }}>Their Careers.</span> <br />
-            One Powerful Medical Coding Institute Partnership.
-          </h1>
-
-          <p className="fa-hero-sub">
-            Partner with India's #1 RCM talent platform. Upload student batches, verify AAPC/AHIMA credentials, assess candidate readiness, and connect qualified graduates with 342+ verified hiring companies.
-            <span style={{ display: "block", marginTop: 10, color: "rgba(255,255,255,0.9)", fontWeight: 500 }}>
-              From classroom to career — build your institute's placement network with Talentera.
-            </span>
-          </p>
-
-          <div className="fa-stats-grid">
-            <div>
-              <div className="fa-stat-num">₹2,500</div>
-              <div className="fa-stat-lbl">Placement Reward Per Candidate</div>
-            </div>
-            <div>
-              <div className="fa-stat-num">342+</div>
-              <div className="fa-stat-lbl">Verified Hiring Companies</div>
-            </div>
-            <div>
-              <div className="fa-stat-num">1-Click</div>
-              <div className="fa-stat-lbl">Batch Profile Upload</div>
-            </div>
-            <div>
-              <div className="fa-stat-num">Instant</div>
-              <div className="fa-stat-lbl">AAPC & AHIMA Verification</div>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* WHY PARTNER SECTION */}
-      <section className="fa-section" style={{ background: "var(--cream)" }}>
-        <div className="container">
-          <div className="fa-section-head">
-            <div className="fa-section-eyebrow">WHY MEDICAL CODING INSTITUTES CHOOSE TALENTERA</div>
-            <h2 className="fa-section-title">
-              A medical coding institute partnership built for{" "}
-              <span style={{ color: "var(--gold)" }}>student placement and career growth.</span>
-            </h2>
-          </div>
-
-          <div className="fa-cards-grid">
-            <div className="fa-card">
-              <div className="fa-card-icon"><i className="fa-solid fa-upload" /></div>
-              <h3 className="fa-card-title">1-Click Batch Upload</h3>
-              <p className="fa-card-desc">
-                Upload 50+ medical coding student profiles through Excel or CSV in seconds. Bring your entire batch onto Talentera without manual form filling.
-              </p>
-            </div>
-
-            <div className="fa-card">
-              <div className="fa-card-icon"><i className="fa-solid fa-shield-halved" /></div>
-              <h3 className="fa-card-title">Instant AAPC & AHIMA Verification</h3>
-              <p className="fa-card-desc">
-                Verify AAPC and AHIMA credentials through automated verification, helping healthcare employers identify qualified and certified medical coding professionals.
-              </p>
-            </div>
-
-            <div className="fa-card">
-              <div className="fa-card-icon"><i className="fa-solid fa-building-user" /></div>
-              <h3 className="fa-card-title">Direct Recruiter Access</h3>
-              <p className="fa-card-desc">
-                Connect your medical coding academy with verified healthcare employers actively hiring medical coding and US healthcare RCM professionals.
-              </p>
-            </div>
-
-            <div className="fa-card">
-              <div className="fa-card-icon"><i className="fa-solid fa-sack-dollar" /></div>
-              <h3 className="fa-card-title">₹2,500 Placement Reward</h3>
-              <p className="fa-card-desc">
-                Strengthen your medical coding placement program and earn ₹2,500 for every eligible candidate hired through your academy partnership.
-              </p>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* FORM & LOGIN SECTION */}
-      <section id="partner-form" className="fa-section" style={{ background: "#06152A", padding: "80px 20px" }}>
-        <div className="container" style={{ display: "flex", flexDirection: "column", alignItems: "center" }}>
-          {/* Main Centered Auth Modal Card */}
-          <div
-            style={{
-              background: "linear-gradient(135deg, #0A1F3D 0%, #1A2F4D 100%)",
-              border: "1px solid rgba(255,255,255,0.12)",
-              borderRadius: 20,
-              padding: "40px 36px",
-              maxWidth: 440,
-              width: "100%",
-              boxShadow: "0 20px 60px rgba(0,0,0,0.5)",
-              position: "relative",
-              zIndex: 5,
-              textAlign: "left",
-            }}
+    <div className="lp" ref={rootRef}>
+      <DpHero
+        theme="t-acad"
+        active={2}
+        pill="Medical coding institute partnership"
+        pillIcon="academy"
+        title={<>Your students. Their careers. <em>One partnership.</em></>}
+        sub="Partner with India's RCM talent platform and move your graduates from classroom to career."
+        desc="Upload student batches, verify AAPC and AHIMA credentials, assess candidate readiness, and connect qualified graduates with 342+ verified hiring companies."
+        ctas={[
+          { label: "Partner with Talentera", href: "#partner-form" },
+          { label: "See the dashboard", href: "#control-room", kind: "line" },
+        ]}
+        stats={[
+          { value: "\u20B92,500", label: "Reward per placement" },
+          { value: "342+", label: "Verified hiring companies" },
+          { value: "1-click", label: "Batch profile upload" },
+        ]}
+        visual={
+          <DashWindow
+            title="talentera.in / academy"
+            brand="Academy partner dashboard"
+            active={0}
+            items={[
+              { icon: "home", label: "Home" },
+              { icon: "upload", label: "Upload and invites" },
+              { icon: "check", label: "Approvals", badge: "6" },
+              { icon: "users", label: "Candidates" },
+              { icon: "video", label: "Interviews" },
+              { icon: "briefcase", label: "Placements" },
+              { icon: "academy", label: "Courses" },
+              { icon: "doc", label: "Reports" },
+            ]}
           >
-            {/* Top Academy Login Title & Logo */}
-            <div style={{ textAlign: "center", marginBottom: 20 }}>
-              <div
-                style={{
-                  color: "#E5A82E",
-                  fontSize: 18,
-                  fontWeight: 800,
-                  letterSpacing: "0.06em",
-                  textTransform: "uppercase",
-                  marginBottom: 12,
-                }}
-              >
-                <Icon name="graduation" gap />Academy Login
-              </div>
-              <div style={{ cursor: "pointer" }} onClick={() => navigate("/")}>
-                <img src="/logo-white.png" alt="Talentera — The Era of Talent Begins Here" style={{ height: 40, width: "auto" }} />
+            <div className="dpw-head"><div><h4>Batch overview</h4><small>Sample view</small></div><span className="dpw-chip ok">Partner verified</span></div>
+            <div className="dpw-grid c6">
+              <Kpi label="Total candidates" value="52" sub="21 placed" />
+              <Kpi label="Verification progress" value="38 / 52" tone="blue" />
+              <Kpi label="Awaiting approval" value="6" sub="Stage 2 sign-offs" tone="gold" />
+              <Kpi label="Inactive students" value="4" sub="Inactive for 5+ days" tone="red" />
+              <Kpi label="Profiles live" value="31" sub="Visible to employers" tone="green" />
+              <Kpi label="Active interviews" value="12" sub="In hiring pipeline" tone="blue" />
+            </div>
+            <div className="dpw-block">
+              <div className="dpw-label">Interview pipeline</div>
+              <div className="dp-kan">
+                {[["Invited", ["Meera K.", "Rohit S."]], ["Screening", ["Divya P."]], ["Technical", ["Arjun N.", "Sana F."]], ["Offer", ["Lakshmi R."]]].map(([h, names]) => (
+                  <div key={h}><h6>{h}<span>{names.length}</span></h6>{names.map((n) => <p key={n}>{n}</p>)}</div>
+                ))}
               </div>
             </div>
+          </DashWindow>
+        }
+      />
 
-            {/* Title & Subtitle */}
-            <h2
-              style={{
-                fontFamily: "var(--font-display, inherit)",
-                fontWeight: 800,
-                fontSize: 22,
-                color: "#FAF7F0",
-                textAlign: "center",
-                marginBottom: 6,
-                letterSpacing: "-0.01em",
-              }}
-            >
-              Start your verification journey
-            </h2>
-            <p style={{ fontSize: 13, color: "rgba(255,255,255,0.55)", textAlign: "center", marginBottom: 24 }}>
-              Create your account or log in to begin.
-            </p>
+      {/* control room */}
+      <section className="lp-section lp-alt" id="control-room">
+        <div className="lp-wrap">
+          <Head
+            eyebrow="Your academy control room"
+            title="A partnership built for student placement and career growth"
+            lead="Every tool your placement team needs sits in one partner dashboard."
+          />
+          <div className="dp-bento">
+            <div className="dp-bt w4 navy lp-rv">
+              <div className="ic"><Ic n="upload" size={22} /></div>
+              <h3>Upload and invites engine</h3>
+              <p>Upload 50+ medical coding student profiles through Excel or CSV in seconds. Talentera sends each student an invite, so nobody fills forms one by one.</p>
+              <div className="kv"><span>Excel or CSV</span><span>Automatic invites</span><span>Duplicate checks</span></div>
+            </div>
+            <div className="dp-bt lp-rv" style={{ transitionDelay: "80ms" }}>
+              <div className="ic"><Ic n="check" size={22} /></div>
+              <h3>Approvals queue</h3>
+              <p>Sign off Stage 2 academy verification for each student, in one list.</p>
+            </div>
+            <div className="dp-bt w3 lp-rv">
+              <div className="ic"><Ic n="shield" size={22} /></div>
+              <h3>AAPC and AHIMA verification</h3>
+              <p>Automated credential verification helps healthcare employers identify qualified and certified medical coding professionals.</p>
+              <div className="dp-dots" aria-hidden="true">{[1, 1, 1, 1, 1, 1, 0, 0].map((d, i) => <i key={i} className={d ? "on" : ""} />)}</div>
+              <div className="kv"><span>8-stage student tracker</span></div>
+            </div>
+            <div className="dp-bt w3 gold lp-rv" style={{ transitionDelay: "80ms" }}>
+              <div className="ic"><Ic n="coin" size={22} /></div>
+              <h3>{"\u20B92,500"} placement reward</h3>
+              <p>Strengthen your placement program and earn {"\u20B92,500"} for every eligible candidate hired through your academy partnership.</p>
+            </div>
+            <div className="dp-bt lp-rv">
+              <div className="ic"><Ic n="video" size={22} /></div>
+              <h3>Interviews board</h3>
+              <p>Follow every student through invitations, rounds and offers.</p>
+            </div>
+            <div className="dp-bt lp-rv" style={{ transitionDelay: "80ms" }}>
+              <div className="ic"><Ic n="building" size={22} /></div>
+              <h3>Direct recruiter access</h3>
+              <p>Connect your academy with verified employers actively hiring US healthcare RCM professionals.</p>
+            </div>
+            <div className="dp-bt lp-rv" style={{ transitionDelay: "160ms" }}>
+              <div className="ic"><Ic n="doc" size={22} /></div>
+              <h3>Reports and certificates</h3>
+              <p>Monthly reports and placement certificates for your records.</p>
+            </div>
+          </div>
+        </div>
+      </section>
 
-            {/* Tab Pill Switcher */}
-            <div
-              style={{
-                display: "flex",
-                gap: 4,
-                background: "rgba(0,0,0,0.25)",
-                padding: 4,
-                borderRadius: 10,
-                marginBottom: 20,
-              }}
-            >
-              <div
-                onClick={() => {
-                  setAuthMode("login");
-                  setError("");
-                }}
-                style={{
-                  flex: 1,
-                  padding: "10px",
-                  textAlign: "center",
-                  cursor: "pointer",
-                  borderRadius: 7,
-                  fontWeight: 700,
-                  fontSize: 14,
-                  color: authMode === "login" ? "#FAF7F0" : "rgba(255,255,255,0.55)",
-                  background: authMode === "login" ? "#1A2F4D" : "transparent",
-                  transition: "all 0.2s",
-                }}
-              >
-                Log in
-              </div>
-              <div
-                onClick={() => {
-                  setAuthMode("signup");
-                  setError("");
-                }}
-                style={{
-                  flex: 1,
-                  padding: "10px",
-                  textAlign: "center",
-                  cursor: "pointer",
-                  borderRadius: 7,
-                  fontWeight: 700,
-                  fontSize: 14,
-                  color: authMode === "signup" ? "#FAF7F0" : "rgba(255,255,255,0.55)",
-                  background: authMode === "signup" ? "#1A2F4D" : "transparent",
-                  transition: "all 0.2s",
-                }}
-              >
-                Sign up
-              </div>
+      {/* how it works */}
+      <section className="lp-section" id="how-it-works">
+        <div className="lp-wrap">
+          <Head eyebrow="From classroom to career" title="Four steps from enrolment to offer letter" />
+          <Rail steps={STEPS.map((st) => ({ icon: st.icon, title: st.title, text: st.text }))} variant="h4" />
+        </div>
+      </section>
+
+      {/* stats band */}
+      <section className="lp-stats">
+        <div className="lp-wrap">
+          <div className="lp-stats-grid four">
+            <div><strong>{"\u20B92,500"}</strong><span>Placement reward per candidate</span></div>
+            <div><strong>342+</strong><span>Verified hiring companies</span></div>
+            <div><strong>1-click</strong><span>Batch profile upload</span></div>
+            <div><strong>AAPC</strong><span>and AHIMA verification</span></div>
+          </div>
+        </div>
+      </section>
+
+      {/* sign up / log in */}
+      <section id="partner-form" className="lp-section lp-night lp-dark">
+        <div className="lp-wrap">
+          <Head
+            eyebrow="Academy account"
+            title="Start your verification journey"
+            lead="Create your academy account or log in to manage your batches and placements."
+          />
+          <div className="lp-formcard lp-rv">
+            <div style={{ textAlign: "center", marginBottom: 20, cursor: "pointer" }} onClick={() => navigate("/")}>
+              <img src="/logo.png" alt="Talentera" style={{ height: 38, width: "auto" }} />
+            </div>
+            <div className="lp-seg" role="tablist">
+              <button type="button" role="tab" aria-selected={authMode === "login"} className={authMode === "login" ? "on" : ""} onClick={() => { setAuthMode("login"); setError(""); }}>Log in</button>
+              <button type="button" role="tab" aria-selected={authMode === "signup"} className={authMode === "signup" ? "on" : ""} onClick={() => { setAuthMode("signup"); setError(""); }}>Sign up</button>
             </div>
 
-            {/* Error Message */}
             {error && (
-              <div
-                style={{
-                  background: "rgba(248,113,113,0.1)",
-                  border: "1px solid rgba(248,113,113,0.3)",
-                  color: "#F87171",
-                  padding: 12,
-                  borderRadius: 8,
-                  fontSize: 13,
-                  marginBottom: 14,
-                }}
-              >
-                {error}
-              </div>
+              <div className="lp-err" role="alert"><Ic n="warning" size={18} /><span>{error}</span></div>
             )}
 
-            {/* Auth Form */}
             <form onSubmit={handlePartnerAuth}>
-              {/* EMAIL */}
-              <div style={{ marginBottom: 16 }}>
-                <label
-                  style={{
-                    display: "block",
-                    fontSize: 11,
-                    fontWeight: 700,
-                    letterSpacing: "0.08em",
-                    textTransform: "uppercase",
-                    color: "rgba(255,255,255,0.55)",
-                    marginBottom: 6,
-                  }}
-                >
-                  EMAIL
-                </label>
-                <input
-                  type="email"
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  placeholder="name@example.com"
-                  required
-                  style={{
-                    width: "100%",
-                    padding: "12px 14px",
-                    background: "rgba(0,0,0,0.3)",
-                    border: "1px solid rgba(255,255,255,0.12)",
-                    borderRadius: 10,
-                    color: "#FAF7F0",
-                    fontFamily: "inherit",
-                    fontSize: 14,
-                    outline: "none",
-                    boxSizing: "border-box",
-                  }}
-                />
-              </div>
-
-              {/* PASSWORD */}
-              <div style={{ marginBottom: authMode === "signup" ? 16 : 20 }}>
-                <label
-                  style={{
-                    display: "block",
-                    fontSize: 11,
-                    fontWeight: 700,
-                    letterSpacing: "0.08em",
-                    textTransform: "uppercase",
-                    color: "rgba(255,255,255,0.55)",
-                    marginBottom: 6,
-                  }}
-                >
-                  PASSWORD {authMode === "signup" && <span style={{ textTransform: "none", letterSpacing: 0, fontWeight: 400, color: "rgba(255,255,255,0.4)" }}>(min 6 chars)</span>}
-                </label>
-                <input
-                  type="password"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  minLength={6}
-                  placeholder="••••••••"
-                  required
-                  style={{
-                    width: "100%",
-                    padding: "12px 14px",
-                    background: "rgba(0,0,0,0.3)",
-                    border: "1px solid rgba(255,255,255,0.12)",
-                    borderRadius: 10,
-                    color: "#FAF7F0",
-                    fontFamily: "inherit",
-                    fontSize: 14,
-                    outline: "none",
-                    boxSizing: "border-box",
-                  }}
-                />
-              </div>
-
-              {/* MOBILE (signup only) */}
+              <label className="lp-field">
+                <span>Email</span>
+                <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="name@example.com" required />
+              </label>
+              <label className="lp-field">
+                <span>Password {authMode === "signup" && <small style={{ fontWeight: 600, color: "#52627a" }}>(min 6 characters)</small>}</span>
+                <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} minLength={6} placeholder="Enter your password" required />
+              </label>
               {authMode === "signup" && (
-                <div style={{ marginBottom: 20 }}>
-                  <label
-                    style={{
-                      display: "block",
-                      fontSize: 11,
-                      fontWeight: 700,
-                      letterSpacing: "0.08em",
-                      textTransform: "uppercase",
-                      color: "rgba(255,255,255,0.55)",
-                      marginBottom: 6,
-                    }}
-                  >
-                    MOBILE (10 DIGITS) <span style={{ color: "#E5A82E" }}>*</span>
-                  </label>
-                  <div
-                    style={{
-                      display: "flex",
-                      alignItems: "center",
-                      gap: 8,
-                      background: "rgba(0,0,0,0.3)",
-                      border: "1px solid rgba(255,255,255,0.12)",
-                      borderRadius: 10,
-                      padding: "0 14px",
-                    }}
-                  >
-                    <span style={{ fontSize: 13, color: "rgba(255,255,255,0.5)" }}>+91</span>
-                    <input
-                      type="tel"
-                      required
-                      maxLength={10}
-                      value={mobile}
-                      onChange={(e) => setMobile(e.target.value.replace(/\D/g, "").slice(0, 10))}
-                      placeholder="98765 43210"
-                      style={{
-                        flex: 1,
-                        padding: "12px 0",
-                        background: "transparent",
-                        border: "none",
-                        color: "#FAF7F0",
-                        fontFamily: "inherit",
-                        fontSize: 14,
-                        outline: "none",
-                        boxSizing: "border-box",
-                      }}
-                    />
-                  </div>
-                </div>
+                <label className="lp-field">
+                  <span>Mobile (10 digits)</span>
+                  <input type="tel" required maxLength={10} value={mobile} onChange={(e) => setMobile(e.target.value.replace(/\D/g, "").slice(0, 10))} placeholder="+91  98765 43210" />
+                </label>
               )}
-
-              {/* SUBMIT BUTTON */}
-              <button
-                type="submit"
-                disabled={loading}
-                style={{
-                  width: "100%",
-                  padding: 14,
-                  background: "#E5A82E",
-                  color: "#0A1F3D",
-                  border: "none",
-                  borderRadius: 10,
-                  fontWeight: 800,
-                  fontSize: 15,
-                  cursor: "pointer",
-                  fontFamily: "inherit",
-                  marginTop: 4,
-                  transition: "all 0.2s",
-                  opacity: loading ? 0.6 : 1,
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "center",
-                  gap: 8,
-                }}
-              >
-                {loading
-                  ? "Processing..."
-                  : authMode === "signup"
-                  ? "Verify Email & Create Account →"
-                  : "Log In"}
+              <button type="submit" disabled={loading} className="lp-btn lp-btn-gold" style={{ opacity: loading ? 0.6 : 1 }}>
+                {loading ? "Processing..." : authMode === "signup" ? "Verify email & create account" : "Log in"}
+                {!loading && <Ic n="arrow" size={18} />}
               </button>
             </form>
-
-            {/* Back to landing */}
-            <div style={{ textAlign: "center", marginTop: 18 }}>
-              <button
-                type="button"
-                onClick={() => navigate("/")}
-                style={{
-                  background: "none",
-                  border: "none",
-                  color: "rgba(255,255,255,0.5)",
-                  fontSize: 12,
-                  cursor: "pointer",
-                  fontFamily: "inherit",
-                  textDecoration: "underline",
-                }}
-              >
-                Back to landing
-              </button>
+            <div style={{ textAlign: "center", marginTop: 16 }}>
+              <Link to="/" style={{ color: "#52627a", fontSize: 13, fontWeight: 700 }}>Back to home</Link>
             </div>
           </div>
         </div>
       </section>
 
-      {/* FAQ SECTION */}
-      <section className="fa-section" style={{ background: "var(--cream)" }}>
-        <div className="container">
-          <div className="fa-section-head">
-            <div className="fa-section-eyebrow">FREQUENTLY ASKED QUESTIONS</div>
-            <h2 className="fa-section-title">Frequently asked questions.</h2>
-          </div>
+      <Faq
+        id="faq"
+        items={faqItems}
+        open={openFaq}
+        setOpen={setOpenFaq}
+        eyebrow="Frequently asked questions"
+        title="Institute partnership, answered"
+        lead="Everything an academy asks before it partners with Talentera."
+      />
 
-          <div style={{ maxWidth: 800, margin: "0 auto", display: "flex", flexDirection: "column", gap: 14 }}>
-            {faqs.map((faq, idx) => (
-              <div key={idx} style={{ background: "#fff", borderRadius: 14, border: "1px solid #e2e8f0", overflow: "hidden" }}>
-                <div
-                  style={{ padding: "18px 24px", fontWeight: 700, fontSize: 16, cursor: "pointer", display: "flex", justifyContent: "space-between" }}
-                  onClick={() => setOpenFaq(openFaq === idx ? -1 : idx)}
-                >
-                  <span>{faq.q}</span>
-                  <span style={{ color: "var(--gold)" }}>{openFaq === idx ? "▲" : "▼"}</span>
-                </div>
-                {openFaq === idx && (
-                  <div style={{ padding: "0 24px 18px", color: "var(--text-muted)", fontSize: 14.5, lineHeight: 1.6 }}>
-                    {faq.a}
-                  </div>
-                )}
-              </div>
-            ))}
-          </div>
-        </div>
-      </section>
-
-      {/* ====== FOOTER ====== */}
       <Footer />
     </div>
   );

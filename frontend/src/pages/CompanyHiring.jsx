@@ -2637,6 +2637,11 @@ function OffersTab({ apps, act, busy }) {
   const offers = apps.filter((a) => a.stage === "offered" || a.offer);
   const others = apps.filter((a) => ["hold", "rejected"].includes(a.stage) && !a.offer);
   const [audit, setAudit] = useState(null);
+  const [ru, setRu] = useState(null);
+  const openRunnerUps = async (a) => {
+    setRu({ a, list: null });
+    try { const r = await companyApi.get(`/company/hiring/applications/${a.id}/runner-ups`); setRu({ a, list: r.data.runnerUps || [] }); } catch { setRu({ a, list: [] }); }
+  };
   const open = async (a) => {
     try { const r = await companyApi.get(`/company/hiring/applications/${a.id}/audit`); setAudit({ a, ...r.data }); } catch { setAudit({ a, audit: [] }); }
   };
@@ -2649,7 +2654,7 @@ function OffersTab({ apps, act, busy }) {
     }
     catch { if (w) w.close(); }
   };
-  const offerPill = (o) => <Pill bg={o.status === "accepted" ? "#DCFCE7" : o.status === "declined" ? "#FEE2E2" : "#DBEAFE"} color={o.status === "accepted" ? "#166534" : o.status === "declined" ? "#B91C1C" : "#1D4ED8"}>{o.status === "sent" ? "Awaiting reply" : o.status}</Pill>;
+  const offerPill = (o) => <Pill bg={o.status === "accepted" ? "#DCFCE7" : (o.status === "declined" || o.status === "expired") ? "#FEE2E2" : "#DBEAFE"} color={o.status === "accepted" ? "#166534" : (o.status === "declined" || o.status === "expired") ? "#B91C1C" : "#1D4ED8"}>{o.status === "sent" ? "Awaiting reply" : o.status}</Pill>;
   return (
     <>
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(420px, 1fr))", gap: 14, alignItems: "start" }}>
@@ -2660,7 +2665,7 @@ function OffersTab({ apps, act, busy }) {
                 {nameCell(a)}
                 <td style={td}>{a.offer ? <>{a.offer.role}<div style={{ fontSize: 11, color: "#64748B" }}>{a.offer.ctc} LPA · joins {fmtDay(a.offer.joinDate)}</div></> : "—"}</td>
                 <td style={td}>{a.offer ? offerPill(a.offer) : "—"}{a.offer?.status === "accepted" && <div style={{ marginTop: 4 }}>{JOIN_PILL(a.joining)}</div>}</td>
-                <td style={td}><div style={{ display: "flex", gap: 6 }}><Btn small kind="ghost" onClick={() => open(a)}>View trail</Btn>{a.offer && <Btn small kind="navy" onClick={() => viewLetter(a.id)}>Offer letter</Btn>}</div></td>
+                <td style={td}><div style={{ display: "flex", gap: 6 }}><Btn small kind="ghost" onClick={() => open(a)}>View trail</Btn>{a.offer && <Btn small kind="navy" onClick={() => viewLetter(a.id)}>Offer letter</Btn>}{a.offer && ["declined", "expired"].includes(a.offer.status) && <Btn small kind="gold" onClick={() => openRunnerUps(a)}>Next-best candidates</Btn>}</div></td>
               </tr>
             ))}
           </Table>
@@ -2683,6 +2688,17 @@ function OffersTab({ apps, act, busy }) {
           </Table>
         </Card>
       </div>
+      {ru && (
+        <Modal title={`Next-best candidates · ${ru.a.jobTitle || "this opening"}`} onClose={() => setRu(null)} width={560}>
+          <div style={{ fontSize: 12, color: "#64748B", marginBottom: 10 }}>{`The offer to ${ru.a.candidate.name} was ${ru.a.offer.status}. These candidates for the same opening have finished their rounds, best first.`}</div>
+          {ru.list === null ? <div style={{ color: "#94A3B8" }}>Loading...</div> : ru.list.length === 0 ? <div style={{ color: "#94A3B8" }}>No one else is waiting for this opening.</div> : ru.list.map((r, i) => (
+            <div key={r.id} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", borderLeft: "3px solid var(--gold)", padding: "6px 10px", marginBottom: 8 }}>
+              <div><div style={{ fontSize: 13, fontWeight: 800 }}>{i + 1}. {r.name}</div><div style={{ fontSize: 11.5, color: "#475569" }}>{[r.city, r.stage === "hold" ? "On hold" : "Awaiting final approval", r.examPct != null ? `Assessment ${r.examPct}%` : "", r.technicalPct != null ? `Technical ${r.technicalPct}%` : ""].filter(Boolean).join(" · ")}</div></div>
+              <Pill bg="#DBEAFE" color="#1D4ED8">{r.score}%</Pill>
+            </div>
+          ))}
+        </Modal>
+      )}
       {audit && (
         <Modal title={`Audit trail · ${audit.a.candidate.name}`} onClose={() => setAudit(null)} width={620}>
           {(audit.audit || []).length === 0 ? <div style={{ color: "#94A3B8" }}>No entries yet.</div> : audit.audit.map((e, i) => (

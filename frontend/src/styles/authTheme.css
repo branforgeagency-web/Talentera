@@ -1,0 +1,177 @@
+/* ==========================================================================
+   AUTH PAGES - match the homepage: blue gradient, medical art, gold accents.
+   Scoped to .tl-auth so no other screen is touched.
+   ========================================================================== */
+.tl-auth {
+  isolation: isolate;
+  background: linear-gradient(135deg, #051a4a 0%, #0a3a9e 48%, #0f62dc 100%) !important;
+  position: relative;
+  overflow: hidden;
+}
+.tl-auth::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: url(/landing/hero-medical.svg) 100% 50% / cover no-repeat;
+  opacity: 0.55;
+  pointer-events: none;
+}
+.tl-auth::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background:
+    radial-gradient(60% 50% at 8% 0%, rgba(253, 185, 19, 0.2), transparent 60%),
+    radial-gradient(50% 45% at 0% 100%, rgba(5, 26, 74, 0.7), transparent 70%),
+    linear-gradient(90deg, rgba(5, 26, 74, 0.65) 0%, rgba(5, 26, 74, 0) 55%);
+}
+/* old floating orbs */
+.tl-auth > div[style*="pointer-events: none"] { display: none !important; }
+
+/* Back to home pill */
+.tl-auth > div > a[href="/"][style*="inline-flex"],
+.tl-back {
+  display: inline-flex !important; align-items: center; gap: 6px;
+  background: rgba(255, 255, 255, 0.12) !important;
+  border: 1px solid rgba(255, 255, 255, 0.3) !important;
+  color: #fff !important;
+  padding: 9px 18px !important; border-radius: 999px !important;
+  font-size: 13px; font-weight: 700; text-decoration: none !important;
+  backdrop-filter: blur(10px);
+  transition: background 0.2s ease, transform 0.2s ease;
+}
+.tl-auth > div > a[href="/"][style*="inline-flex"]:hover,
+.tl-back:hover { background: rgba(255, 255, 255, 0.22) !important; transform: translateX(-2px); }
+
+/* ---- Left brand aside (wide screens) ---- */
+.tl-aside { position: relative; z-index: 2; max-width: 430px; margin-right: clamp(40px, 6vw, 96px); color: #fff; display: none; }
+@media (min-width: 1120px) { .tl-aside { display: block; } }
+.tl-aside-kicker {
+  display: inline-flex; align-items: center; gap: 10px;
+  font-size: 11px; font-weight: 800; letter-spacing: 0.14em; text-transform: uppercase; color: #fdb913;
+}
+.tl-aside-kicker i { width: 9px; height: 9px; border-radius: 50%; background: #2ee59d; box-shadow: 0 0 0 4px rgba(46, 229, 157, 0.2); }
+.tl-aside-title {
+  margin: 18px 0 14px; font-family: var(--font-display); font-weight: 800; font-size: clamp(38px, 4.4vw, 56px);
+  line-height: 1.04; letter-spacing: -0.03em; color: #fff !important; text-align: left !important;
+}
+.tl-aside-title em { font-style: normal; color: #fdb913; position: relative; }
+.tl-aside-title em::after { content: ""; position: absolute; left: 0; right: 0; bottom: 2px; height: 4px; border-radius: 4px; background: #fdb913; opacity: 0.6; }
+.tl-aside-lead { margin: 0 0 30px; font-size: 16px; line-height: 1.6; color: rgba(255, 255, 255, 0.82) !important; text-align: left !important; }
+.tl-aside-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.tl-aside-list li {
+  display: grid; grid-template-columns: 44px 1fr; gap: 16px; align-items: center; padding: 14px 0;
+  border-top: 1px solid rgba(255, 255, 255, 0.16);
+}
+.tl-aside-list li:last-child { border-bottom: 1px solid rgba(255, 255, 255, 0.16); }
+.tl-aside-ic { width: 44px; height: 44px; display: grid; place-items: center; border-radius: 50%; color: #fdb913; border: 1.5px solid rgba(253, 185, 19, 0.55); background: rgba(253, 185, 19, 0.1); }
+.tl-aside-list b { display: block; font-size: 15.5px; font-weight: 800; color: #fff; }
+.tl-aside-list small { display: block; margin-top: 2px; font-size: 13px; color: rgba(255, 255, 255, 0.7); }
+
+/* ---- The form card: glass panel with a gold edge ---- */
+.tl-auth-card {
+  background: linear-gradient(160deg, rgba(7, 28, 76, 0.86) 0%, rgba(9, 44, 112, 0.8) 100%) !important;
+  border: 1px solid rgba(255, 255, 255, 0.2) !important;
+  border-radius: 24px !important;
+  box-shadow: 0 40px 90px -30px rgba(2, 10, 40, 0.8), inset 0 1px 0 rgba(255, 255, 255, 0.18) !important;
+  backdrop-filter: blur(18px) saturate(1.3);
+  -webkit-backdrop-filter: blur(18px) saturate(1.3);
+  position: relative;
+  z-index: 3;
+}
+.tl-auth-card::before {
+  content: ""; position: absolute; top: 0; left: 28px; right: 28px; height: 3px; border-radius: 0 0 4px 4px;
+  background: linear-gradient(90deg, #fdb913, #ffd75a, #fdb913);
+}
+.tl-auth-card h2, .tl-auth-card h3 { color: #fff !important; }
+.tl-auth-card:not([style*="padding"]) { padding: 38px 36px !important; }
+/* wrapped phone field */
+.tl-auth-card div[style*="rgba(0, 0, 0, 0.3)"] { background: rgba(255, 255, 255, 0.1) !important; border: 1.5px solid rgba(255, 255, 255, 0.24) !important; border-radius: 12px !important; }
+.tl-auth-card div[style*="rgba(0, 0, 0, 0.3)"]:focus-within { border-color: #fdb913 !important; box-shadow: 0 0 0 4px rgba(253, 185, 19, 0.2); }
+
+/* ---- Fields ---- */
+.tl-auth-card input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="range"]):not([style*="border-style: none"]):not([style*="border: none"]),
+.tl-auth-card select,
+.tl-auth-card textarea {
+  background: rgba(255, 255, 255, 0.1) !important;
+  border: 1.5px solid rgba(255, 255, 255, 0.24) !important;
+  border-radius: 12px !important;
+  color: #fff !important;
+  caret-color: #fdb913;
+  transition: border-color 0.2s ease, background 0.2s ease, box-shadow 0.2s ease;
+}
+.tl-auth-card input::placeholder, .tl-auth-card textarea::placeholder { color: rgba(255, 255, 255, 0.48) !important; }
+.tl-auth-card input:not([type="checkbox"]):not([type="radio"]):not([style*="border-style: none"]):not([style*="border: none"]):focus,
+.tl-auth-card select:focus, .tl-auth-card textarea:focus {
+  outline: none !important;
+  border-color: #fdb913 !important;
+  background: rgba(255, 255, 255, 0.15) !important;
+  box-shadow: 0 0 0 4px rgba(253, 185, 19, 0.2) !important;
+}
+.tl-auth-card select option { color: #0a1f3d; background: #fff; }
+.tl-auth-card input:-webkit-autofill,
+.tl-auth-card input:-webkit-autofill:hover,
+.tl-auth-card input:-webkit-autofill:focus {
+  -webkit-text-fill-color: #fff !important;
+  -webkit-box-shadow: 0 0 0 100px #0b3590 inset !important;
+  caret-color: #fff;
+  transition: background-color 9999s ease-out;
+}
+.tl-auth-card label { color: rgba(255, 255, 255, 0.86); }
+
+/* Log in / Sign up switch */
+.tl-auth-card div[style*="rgba(0, 0, 0, 0.25)"] { background: rgba(255, 255, 255, 0.1) !important; border: 1px solid rgba(255, 255, 255, 0.14); }
+.tl-auth-card [style*="rgb(26, 47, 77)"] {
+  background: linear-gradient(135deg, #fdb913, #f59e0b) !important;
+  color: #0a1f3d !important;
+  box-shadow: 0 8px 20px -8px rgba(253, 185, 19, 0.7);
+}
+
+/* Fresher / Experienced choice tiles */
+.tl-auth-card button[style*="dashed"] { border-radius: 12px; }
+
+/* ---- College pages: header bar ---- */
+.tl-auth > header {
+  background: rgba(5, 26, 74, 0.45) !important;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.16) !important;
+  backdrop-filter: blur(14px);
+}
+
+/* ---- Staff login ---- */
+.tl-auth .tl-staff-left {
+  background: linear-gradient(155deg, #051a4a 0%, #0a3a9e 60%, #0f62dc 100%) !important;
+  position: relative; overflow: hidden;
+}
+.tl-auth .tl-staff-left::before {
+  content: ""; position: absolute; inset: 0; background: url(/landing/hero-medical.svg) 85% 60% / cover no-repeat; opacity: 0.4; pointer-events: none;
+}
+.tl-auth .staff-login-card-shell { border-radius: 26px; box-shadow: 0 50px 110px -30px rgba(2, 10, 40, 0.8); }
+
+/* ---- Company register: brand side ---- */
+.cauth-brand {
+  background: linear-gradient(150deg, #051a4a 0%, #0a3a9e 55%, #0f62dc 100%) !important;
+}
+.cauth-brand::after {
+  content: ""; position: absolute; inset: 0; pointer-events: none;
+  background: url(/landing/hero-medical.svg) 85% 55% / cover no-repeat; opacity: 0.35;
+}
+.cauth-brand-inner { z-index: 2; }
+.cauth-brand::before {
+  background-image: linear-gradient(rgba(255, 255, 255, 0.05) 1px, transparent 1px), linear-gradient(90deg, rgba(255, 255, 255, 0.05) 1px, transparent 1px) !important;
+}
+.cauth-form-side { background: linear-gradient(180deg, #ffffff 0%, #f1f6ff 100%) !important; }
+.cauth-tabs { background: #e8f0ff !important; }
+.cauth-tab.active { color: #0a3a9e !important; }
+.cauth-step-eyebrow { color: #d98e04 !important; }
+.cauth-input:focus { border-color: #1d6fe0 !important; box-shadow: 0 0 0 4px rgba(29, 111, 224, 0.15) !important; outline: none; }
+
+@media (max-width: 640px) {
+  .tl-auth-card { border-radius: 20px !important; }
+  .tl-auth::before { opacity: 0.35; }
+}
+@media (max-width: 640px) {
+  .tl-auth { padding-top: 78px !important; }
+}

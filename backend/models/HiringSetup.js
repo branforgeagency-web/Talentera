@@ -49,6 +49,8 @@ const HiringSetupSchema = new mongoose.Schema(
     // Extra interview rounds the company defines: [{ id, name, description, after: exam|technical|hr, mode, durationMin, cutoffPct, enabled }].
     // See utils/customRounds.js. They run after the built-in round named in `after`.
     customRounds: { type: mongoose.Schema.Types.Mixed, default: () => [] },
+    // Whether panel members may add a one-off extra round for a single candidate (with a reason) from their own dashboard.
+    panelCanAddRounds: { type: Boolean, default: true },
     examCutoffPct: { type: Number, default: 65 },
     technicalCutoffPct: { type: Number, default: 60 },
     technicalDurationMin: { type: Number, default: 45 }, // planned interview length per candidate

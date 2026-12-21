@@ -5,6 +5,7 @@ import { useCompanyAuth } from "../context/CompanyAuthContext.jsx";
 import EducationDocsBox from "../components/company/EducationDocsBox.jsx";
 import ReferrerBadge from "../components/hiring/ReferrerBadge.jsx";
 import RatingSelect from "../components/hiring/RatingSelect.jsx";
+import PanelAddRound, { blankExtraRound, extraRoundProblem, extraRoundPayload } from "../components/hiring/PanelAddRound.jsx";
 import { ratingGuide } from "../utils/hrRating";
 import { isOverdue, waLink } from "../utils/panelOverdue";
 import { openProtectedFile } from "../components/hiring/openProtectedFile.js";
@@ -106,7 +107,7 @@ function defaultBankFor(it) {
   return "Medical Coding";
 }
 
-function InterviewCard({ it, criteria, checklistQs = [], qaBank = [], questionBankPresets = {}, hrCats = [], hrPass = 60, reload }) {
+function InterviewCard({ it, criteria, checklistQs = [], qaBank = [], questionBankPresets = {}, hrCats = [], hrPass = 60, canAddRound = true, reload }) {
   const fb = it.myFeedback;
   const [open, setOpen] = useState(false);
   const [scores, setScores] = useState(() => Object.fromEntries(criteria.map((c) => [c, fb?.scores?.[c] ?? 5])));
@@ -259,6 +260,8 @@ function InterviewCard({ it, criteria, checklistQs = [], qaBank = [], questionBa
   };
   const [final, setFinal] = useState(!!fb?.recommendFinal);
   const [nextZoom, setNextZoom] = useState("");
+  const [extra, setExtra] = useState(blankExtraRound);
+  const addingRound = rec === "advance" && extra.on;
   const [msg, setMsg] = useState("");
   const [busy, setBusy] = useState(false);
   const c = it.candidate, s = it.schedule;
@@ -287,7 +290,10 @@ function InterviewCard({ it, criteria, checklistQs = [], qaBank = [], questionBa
   };
 
   const save = async (advance = false) => {
-    setBusy(true); setMsg("");
+    setMsg("");
+    const problem = addingRound ? extraRoundProblem(extra) : "";
+    if (problem) { setMsg(problem); return; }
+    setBusy(true);
     try {
       const r = await companyApi.post(`/company/hiring/panel/${it.id}/feedback`, {
         round: it.round,
@@ -303,10 +309,17 @@ function InterviewCard({ it, criteria, checklistQs = [], qaBank = [], questionBa
         ...(it.round === "technical" && rec === "advance" ? { moveToHr: true, ...(nextZoom.trim() ? { nextMeetingLink: nextZoom.trim() } : {}) } : {}),
         ...(it.round === "custom" && rec === "advance" ? { autoAdvance: true, ...(nextZoom.trim() ? { nextMeetingLink: nextZoom.trim() } : {}) } : {}),
         ...(it.round === "hr" && advance && rec === "advance" ? { moveToApproval: true } : {}),
+        ...(addingRound ? { addRound: extraRoundPayload(extra) } : {}),
       });
       const nxt = r?.data?.stage;
+      const added = r?.data?.custom && r.data.custom.adhoc ? r.data.custom : null;
+      const held = r?.data?.held;
       setMsg(
-        it.round === "technical" && rec === "advance" && nxt && nxt !== "technical"
+        held
+          ? `Feedback saved. ${held.message}`
+          : added
+          ? `Feedback saved - extra round "${added.name}" added for this candidate and assigned to ${(added.assignedMemberNames || []).join(", ") || "you"}.`
+          : it.round === "technical" && rec === "advance" && nxt && nxt !== "technical"
           ? `Feedback saved — candidate automatically moved to ${nxt === "hr" ? "HR Round" : nxt === "approval" ? "Final Approval" : "next round"}.`
           : it.round === "custom" && rec === "advance" && nxt && nxt !== "custom"
             ? `Feedback saved — candidate automatically moved to ${nxt === "hr" ? "HR Round" : nxt === "approval" ? "Final Approval" : "next round"}.`
@@ -542,7 +555,8 @@ function InterviewCard({ it, criteria, checklistQs = [], qaBank = [], questionBa
           </div>
           <div className="pd-label">REASON FOR {rec === "reject" ? "REJECTION" : rec === "advance" ? "SELECTION" : "YOUR RECOMMENDATION"} *</div>
           <textarea className="pd-input" style={{ minHeight: 56 }} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Required - shown to the admin" />
-          {rec === "advance" && (it.round === "technical" || it.round === "custom") && (
+          {rec === "advance" && <PanelAddRound value={extra} onChange={setExtra} allowed={canAddRound} />}
+          {rec === "advance" && !addingRound && (it.round === "technical" || it.round === "custom") && (
             <>
               <div className="pd-label">NEXT ROUND ZOOM / MEETING LINK (OPTIONAL · NOTIFIES STUDENT)</div>
               <input className="pd-input" value={nextZoom} onChange={(e) => setNextZoom(e.target.value)} placeholder="https://us04web.zoom.us/j/... (or leave blank to share later)" />
@@ -551,9 +565,9 @@ function InterviewCard({ it, criteria, checklistQs = [], qaBank = [], questionBa
           {rec === "advance" && <label style={{ display: "block", marginTop: 10, fontSize: 13 }}><input type="checkbox" checked={final} onChange={(e) => setFinal(e.target.checked)} /> Also recommend this candidate for final selection</label>}
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 14 }}>
             <button type="button" className="pd-btn gold" disabled={busy || !rec || !scoreReady} onClick={() => save(false)}>
-              {busy ? "Saving…" : ((it.round === "technical" || it.round === "custom") && rec === "advance") ? "Save & advance to next round →" : "Save feedback"}
+              {busy ? "Saving…" : addingRound ? "Save & add extra round →" : ((it.round === "technical" || it.round === "custom") && rec === "advance") ? "Save & advance to next round →" : "Save feedback"}
             </button>
-            {it.round === "hr" && rec === "advance" && (
+            {it.round === "hr" && rec === "advance" && !addingRound && (
               <button type="button" className="pd-btn" style={{ background: "#15803D", color: "#fff", borderColor: "#15803D" }} disabled={busy || !scoreReady || reason.trim().length < 5} onClick={() => save(true)}>
                 {busy ? "Forwarding…" : "Save & forward to Final Approval →"}
               </button>
@@ -739,7 +753,7 @@ export default function PanelInterviews() {
     try { await companyApi.post(`/company/hiring/panel/${i.id}/start`); load(); } catch (e) { setErr(e.response?.data?.message || "Could not start the interview."); return; }
     goTab(i.round);
   };
-  const cards = (list) => (list.length ? list.map((it) => <InterviewCard key={key(it)} it={it} criteria={crit} checklistQs={data?.checklistQuestions || []} qaBank={data?.qaQuestions || []} questionBankPresets={data?.questionBankPresets || {}} hrCats={data?.hrCategories || []} hrPass={data?.hrPassMark || 60} reload={load} />) : noneYet);
+  const cards = (list) => (list.length ? list.map((it) => <InterviewCard key={key(it)} it={it} criteria={crit} checklistQs={data?.checklistQuestions || []} qaBank={data?.qaQuestions || []} questionBankPresets={data?.questionBankPresets || {}} hrCats={data?.hrCategories || []} hrPass={data?.hrPassMark || 60} canAddRound={data?.canAddRounds !== false} reload={load} />) : noneYet);
   const feedbacks = items.flatMap((i) => (i.allFeedback || []).map((f) => ({ ...f, name: i.candidate.name, id: i.id })));
   const shortlist = items.filter((i) => (i.allFeedback || []).some((f) => f.final) || ["approval", "offered"].includes(i.stage));
   const upcoming = items.filter((i) => i.active && i.schedule.scheduledAt).sort((a, b) => String(a.schedule.scheduledAt).localeCompare(String(b.schedule.scheduledAt))).slice(0, 5);

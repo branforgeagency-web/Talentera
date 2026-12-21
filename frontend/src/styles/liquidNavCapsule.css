@@ -1,317 +1,97 @@
-/* ====== LIQUID FLOATING NAV CAPSULE STYLES (LIGHT MEDICAL THEME) ====== */
+/* ====== Top navigation: logo on the left, menu button on the right, dropdown of dashboards ====== */
+.sticky-liquid-nav { position: relative; z-index: 1000; height: 56px; margin-bottom: 20px; background: transparent !important; width: 100%; box-sizing: border-box; }
+.liquid-bar { position: fixed; top: 0; left: 0; right: 0; z-index: 1000; padding: 10px 20px 0; box-sizing: border-box; transition: padding 0.3s ease, background 0.3s ease, box-shadow 0.3s ease, backdrop-filter 0.3s ease; }
+.liquid-bar.is-scrolled { padding: 5px 20px; background: rgba(8, 24, 58, 0.28); backdrop-filter: blur(12px) saturate(1.5); -webkit-backdrop-filter: blur(12px) saturate(1.5); box-shadow: 0 10px 30px -16px rgba(2, 10, 40, 0.5); border-bottom: 1px solid rgba(255, 255, 255, 0.12); }
+.liquid-bar.is-scrolled .liquid-nav-logo { height: 26px; }
+.liquid-nav-scene { display: flex; justify-content: center; align-items: center; width: 100%; margin: 0 auto; background: transparent !important; }
 
-.sticky-liquid-nav {
-  position: relative;
-  z-index: 100;
-  padding: 16px 20px 0;
-  margin-bottom: 24px;
-  background: transparent !important;
-  width: 100%;
-  box-sizing: border-box;
-}
-
-.liquid-nav-scene {
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  width: 100%;
-  margin: 0 auto;
-  background: transparent !important;
-}
-
-/* Large horizontal floating capsule header - Crisp light medical glass */
 .liquid-capsule-shell {
-  position: relative;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  background: rgba(255, 255, 255, 0.98);
-  border: 1px solid rgba(226, 232, 240, 0.9);
-  border-radius: 999px;
-  padding: 6px 12px;
-  box-sizing: border-box;
-  overflow: hidden;
-  backdrop-filter: blur(20px);
-  -webkit-backdrop-filter: blur(20px);
-  box-shadow:
-    0 8px 24px -4px rgba(15, 23, 42, 0.05),
-    0 2px 8px rgba(15, 23, 42, 0.02);
-  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
-  max-width: 1240px;
-  width: 100%;
-  margin: 0 auto;
+  position: relative; display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  max-width: 1240px; width: 100%; margin: 0 auto; box-sizing: border-box; padding: 2px 4px;
+  background: none; border: 0; box-shadow: none;
 }
+.liquid-nav-left { display: flex; align-items: center; cursor: pointer; min-width: 0; }
+.liquid-nav-logo { height: 32px; width: auto; display: block; object-fit: contain; }
 
-.liquid-capsule-shell:hover {
-  border-color: rgba(2, 132, 199, 0.3);
-  box-shadow:
-    0 16px 36px -8px rgba(15, 23, 42, 0.08),
-    0 6px 16px rgba(2, 132, 199, 0.05);
-}
+/* Menu button: pill with a rotating gold edge, the word Menu, and a dot-grid orb that turns into an X */
+.ln-menu-btn { position: relative; display: inline-flex; align-items: center; gap: 12px; height: 42px; padding: 0 5px 0 18px; border: 0; border-radius: 999px; cursor: pointer; overflow: hidden; isolation: isolate; background: transparent; font: inherit; color: #fff; transition: transform 0.25s ease; }
+.ln-menu-btn::before { content: ""; position: absolute; z-index: -2; left: 50%; top: 50%; width: 260px; height: 260px; margin: -130px 0 0 -130px; background: conic-gradient(from 0deg, #fdb913, rgba(253, 185, 19, 0) 30%, rgba(255, 255, 255, 0.7) 50%, rgba(253, 185, 19, 0) 70%, #fdb913); animation: lnSpin 6s linear infinite; }
+.ln-menu-btn::after { content: ""; position: absolute; z-index: -1; inset: 2px; border-radius: 999px; background: linear-gradient(135deg, #0c2a5c, #08142f); transition: background 0.3s ease; }
+.ln-menu-btn:hover { transform: translateY(-1px) scale(1.03); }
+.ln-menu-btn:hover::before { animation-duration: 2s; }
+.ln-menu-text { font-weight: 800; font-size: 14px; letter-spacing: 0.04em; min-width: 42px; text-align: left; }
+.ln-orb { width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; background: radial-gradient(circle at 30% 25%, #ffd868, #fdb913 70%); box-shadow: 0 6px 14px -6px rgba(253, 185, 19, 0.9); transition: transform 0.35s cubic-bezier(0.3, 1.4, 0.5, 1); }
+.ln-menu-btn.is-open .ln-orb { transform: rotate(90deg); background: radial-gradient(circle at 30% 25%, #fff, #dfe9fb 80%); }
+@keyframes lnSpin { to { transform: rotate(360deg); } }
+.ln-dots { position: relative; width: 17px; height: 17px; display: block; }
+.ln-dots i { position: absolute; width: 4px; height: 4px; border-radius: 50%; background: #0a1f3d; transition: transform 0.35s cubic-bezier(0.3, 1.4, 0.5, 1), opacity 0.25s ease; }
+.ln-dots .d1 { left: 0; top: 0; } .ln-dots .d2 { left: 6.5px; top: 0; } .ln-dots .d3 { left: 13px; top: 0; }
+.ln-dots .d4 { left: 0; top: 6.5px; } .ln-dots .d5 { left: 6.5px; top: 6.5px; } .ln-dots .d6 { left: 13px; top: 6.5px; }
+.ln-dots .d7 { left: 0; top: 13px; } .ln-dots .d8 { left: 6.5px; top: 13px; } .ln-dots .d9 { left: 13px; top: 13px; }
+.ln-menu-btn:hover .ln-dots .d2 { transform: translateY(-1.5px); } .ln-menu-btn:hover .ln-dots .d8 { transform: translateY(1.5px); }
+.ln-menu-btn:hover .ln-dots .d4 { transform: translateX(-1.5px); } .ln-menu-btn:hover .ln-dots .d6 { transform: translateX(1.5px); }
+.ln-menu-btn.is-open .ln-dots .d2, .ln-menu-btn.is-open .ln-dots .d4, .ln-menu-btn.is-open .ln-dots .d6, .ln-menu-btn.is-open .ln-dots .d8 { transform: scale(0); opacity: 0; }
+.ln-menu-btn.is-open .ln-dots i { transform: scale(1.2); }
+.ln-menu-btn.is-open .ln-dots .d2, .ln-menu-btn.is-open .ln-dots .d4, .ln-menu-btn.is-open .ln-dots .d6, .ln-menu-btn.is-open .ln-dots .d8 { transform: scale(0); }
+/* On a light hero (before scrolling) give the plain button a soft shadow */
+.tone-light .liquid-bar:not(.is-scrolled) .ln-menu-btn { filter: drop-shadow(0 6px 12px rgba(10, 31, 61, 0.25)); }
 
-/* Left side: Orb + Logo (Balanced 1-flex wing) */
-.liquid-nav-left {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  cursor: pointer;
-  flex: 0 1 auto;
-  min-width: 0;
-  justify-content: flex-start;
+/* Dropdown: dark glass panel, colour-coded dashboard cards, staggered entrance */
+.ln-drop {
+  position: absolute; right: 0; top: calc(100% + 6px); width: 410px; max-width: calc(100vw - 40px); box-sizing: border-box; padding: 16px 14px 14px; overflow: hidden;
+  background: radial-gradient(circle at 100% 0%, rgba(253, 185, 19, 0.16), transparent 45%), radial-gradient(circle at 0% 100%, rgba(61, 139, 255, 0.14), transparent 50%), linear-gradient(160deg, #ffffff 0%, #f4f8fe 100%);
+  border-radius: 26px; border: 1px solid rgba(10, 31, 61, 0.08);
+  box-shadow: 0 30px 70px -22px rgba(2, 10, 40, 0.55), 0 4px 14px rgba(2, 10, 40, 0.1);
+  transform-origin: top right; animation: lnDrop 0.28s cubic-bezier(0.2, 0.8, 0.2, 1) both; z-index: 300;
 }
+.ln-drop::before { content: ""; position: absolute; inset: 0; pointer-events: none; background-image: radial-gradient(rgba(10, 31, 61, 0.1) 1.2px, transparent 1.4px); background-size: 18px 18px; -webkit-mask: linear-gradient(180deg, #000, transparent 45%); mask: linear-gradient(180deg, #000, transparent 45%); opacity: 0.55; }
+.ln-drop > * { position: relative; }
+@keyframes lnDrop { from { opacity: 0; transform: translateY(-10px) scale(0.96); } to { opacity: 1; transform: none; } }
+@keyframes lnIn { from { opacity: 0; transform: translateX(14px); } to { opacity: 1; transform: none; } }
 
-.liquid-nav-logo {
-  height: 34px;
-  width: auto;
-  display: block;
-  object-fit: contain;
-}
+.ln-head { padding: 2px 8px 12px; }
+.ln-head b { display: block; font-size: 19px; font-weight: 800; letter-spacing: -0.01em; color: #0a1f3d; }
+.ln-head b::after { content: ""; display: block; width: 36px; height: 3px; margin-top: 8px; border-radius: 3px; background: #fdb913; }
+.ln-head small { display: block; margin-top: 9px; font-size: 12.5px; font-weight: 600; color: #5b6b82; }
+.ln-cap { padding: 16px 8px 2px; font-size: 11px; font-weight: 800; letter-spacing: 0.16em; text-transform: uppercase; color: #8a97ab; }
 
-/* Glowing Liquid Orb Wrapper */
-.liquid-orb-wrapper {
-  position: relative;
-  width: 36px;
-  height: 36px;
-  border-radius: 50%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  cursor: pointer;
-  flex-shrink: 0;
+.ln-row {
+  --a1: #d98e04; --a2: #f59e0b;
+  display: grid; grid-template-columns: 34px 1fr 22px; gap: 16px; align-items: center; width: 100%; margin: 0; padding: 14px 8px; box-sizing: border-box;
+  border: 0; border-bottom: 1px solid rgba(10, 31, 61, 0.09); border-radius: 0; background: transparent; text-align: left; cursor: pointer; font: inherit; position: relative;
+  animation: lnIn 0.4s cubic-bezier(0.2, 0.8, 0.2, 1) both; animation-delay: calc(0.06s * var(--i, 0) + 0.08s);
+  transition: padding 0.25s ease, background 0.25s ease;
 }
+.ln-row::before { content: ""; position: absolute; left: 0; top: 14px; bottom: 14px; width: 3px; border-radius: 3px; background: var(--a1); transform: scaleY(0); transition: transform 0.25s ease; }
+.ln-row.k-companies { --a1: #1d6fe0; --a2: #2f7df0; }
+.ln-row.k-academies { --a1: #0d9488; --a2: #0d9488; }
+.ln-row.k-colleges { --a1: #6d5ce8; --a2: #6d5ce8; }
+.ln-row.k-how { --a1: #0a1f3d; --a2: #0a1f3d; }
+.ln-row:hover { padding-left: 16px; background: linear-gradient(90deg, rgba(10, 31, 61, 0.05), transparent); }
+.ln-row:hover::before, .ln-row.is-active::before { transform: scaleY(1); }
+.ln-row.is-active { padding-left: 16px; background: linear-gradient(90deg, rgba(253, 185, 19, 0.16), transparent); }
+.ln-ic { width: 34px; height: 34px; display: grid; place-items: center; color: var(--a1); background: none; transition: transform 0.25s ease; }
+.ln-ic svg { width: 26px; height: 26px; stroke-width: 1.7; }
+.ln-row:hover .ln-ic { transform: scale(1.08); }
+.ln-txt { display: flex; flex-direction: column; min-width: 0; }
+.ln-txt b { font-size: 15.5px; font-weight: 800; color: #0a1f3d; }
+.ln-txt small { margin-top: 2px; font-size: 12.5px; font-weight: 600; color: #5b6b82; }
+.ln-go { width: 22px; height: 22px; display: grid; place-items: center; color: var(--a1); opacity: 0.35; transform: translateX(-4px); transition: all 0.25s ease; }
+.ln-row:hover .ln-go, .ln-row.is-active .ln-go { opacity: 1; transform: none; }
+.ln-foot { display: flex; gap: 10px; margin-top: 16px; padding: 0 2px; }
+.liquid-nav-scene .ln-login, .liquid-nav-scene .ln-cta { flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 44px; border-radius: 999px; font-size: 13.5px; font-weight: 800; text-decoration: none; white-space: nowrap; transition: transform 0.2s ease, background 0.2s ease; }
+.liquid-nav-scene .ln-login { border: 1.5px solid #0a1f3d; color: #0a1f3d !important; }
+.liquid-nav-scene .ln-login:hover { background: rgba(10, 31, 61, 0.06); }
+.liquid-nav-scene .ln-cta { background: linear-gradient(135deg, #ffd24d, #fdb913); color: #0a1f3d !important; box-shadow: 0 12px 24px -10px rgba(253, 185, 19, 0.9); }
+.liquid-nav-scene .ln-cta:hover { transform: translateY(-1px); }
 
-.liquid-orb-canvas {
-  width: 36px;
-  height: 36px;
-  border-radius: 50%;
-  pointer-events: none;
-  filter: drop-shadow(0 2px 8px rgba(2, 132, 199, 0.4));
-  transition: transform 0.25s ease-out;
+@media (max-width: 640px) {
+    .liquid-nav-logo { height: 28px; }
+  .ln-menu-btn { height: 38px; padding-left: 14px; gap: 8px; }
+  .ln-orb { width: 30px; height: 30px; }
+  .liquid-bar { padding: 8px 12px 0; }
+  .liquid-bar.is-scrolled { padding: 5px 12px; }
+  .sticky-liquid-nav { height: 48px; }
+  .ln-drop { position: fixed; left: 12px; right: 12px; top: 54px; width: auto; max-width: none; max-height: calc(100vh - 92px); overflow-y: auto; }
 }
-
-.liquid-orb-wrapper:hover .liquid-orb-canvas {
-  transform: scale(1.08);
-}
-
-/* Center: Navigation Buttons (Centered between balanced wings) */
-.liquid-nav-buttons {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 5px;
-  flex: 0 0 auto;
-}
-
-/* Individual Button Capsule */
-.liquid-nav-btn {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  background: #F8FAFC;
-  border: 1px solid #E2E8F0;
-  border-radius: 999px;
-  height: 36px;
-  padding: 0 13px;
-  color: #082553;
-  font-family: var(--font-heading, "Space Grotesk", sans-serif);
-  font-size: 12.5px;
-  font-weight: 700;
-  line-height: 1;
-  cursor: pointer;
-  overflow: hidden;
-  transition: all 0.22s cubic-bezier(0.4, 0, 0.2, 1);
-  white-space: nowrap;
-}
-
-.liquid-btn-icon {
-  font-size: 12px;
-  color: #0284C7;
-  transition: all 0.22s;
-}
-
-.liquid-btn-text {
-  transition: color 0.22s;
-}
-
-/* Faint light reflection sheen */
-.liquid-btn-sheen {
-  position: absolute;
-  top: 0;
-  left: -100%;
-  width: 60%;
-  height: 100%;
-  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.6), transparent);
-  transform: skewX(-20deg);
-  transition: left 0.5s ease;
-  pointer-events: none;
-}
-
-/* Hover State */
-.liquid-nav-btn:hover {
-  transform: translateY(-1px);
-  background: #F1F5F9;
-  border-color: #CBD5E1;
-  color: #082553;
-  box-shadow: 0 4px 12px rgba(15, 23, 42, 0.05);
-}
-
-.liquid-nav-btn:hover .liquid-btn-icon {
-  color: #0369A1;
-  transform: scale(1.1);
-}
-
-.liquid-nav-btn:hover .liquid-btn-sheen {
-  left: 140%;
-}
-
-/* Active Selected Button - Warm Golden Amber */
-.liquid-nav-btn.active {
-  background: #FAB12F !important;
-  border-color: #FAB12F !important;
-  color: #082553 !important;
-  box-shadow: 0 4px 14px rgba(250, 177, 47, 0.35) !important;
-  font-weight: 700 !important;
-}
-
-.liquid-nav-btn.active .liquid-btn-icon {
-  color: #082553 !important;
-  transform: scale(1.05);
-}
-
-/* Right Side Desktop Actions (Balanced 1-flex wing) */
-.liquid-nav-actions {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 8px;
-  flex: 0 1 auto;
-  min-width: 0;
-}
-
-.liquid-action-link {
-  height: 36px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  padding: 0 12px;
-  color: #082553;
-  font-family: var(--font-heading, "Space Grotesk", sans-serif);
-  font-size: 12.5px;
-  font-weight: 700;
-  line-height: 1;
-  border-radius: 999px;
-  border: 1px solid transparent;
-  transition: all 0.2s ease;
-  text-decoration: none;
-  white-space: nowrap;
-}
-
-.liquid-action-link:hover {
-  color: #0284C7;
-  background: #F1F5F9;
-  border-color: #E2E8F0;
-}
-
-.liquid-action-cta {
-  height: 36px !important;
-  display: inline-flex !important;
-  align-items: center !important;
-  justify-content: center !important;
-  gap: 6px !important;
-  padding: 0 16px !important;
-  font-family: var(--font-heading, "Space Grotesk", sans-serif) !important;
-  font-size: 12.5px !important;
-  font-weight: 700 !important;
-  line-height: 1 !important;
-  background: #FAB12F !important;
-  color: #082553 !important;
-  border: none !important;
-  border-radius: 999px !important;
-  box-shadow: 0 3px 10px rgba(250, 177, 47, 0.3) !important;
-  transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1) !important;
-  text-decoration: none !important;
-  white-space: nowrap !important;
-}
-
-.liquid-action-cta:hover {
-  background: #E59819 !important;
-  transform: translateY(-1px) !important;
-  box-shadow: 0 6px 16px rgba(250, 177, 47, 0.4) !important;
-}
-
-/* Mobile Toggle Button */
-.liquid-mobile-toggle {
-  display: none;
-  font-size: 20px;
-  color: #082553;
-  background: none;
-  border: none;
-  cursor: pointer;
-  padding: 4px 8px;
-}
-
-.liquid-mobile-ctas {
-  display: none;
-}
-
-/* TABLET & MOBILE RESPONSIVE BREAKPOINT - below this, the full desktop nav
-   (logo + 5 nav buttons + Employee Login + Hire Verified Talent) can no
-   longer fit on one row without squeezing, so it switches straight to the
-   hamburger menu instead of a half-squeezed in-between state. */
-@media (max-width: 1240px) {
-  .liquid-nav-actions {
-    display: none;
-  }
-  .liquid-mobile-toggle {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-  }
-  .liquid-nav-buttons {
-    display: none;
-  }
-  .liquid-capsule-shell {
-    justify-content: space-between;
-  }
-  .liquid-nav-buttons.mobile-open {
-    display: flex;
-    flex-direction: column;
-    position: absolute;
-    top: calc(100% + 12px);
-    left: 0;
-    right: 0;
-    background: #FFFFFF;
-    border: 1px solid #E2E8F0;
-    border-radius: 20px;
-    padding: 20px;
-    box-shadow: 0 20px 48px rgba(8, 37, 83, 0.12);
-    backdrop-filter: blur(24px);
-    z-index: 200;
-  }
-  .liquid-nav-buttons.mobile-open .liquid-nav-btn {
-    width: 100%;
-    justify-content: flex-start;
-    padding: 12px 16px;
-    height: auto;
-  }
-  .liquid-mobile-ctas {
-    display: flex;
-    flex-direction: column;
-    gap: 10px;
-    margin-top: 14px;
-    padding-top: 14px;
-    border-top: 1px solid #E2E8F0;
-    width: 100%;
-  }
-  .liquid-mobile-login {
-    color: #082553;
-    font-weight: 700;
-    font-size: 14px;
-    text-align: center;
-    padding: 8px;
-  }
-}
+@media (prefers-reduced-motion: reduce) { .ln-drop, .ln-ring, .ln-row { animation: none; } }

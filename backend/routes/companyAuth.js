@@ -69,7 +69,7 @@ router.post(
       if (!accessToken) {
         return res.status(400).json({ message: "OTP verification is required before registering your company." });
       }
-      await verifyWidgetAccessToken(accessToken);
+      await verifyWidgetAccessToken(accessToken, { email });
 
       const existing = await Company.findOne({ email });
       if (existing && existing.isVerified) {
@@ -175,12 +175,12 @@ router.post("/verify-login-otp", async (req, res) => {
   }
 
   try {
-    await verifyWidgetAccessToken(accessToken);
-
     const company = await Company.findById(companyId);
     if (!company) {
       return res.status(404).json({ message: "Company not found." });
     }
+    // the token must belong to THIS company's e-mail, otherwise anyone's OTP could open any company account
+    await verifyWidgetAccessToken(accessToken, { email: company.email });
 
     const token = signToken(company._id, "company");
     res.json({ token, company });

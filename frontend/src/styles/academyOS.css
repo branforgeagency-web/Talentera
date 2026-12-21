@@ -1,12 +1,12 @@
 /* ====== TALENTERA ACADEMY OS & DASHBOARD STYLES ====== */
 
 :root {
-  --aos-navy-dark: #06152A;
-  --aos-navy-card: #0D223F;
-  --aos-navy-card-hover: #132D52;
-  --aos-navy-border: rgba(255, 255, 255, 0.08);
-  --aos-gold: #E5A82E;
-  --aos-gold-soft: rgba(229, 168, 46, 0.15);
+  --aos-navy-dark: #16103B;
+  --aos-navy-card: #24195E;
+  --aos-navy-card-hover: #31217B;
+  --aos-navy-border: rgba(167, 139, 250, 0.16);
+  --aos-gold: #A78BFA;
+  --aos-gold-soft: rgba(167, 139, 250, 0.18);
   --aos-emerald: #10B981;
   --aos-emerald-soft: rgba(16, 185, 129, 0.15);
   --aos-red: #EF4444;
@@ -16,8 +16,47 @@
   --aos-purple: #8B5CF6;
   --aos-purple-soft: rgba(139, 92, 246, 0.15);
   --aos-text-primary: #FFFFFF;
-  --aos-text-secondary: #94A3B8;
+  --aos-text-secondary: #C4B5FD;
   --aos-text-muted: #64748B;
+}
+
+/* ====== ACADEMIC CREST SHELL — Royal Indigo & Amethyst Violet ====== */
+.aos-shell {
+  height: 100vh;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background:
+    radial-gradient(1000px 460px at 88% -8%, rgba(139, 92, 246, 0.13), transparent 60%),
+    radial-gradient(720px 420px at 8% 100%, rgba(16, 185, 129, 0.08), transparent 60%),
+    #F5F3FF;
+  font-family: 'Inter', sans-serif;
+  color: #1E1B4B;
+}
+.aos-header {
+  flex-shrink: 0;
+  background:
+    radial-gradient(360px 120px at 85% 50%, rgba(167, 139, 250, 0.22), transparent 70%),
+    linear-gradient(90deg, #16103B 0%, #24195E 58%, #31217B 100%);
+  border-bottom: 1px solid rgba(167, 139, 250, 0.24);
+  padding: 12px 24px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  box-shadow: 0 8px 24px -14px rgba(22, 16, 59, 0.65);
+}
+.aos-side {
+  background:
+    radial-gradient(240px 220px at 0% 100%, rgba(167, 139, 250, 0.22), transparent 70%),
+    linear-gradient(175deg, #16103B 0%, #1F1654 58%, #2B1E6E 100%);
+  color: #C4B5FD;
+  padding: 18px 12px;
+  border-right: 1px solid rgba(167, 139, 250, 0.16);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  flex-shrink: 0;
+  box-shadow: 6px 0 24px -16px rgba(22, 16, 59, 0.55);
 }
 
 /* ========================================================= */

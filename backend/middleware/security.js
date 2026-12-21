@@ -74,6 +74,10 @@ function startupChecks(log = console.warn) {
   if (process.env.ALLOW_DEMO_AUTH === "true") log("[security] ALLOW_DEMO_AUTH is on: demo_* tokens are accepted. Never enable this on a production server.");
   if (String(process.env.JWT_SECRET || "").length < 32) log("[security] JWT_SECRET is shorter than 32 characters. Use a long random value.");
   if (prod && !process.env.TRUST_PROXY) log("[security] TRUST_PROXY is not set: if the API runs behind a load balancer, set it (e.g. TRUST_PROXY=1) so per-IP limits use the real visitor address.");
+  if (prod && !process.env.GCP_STORAGE_BUCKET) log("[security] GCP_STORAGE_BUCKET is not set: uploaded resumes and videos are kept on the server's own disk and are lost when the host restarts or redeploys. Configure cloud storage before going live.");
+  if (prod && !process.env.MONGO_URI) log("[security] MONGO_URI is not set.");
+  if (prod && !(process.env.BREVO_API_KEY || process.env.BREVO_KEY)) log("[security] No Brevo e-mail key found: OTP and hiring e-mails will not be delivered.");
+  if (prod && process.env.CLIENT_ORIGINS === undefined && !process.env.APP_URL && !process.env.FRONTEND_URL) log("[security] CLIENT_ORIGINS / app URL is not set: only the default talentera.in origins can call this API.");
   if (prod && process.env.ALLOW_PREVIEW_ORIGINS === "true") log("[security] ALLOW_PREVIEW_ORIGINS is on: any *.vercel.app / *.amplifyapp.com site can call this API.");
 }
 

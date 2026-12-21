@@ -326,6 +326,60 @@ describe("offer approval: HR drafts, admin approves, HR sends", () => {
     expect(a.hiring.offer).toBeUndefined();
   });
 
+  describe("background verification (BGV) gates the offer", () => {
+    const approved = (bgv) => waitingOffer({ status: "approved", version: 1, history: [] }, bgv ? { bgv } : {});
+    const send = (body = {}) => request(app).post(`/api/company/hiring/applications/${APP1}/offer/send`).send(body);
+    const snap = (a) => { a.hiring.offerFlow.approvedSnapshot = JSON.stringify([a.hiring.hr.offerProposal.designation || "", a.hiring.hr.offerProposal.department || "", a.hiring.hr.offerProposal.workLocation || "", a.hiring.hr.offerProposal.proposedDoj || "", a.hiring.hr.offerProposal.validTill || "", a.hiring.hr.offerProposal.template || "", Array.isArray(a.hiring.hr.offerProposal.extraTerms) ? a.hiring.hr.offerProposal.extraTerms : [], Number(a.hiring.hr.offeredCtc) || 0]); return a; };
+
+    test("a failed background check blocks the offer completely", async () => {
+      const a = snap(approved({ method: "in_person", label: "In-person", status: "failed" })); use(a); asHr();
+      const res = await send({ conditional: true });
+      expect(res.status).toBe(409);
+      expect(res.body.code).toBe("BGV_FAILED");
+      expect(a.hiring.offer).toBeUndefined();
+    });
+
+    test("a pending check blocks the offer unless HR deliberately sends it as conditional", async () => {
+      const a = snap(approved({ method: "in_person", label: "In-person", status: "pending" })); use(a); asHr();
+      const blocked = await send();
+      expect(blocked.status).toBe(409);
+      expect(blocked.body.code).toBe("BGV_PENDING");
+      expect(a.hiring.offer).toBeUndefined();
+      const ok = await send({ conditional: true });
+      expect(ok.status).toBe(200);
+      expect(a.hiring.offer.bgvConditional).toBe(true);
+      expect(a.hiring.offer.extraTerms.join(" ")).toMatch(/subject to satisfactory completion of background verification/);
+    });
+
+    test("a verified check sends a normal offer with no extra condition", async () => {
+      const a = snap(approved({ method: "digital", label: "Digital", status: "verified" })); use(a); asHr();
+      const res = await send();
+      expect(res.status).toBe(200);
+      expect(a.hiring.offer.bgvConditional).toBeUndefined();
+      expect(a.hiring.offer.extraTerms).toEqual([]);
+    });
+
+    test("verification deferred to onboarding goes out subject to BGV without extra confirmation", async () => {
+      const a = snap(approved({ method: "onboarding", label: "Onboarding", status: "deferred" })); use(a); asHr();
+      const res = await send();
+      expect(res.status).toBe(200);
+      expect(a.hiring.offer.bgvConditional).toBe(true);
+      expect(a.hiring.offer.extraTerms.join(" ")).toMatch(/during onboarding/);
+    });
+
+    test("older records with no BGV information are not blocked", async () => {
+      const a = snap(approved(null)); use(a); asHr();
+      expect((await send()).status).toBe(200);
+    });
+
+    test("a letter with a failed check cannot even be sent for approval", async () => {
+      const a = waitingOffer({ status: "draft", version: 0, history: [] }, { bgv: { method: "in_person", status: "failed" } }); use(a); asHr();
+      const res = await request(app).post(`/api/company/hiring/applications/${APP1}/offer/submit`).send({});
+      expect(res.status).toBe(409);
+      expect(a.hiring.offerFlow.status).toBe("draft");
+    });
+  });
+
   test("once a company has HR logins, the admin's bulk release is closed", async () => {
     const a = waitingOffer({ status: "approved", version: 1, history: [] });
     use(a);

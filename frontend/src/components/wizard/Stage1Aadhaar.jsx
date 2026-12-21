@@ -3684,9 +3684,9 @@ export default function Stage1Aadhaar({ stage, existingData, candidate, onSaved 
           <div className="sticky-bar">
             <div className="sticky-progress">
               <div className="stick-bar-inner">
-                <div className="stick-bar-fill"></div>
+                <div className="stick-bar-fill" style={{ width: `${Math.round(([1, 2, 3].filter((n) => (candidate?.completedStages || []).includes(n)).length / 3) * 100)}%` }}></div>
               </div>
-              <div><b>15 / 100</b> · Stage 01 in progress</div>
+              <div>{(() => { const d = [1, 2, 3].filter((n) => (candidate?.completedStages || []).includes(n)).length; return <><b>{d} / 3 stages</b> · Stage 01 in progress</>; })()}</div>
             </div>
             <div className="sticky-actions" style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
               <button

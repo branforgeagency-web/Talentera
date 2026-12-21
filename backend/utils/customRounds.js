@@ -42,6 +42,20 @@ function validateCustomRounds(input) {
   return { ok: true, data };
 }
 
+const MAX_ADHOC_PER_CANDIDATE = 5;
+const isAdhoc = (c) => !!(c && c.adhoc);
+/** The round key the flow continues after: a one-off round added by a panel member continues after the round it was inserted behind. */
+const afterKeyOf = (c) => (c && c.adhoc && c.afterKey ? c.afterKey : c && c.roundKey);
+
+/** Validate a one-off round a panel member adds for a single candidate (same rules as a company round). Returns { ok, message, data }. */
+function validateAdhocRound(input) {
+  const x = input && typeof input === "object" ? input : {};
+  const v = validateCustomRounds([{ ...x, after: "hr", id: "" }]);
+  if (!v.ok) return v;
+  const r = v.data[0];
+  return { ok: true, data: { id: `a${crypto.randomBytes(4).toString("hex")}`, name: r.name, description: r.description, mode: r.mode, durationMin: r.durationMin, cutoffPct: r.cutoffPct } };
+}
+
 /** Scores and decision for a finished custom round. Returns { ok, message, data }. */
 function validateOutcome(body, cutoffPct) {
   const b = body && typeof body === "object" ? body : {};
@@ -57,4 +71,4 @@ function validateOutcome(body, cutoffPct) {
   return { ok: true, data: { score: Math.round(score), decision, remarks, reason, below, passMark: cutoffPct } };
 }
 
-module.exports = { ANCHORS, MODES, MAX_ROUNDS, isCustomKey, customId, keyFor, roundsOf, findRound, validateCustomRounds, validateOutcome };
+module.exports = { ANCHORS, MODES, MAX_ROUNDS, MAX_ADHOC_PER_CANDIDATE, isAdhoc, afterKeyOf, validateAdhocRound, isCustomKey, customId, keyFor, roundsOf, findRound, validateCustomRounds, validateOutcome };

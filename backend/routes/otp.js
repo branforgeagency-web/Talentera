@@ -5,8 +5,35 @@ const { otpLimiter } = require("../middleware/rateLimit");
 
 const router = express.Router();
 
-// Memory cache for active email OTP codes
-const localOtpStore = new Map();
+const mongoose = require("mongoose");
+const OtpCode = require("../models/OtpCode");
+
+// Active email OTP codes. Kept in MongoDB when connected so they survive restarts and work across
+// several API instances; falls back to process memory only when there is no database (local tests).
+const memoryOtpStore = new Map();
+const dbReady = () => mongoose.connection.readyState === 1;
+const localOtpStore = {
+  async set(email, rec) {
+    if (dbReady()) {
+      try { await OtpCode.updateOne({ email }, { $set: { otp: rec.otp, expiresAt: new Date(rec.expiresAt) } }, { upsert: true }); return; }
+      catch (e) { logger.warn(`OTP store write failed, using memory: ${e.message}`); }
+    }
+    memoryOtpStore.set(email, rec);
+  },
+  async get(email) {
+    if (dbReady()) {
+      try {
+        const d = await OtpCode.findOne({ email }).lean();
+        if (d) return { otp: d.otp, expiresAt: new Date(d.expiresAt).getTime() };
+      } catch (e) { logger.warn(`OTP store read failed, using memory: ${e.message}`); }
+    }
+    return memoryOtpStore.get(email);
+  },
+  async delete(email) {
+    memoryOtpStore.delete(email);
+    if (dbReady()) { try { await OtpCode.deleteOne({ email }); } catch (e) { /* TTL index clears it anyway */ } }
+  },
+};
 
 function cleanEmail(identifier) {
   if (!identifier) return "";
@@ -29,7 +56,7 @@ router.post("/send", otpLimiter, async (req, res) => {
   }
 
   const generatedOtp = Math.floor(100000 + Math.random() * 900000).toString();
-  localOtpStore.set(email, { otp: generatedOtp, expiresAt: Date.now() + 10 * 60 * 1000 });
+  await localOtpStore.set(email, { otp: generatedOtp, expiresAt: Date.now() + 10 * 60 * 1000 });
 
   const brevoApiKey = process.env.BREVO_API_KEY;
   const senderEmail = process.env.BREVO_SENDER_EMAIL || "noreply@talentera.in";
@@ -123,20 +150,20 @@ router.post("/verify", otpLimiter, async (req, res) => {
     return res.status(400).json({ message: "Email and OTP code are required." });
   }
 
-  const record = localOtpStore.get(email);
+  const record = await localOtpStore.get(email);
 
   if (!record) {
     return res.status(400).json({ message: "No OTP was requested for this email or it has expired." });
   }
 
   if (Date.now() > record.expiresAt) {
-    localOtpStore.delete(email);
+    await localOtpStore.delete(email);
     return res.status(400).json({ message: "OTP has expired. Please request a new OTP." });
   }
 
   if (record.otp.trim() === otp.trim()) {
-    localOtpStore.delete(email);
-    const token = `otp_token_${Date.now()}_${otp.trim()}`;
+    await localOtpStore.delete(email);
+    const token = require("../utils/msg91Widget").issueOtpToken(email);
     return res.json({
       success: true,
       accessToken: token,
@@ -149,18 +176,18 @@ router.post("/verify", otpLimiter, async (req, res) => {
 
 // Server-side check used by other routes (e.g. college registration) so an OTP gate cannot be
 // bypassed by calling the registration endpoint directly. Consumes the code on success.
-router.verifyEmailOtp = function verifyEmailOtp(identifier, otp) {
+router.verifyEmailOtp = async function verifyEmailOtp(identifier, otp) {
   const email = cleanEmail(identifier);
-  const record = localOtpStore.get(email);
+  const record = await localOtpStore.get(email);
   if (!record || !otp) return { ok: false, message: "Please verify your email with the OTP sent to it." };
   if (Date.now() > record.expiresAt) {
-    localOtpStore.delete(email);
+    await localOtpStore.delete(email);
     return { ok: false, message: "OTP has expired. Please request a new OTP." };
   }
   if (String(record.otp).trim() !== String(otp).trim()) {
     return { ok: false, message: "Invalid OTP. Please check and try again." };
   }
-  localOtpStore.delete(email);
+  await localOtpStore.delete(email);
   return { ok: true };
 };
 

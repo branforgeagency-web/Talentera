@@ -2768,9 +2768,9 @@ export default function Stage7Resume({ stage, existingData, candidate, onSaved, 
           }}>
             <div style={{ display: "flex", alignItems: "center", gap: 12, fontSize: "12.5px", color: "#64748B" }}>
               <div style={{ height: 8, width: 180, background: "#F1F5F9", borderRadius: 4, overflow: "hidden" }}>
-                <div style={{ height: "100%", width: "85%", background: "linear-gradient(90deg, #F5B41A, #D97706)", borderRadius: 4 }}></div>
+                <div style={{ height: "100%", width: `${Math.min(100, Math.max(0, Number(candidate?.score) || 0))}%`, background: "linear-gradient(90deg, #F5B41A, #D97706)", borderRadius: 4 }}></div>
               </div>
-              <div><b>85 / 100</b> · Stage 07 in progress</div>
+              <div><b>{Math.min(100, Math.max(0, Number(candidate?.score) || 0))} / 100</b> · Stage 07 in progress</div>
             </div>
             <div style={{ display: "flex", gap: 10, alignItems: "center" }}>
               <button type="button" onClick={() => setShowFullPreviewModal(true)} className="s7-link-btn">

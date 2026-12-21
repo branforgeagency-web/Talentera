@@ -1,4 +1,5 @@
 import axios from "axios";
+import { attachGetRetry } from "./retry.js";
 
 let rawBase = (import.meta.env.VITE_API_BASE_URL || (import.meta.env.DEV ? "http://127.0.0.1:5000/api" : "/api")).trim();
 if (rawBase.endsWith("/")) rawBase = rawBase.slice(0, -1);
@@ -34,5 +35,7 @@ companyApi.interceptors.response.use(
     return Promise.reject(err);
   }
 );
+
+attachGetRetry(companyApi);
 
 export default companyApi;

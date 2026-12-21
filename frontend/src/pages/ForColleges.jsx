@@ -1,7 +1,8 @@
-import React, { useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
-import LiquidNavCapsule from "../components/LiquidNavCapsule";
+import React, { useState, useRef } from "react";
+import { useNavigate } from "react-router-dom";
 import Footer from "../components/Footer.jsx";
+import { Ic, useReveal, Head, Faq } from "../components/landing/lpKit.jsx";
+import { DpHero, DashWindow, Kpi, Meter } from "../components/landing/dashKit.jsx";
 import { useToast } from "../components/Toast.jsx";
 import { safeJson } from "../utils/safeJson.js";
 
@@ -20,6 +21,24 @@ const COLLEGE_TYPES = [
 
 const REGLABEL = { display: "block", fontSize: 11, fontWeight: 700, letterSpacing: "0.08em", textTransform: "uppercase", color: "rgba(255,255,255,0.65)", marginBottom: 6 };
 const REGINPUT = { width: "100%", padding: "11px 14px", background: "rgba(0,0,0,0.3)", border: "1px solid rgba(255,255,255,0.15)", borderRadius: 10, color: "#FAF7F0", fontFamily: "inherit", fontSize: 13.5, outline: "none", boxSizing: "border-box" };
+
+const MODULES = [
+  { icon: "building", title: "College Profile", text: "Your institution, departments and placement officers in one verified profile." },
+  { icon: "chart", title: "Placement KPI Dashboard", text: "Enrolled, assessed, interviewed and placed students, with package ranges, on one screen." },
+  { icon: "users", title: "Students Directory", text: "Search every student, open their profile and follow their verification progress." },
+  { icon: "sheet", title: "Add Students", text: "Upload entire rosters from CSV or Excel in 1 click, or add a single student. Duplicates are caught and IDs are issued automatically." },
+  { icon: "layers", title: "Library", text: "Curated modules for Medical Coding, Medical Billing and AR Calling, plus training and certifications." },
+  { icon: "award", title: "Talentera Assessments", text: "Proctored assessments, chart audits and mock interviews that give employers proof of skill." },
+  { icon: "briefcase", title: "Placements & Drives", text: "Run corporate drives, track interviews and keep offer letters in one place." },
+  { icon: "doc", title: "NAAC & NBA Reports", text: "Verified placement logs, package distributions and department percentages, ready for accreditation." },
+];
+
+const PIPELINE = [
+  { step: "01", icon: "sheet", title: "Roster Enrollment", desc: "Placement Cell registers institution and uploads graduating batch via Excel or manual entry." },
+  { step: "02", icon: "target", title: "Domain Selection", desc: "Students build verified profiles and specialize in Medical Coding, Billing, or AR Calling." },
+  { step: "03", icon: "shield", title: "Proctored Assessments", desc: "Candidates complete AAPC/AHIMA verification, coding chart audits, and mock interview simulations." },
+  { step: "04", icon: "briefcase", title: "Corporate Drives & Offers", desc: "200+ healthcare employers interview pre-verified talent, issue offers, and dispatch joining letters." },
+];
 
 export default function ForColleges() {
   const navigate = useNavigate();
@@ -231,204 +250,64 @@ export default function ForColleges() {
     }
   ];
 
+  const rootRef = useRef(null);
+  useReveal(rootRef);
+  const faqItems = faqs.map((f) => ({ ...f, q: f.q.replace(/^\d+\.\s*/, "") }));
+
   return (
-    <div style={{ minHeight: "100vh", background: "#06152A", color: "#FAF7F0", fontFamily: "var(--font-body)", overflowX: "hidden" }}>
-      {/* Top Floating Liquid Navigation Capsule */}
-      <LiquidNavCapsule activeTab={3} />
-
-      {/* Back to Home Button (Top Left Corner) */}
-      <div style={{ position: "fixed", top: 22, left: 24, zIndex: 999 }}>
-        <Link
-          to="/"
-          style={{
-            display: "inline-flex",
-            alignItems: "center",
-            gap: 7,
-            background: "rgba(6, 21, 42, 0.75)",
-            backdropFilter: "blur(10px)",
-            border: "1px solid rgba(255, 255, 255, 0.15)",
-            color: "#FAF7F0",
-            padding: "8px 16px",
-            borderRadius: 8,
-            fontSize: 12.5,
-            fontWeight: 600,
-            textDecoration: "none",
-            boxShadow: "0 4px 12px rgba(0,0,0,0.3)",
-            transition: "all 0.2s ease",
-          }}
-        >
-          <i className="fa-solid fa-arrow-left" style={{ fontSize: 11 }}></i> Back to Home
-        </Link>
-      </div>
-
-      {/* HERO SECTION */}
-      <section
-        style={{
-          position: "relative",
-          padding: "130px 24px 70px",
-          background: "linear-gradient(135deg, #06152A 0%, #0A1F3D 55%, #152A4A 100%)",
-          overflow: "hidden",
-        }}
-      >
-        {/* Ambient atmospheric glow orbs */}
-        <div
-          style={{
-            position: "absolute",
-            top: "-150px",
-            right: "-120px",
-            width: 550,
-            height: 550,
-            borderRadius: "50%",
-            background: "radial-gradient(circle, rgba(229,168,46,0.12) 0%, transparent 70%)",
-            pointerEvents: "none",
-          }}
-        />
-        <div
-          style={{
-            position: "absolute",
-            bottom: "-120px",
-            left: "-120px",
-            width: 550,
-            height: 550,
-            borderRadius: "50%",
-            background: "radial-gradient(circle, rgba(37,99,235,0.12) 0%, transparent 70%)",
-            pointerEvents: "none",
-          }}
-        />
-
-        <div style={{ maxWidth: 1140, margin: "0 auto", position: "relative", zIndex: 2 }}>
-          <div style={{ textAlign: "center", maxWidth: 860, margin: "0 auto 40px" }}>
-            <div
-              style={{
-                display: "inline-flex",
-                alignItems: "center",
-                gap: 8,
-                background: "rgba(229,168,46,0.12)",
-                border: "1px solid rgba(229,168,46,0.35)",
-                color: "#E5A82E",
-                padding: "6px 16px",
-                borderRadius: 24,
-                fontSize: 12.5,
-                fontWeight: 800,
-                letterSpacing: "0.06em",
-                textTransform: "uppercase",
-                marginBottom: 20,
-              }}
-            >
-              <i className="fa-solid fa-building-columns"></i> TALENTERA CAMPUS PLACEMENT ECOSYSTEM
-            </div>
-
-            <h1
-              style={{
-                fontFamily: "var(--font-display)",
-                fontSize: "clamp(32px, 5vw, 50px)",
-                fontWeight: 900,
-                lineHeight: 1.15,
-                margin: "0 0 20px",
-                letterSpacing: "-0.5px",
-                color: "#FAF7F0",
-              }}
-            >
-              Bridge Your Students Directly to <br />
-              <span style={{ color: "#E5A82E" }}>US Healthcare RCM Careers</span>
-            </h1>
-
-            <p
-              style={{
-                fontSize: 16.5,
-                color: "rgba(255,255,255,0.75)",
-                lineHeight: 1.6,
-                maxWidth: 720,
-                margin: "0 auto 30px",
-              }}
-            >
-              Empower Life Sciences, Allied Health, Commerce & IT graduates with structured RCM Domain pathways, proctored assessments, and direct campus-to-corporate hiring drives with 200+ healthcare employers.
-            </p>
-
-            {/* Quick jump to auth form */}
-            <div style={{ display: "flex", justifyContent: "center", gap: 14, flexWrap: "wrap" }}>
-              <a
-                href="#college-portal-auth"
-                style={{
-                  background: "#E5A82E",
-                  color: "#0A1F3D",
-                  padding: "13px 28px",
-                  borderRadius: 10,
-                  textDecoration: "none",
-                  fontWeight: 800,
-                  fontSize: 14.5,
-                  display: "inline-flex",
-                  alignItems: "center",
-                  gap: 8,
-                  boxShadow: "0 4px 16px rgba(229,168,46,0.3)",
-                }}
-              >
-                Access Placement Portal ↓
-              </a>
-              <a
-                href="#why-colleges"
-                style={{
-                  background: "rgba(255,255,255,0.06)",
-                  border: "1px solid rgba(255,255,255,0.18)",
-                  color: "#FAF7F0",
-                  padding: "13px 24px",
-                  borderRadius: 10,
-                  textDecoration: "none",
-                  fontWeight: 700,
-                  fontSize: 14.5,
-                }}
-              >
-                Explore Institutional Benefits ↓
-              </a>
-            </div>
-          </div>
-
-          {/* Key Metric Stats Banner */}
-          <div
-            style={{
-              display: "grid",
-              gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))",
-              gap: 16,
-              background: "rgba(10,31,61,0.7)",
-              backdropFilter: "blur(12px)",
-              border: "1px solid rgba(255,255,255,0.1)",
-              borderRadius: 18,
-              padding: "24px 28px",
-              boxShadow: "0 20px 40px rgba(0,0,0,0.4)",
-            }}
+    <div className="lp" ref={rootRef}>
+      <DpHero
+        theme="t-coll"
+        active={3}
+        pill="Talentera campus placement ecosystem"
+        pillIcon="academy"
+        title={<>Bridge your students to <em>US healthcare RCM</em> careers</>}
+        sub="One placement portal for your colleges, your departments and your graduating batch."
+        desc="Empower Life Sciences, Allied Health, Commerce & IT graduates with structured RCM domain pathways, proctored assessments, and direct campus-to-corporate hiring drives with 200+ healthcare employers."
+        ctas={[
+          { label: "Access placement portal", href: "#college-portal-auth" },
+          { label: "See the 8 modules", href: "#why-colleges", kind: "line" },
+        ]}
+        stats={[
+          { value: "200+", label: "Verified RCM employers" },
+          { value: "1-click", label: "Excel roster upload" },
+          { value: "NAAC / NBA", label: "Audit-ready reports" },
+        ]}
+        visual={
+          <DashWindow
+            title="talentera.in / college"
+            brand={"College OS \u00B7 Placement"}
+            active={1}
+            items={[
+              { icon: "building", label: "College Profile" },
+              { icon: "chart", label: "Placement KPI" },
+              { icon: "users", label: "Students" },
+              { icon: "sheet", label: "Add Students" },
+              { icon: "layers", label: "Library" },
+              { icon: "award", label: "Assessments" },
+              { icon: "briefcase", label: "Placements" },
+              { icon: "doc", label: "NAAC & NBA" },
+            ]}
           >
-            <div style={{ textAlign: "center", padding: "10px" }}>
-              <div style={{ fontSize: 28, fontWeight: 900, color: "#E5A82E", marginBottom: 4 }}>₹3.2 - ₹6 LPA</div>
-              <div style={{ fontSize: 12.5, color: "rgba(255,255,255,0.65)", fontWeight: 600 }}>Campus Placement Packages</div>
+            <div className="dpw-head"><div><h4>Placement KPI Dashboard</h4><small>Sample view, graduating batch</small></div><span className="dpw-chip ok">Verified</span></div>
+            <div className="dpw-grid c3">
+              <Kpi label="Students enrolled" value="240" />
+              <Kpi label="Assessments cleared" value="168" tone="blue" />
+              <Kpi label="Offers issued" value="96" tone="green" />
             </div>
-            <div style={{ textAlign: "center", padding: "10px", borderLeft: "1px solid rgba(255,255,255,0.08)" }}>
-              <div style={{ fontSize: 28, fontWeight: 900, color: "#FAF7F0", marginBottom: 4 }}>200+</div>
-              <div style={{ fontSize: 12.5, color: "rgba(255,255,255,0.65)", fontWeight: 600 }}>Verified RCM Employers</div>
+            <div className="dpw-block">
+              <div className="dpw-label">Placement progress</div>
+              <Meter label="Assessed" value="70%" pct={70} />
+              <Meter label="Placed" value="40%" pct={40} />
+              <Meter label={"Package range \u20B93.2 - \u20B96 LPA"} value="Offers" pct={55} />
             </div>
-            <div style={{ textAlign: "center", padding: "10px", borderLeft: "1px solid rgba(255,255,255,0.08)" }}>
-              <div style={{ fontSize: 28, fontWeight: 900, color: "#E5A82E", marginBottom: 4 }}>1-Click</div>
-              <div style={{ fontSize: 12.5, color: "rgba(255,255,255,0.65)", fontWeight: 600 }}>Excel Roster Batch Upload</div>
-            </div>
-            <div style={{ textAlign: "center", padding: "10px", borderLeft: "1px solid rgba(255,255,255,0.08)" }}>
-              <div style={{ fontSize: 28, fontWeight: 900, color: "#FAF7F0", marginBottom: 4 }}>100%</div>
-              <div style={{ fontSize: 12.5, color: "rgba(255,255,255,0.65)", fontWeight: 600 }}>NAAC / NBA Audit Compliant</div>
-            </div>
-          </div>
-        </div>
-      </section>
+          </DashWindow>
+        }
+      />
 
       {/* EMBEDDED AUTH SECTION (LOGIN & REGISTER) */}
-      <section
-        id="college-portal-auth"
-        style={{
-          padding: "70px 20px",
-          background: "#06152A",
-          display: "flex",
-          justifyContent: "center",
-          alignItems: "center",
-          position: "relative",
-        }}
-      >
+      <section id="college-portal-auth" className="lp-section lp-alt">
+        <div className="lp-wrap" style={{ display: "flex", justifyContent: "center" }}>
         <div
           style={{
             width: "100%",
@@ -839,313 +718,73 @@ export default function ForColleges() {
             </form>
           )}
         </div>
-      </section>
-
-      {/* WHY PARTNER SECTION */}
-      <section id="why-colleges" style={{ padding: "80px 24px", maxWidth: 1140, margin: "0 auto" }}>
-        <div style={{ textAlign: "center", marginBottom: 50 }}>
-          <div
-            style={{
-              color: "#E5A82E",
-              fontSize: 12,
-              fontWeight: 800,
-              letterSpacing: "0.08em",
-              textTransform: "uppercase",
-              marginBottom: 10,
-            }}
-          >
-            PURPOSE-BUILT FOR HIGHER EDUCATION
-          </div>
-          <h2
-            style={{
-              fontFamily: "var(--font-display)",
-              fontSize: 32,
-              fontWeight: 900,
-              color: "#FAF7F0",
-              margin: "0 0 12px",
-            }}
-          >
-            Why Premier Colleges Partner with Talentera
-          </h2>
-          <p style={{ fontSize: 16, color: "rgba(255,255,255,0.65)", maxWidth: 640, margin: "0 auto" }}>
-            A complete end-to-end framework designed for Placement Officers, Department Heads, and Students.
-          </p>
-        </div>
-
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(320px, 1fr))", gap: 24 }}>
-          {/* Card 1 */}
-          <div
-            style={{
-              background: "linear-gradient(135deg, #0A1F3D 0%, #152A4A 100%)",
-              border: "1px solid rgba(255,255,255,0.1)",
-              borderRadius: 16,
-              padding: "32px 28px",
-              boxShadow: "0 10px 30px rgba(0,0,0,0.3)",
-            }}
-          >
-            <div
-              style={{
-                width: 48,
-                height: 48,
-                borderRadius: 12,
-                background: "rgba(229,168,46,0.15)",
-                color: "#E5A82E",
-                display: "grid",
-                placeItems: "center",
-                fontSize: 20,
-                marginBottom: 18,
-              }}
-            >
-              <i className="fa-solid fa-laptop-code"></i>
-            </div>
-            <h3 style={{ fontSize: 19, fontWeight: 800, color: "#FAF7F0", margin: "0 0 10px" }}>3 High-Demand RCM Tracks</h3>
-            <p style={{ fontSize: 14, color: "rgba(255,255,255,0.65)", lineHeight: 1.6, margin: 0 }}>
-              Curated modules for <strong>Medical Coding</strong> (ICD-10-CM, CPT, HCPCS, E&M), <strong>Medical Billing</strong> (Denial management, Claims adjudication), and <strong>AR Calling</strong> (Voice/Non-voice).
-            </p>
-          </div>
-
-          {/* Card 2 */}
-          <div
-            style={{
-              background: "linear-gradient(135deg, #0A1F3D 0%, #152A4A 100%)",
-              border: "1px solid rgba(255,255,255,0.1)",
-              borderRadius: 16,
-              padding: "32px 28px",
-              boxShadow: "0 10px 30px rgba(0,0,0,0.3)",
-            }}
-          >
-            <div
-              style={{
-                width: 48,
-                height: 48,
-                borderRadius: 12,
-                background: "rgba(229,168,46,0.15)",
-                color: "#E5A82E",
-                display: "grid",
-                placeItems: "center",
-                fontSize: 20,
-                marginBottom: 18,
-              }}
-            >
-              <i className="fa-solid fa-file-excel"></i>
-            </div>
-            <h3 style={{ fontSize: 19, fontWeight: 800, color: "#FAF7F0", margin: "0 0 10px" }}>Instant Excel Bulk Enrollment</h3>
-            <p style={{ fontSize: 14, color: "rgba(255,255,255,0.65)", lineHeight: 1.6, margin: 0 }}>
-              Upload entire student rosters via CSV/Excel in 1-click. Automated credential dispatch, duplicate detection, and candidate ID allocation for entire departments.
-            </p>
-          </div>
-
-          {/* Card 3 */}
-          <div
-            style={{
-              background: "linear-gradient(135deg, #0A1F3D 0%, #152A4A 100%)",
-              border: "1px solid rgba(255,255,255,0.1)",
-              borderRadius: 16,
-              padding: "32px 28px",
-              boxShadow: "0 10px 30px rgba(0,0,0,0.3)",
-            }}
-          >
-            <div
-              style={{
-                width: 48,
-                height: 48,
-                borderRadius: 12,
-                background: "rgba(229,168,46,0.15)",
-                color: "#E5A82E",
-                display: "grid",
-                placeItems: "center",
-                fontSize: 20,
-                marginBottom: 18,
-              }}
-            >
-              <i className="fa-solid fa-chart-line"></i>
-            </div>
-            <h3 style={{ fontSize: 19, fontWeight: 800, color: "#FAF7F0", margin: "0 0 10px" }}>NAAC & NBA Accreditation Reports</h3>
-            <p style={{ fontSize: 14, color: "rgba(255,255,255,0.65)", lineHeight: 1.6, margin: 0 }}>
-              One-click verified placement logs, package distributions (₹3 LPA – ₹6 LPA), department placement percentages, and offer letter vaults ready for compliance audits.
-            </p>
-          </div>
         </div>
       </section>
 
-      {/* HOW IT WORKS / PIPELINE SECTION */}
-      <section style={{ padding: "70px 24px", background: "#051122" }}>
-        <div style={{ maxWidth: 1140, margin: "0 auto" }}>
-          <div style={{ textAlign: "center", marginBottom: 50 }}>
-            <div
-              style={{
-                color: "#E5A82E",
-                fontSize: 12,
-                fontWeight: 800,
-                letterSpacing: "0.08em",
-                textTransform: "uppercase",
-                marginBottom: 10,
-              }}
-            >
-              CAMPUS TO CORPORATE FLOW
-            </div>
-            <h2
-              style={{
-                fontFamily: "var(--font-display)",
-                fontSize: 32,
-                fontWeight: 900,
-                color: "#FAF7F0",
-                margin: "0 0 12px",
-              }}
-            >
-              How Talentera Campus OS Powers Placements
-            </h2>
-            <p style={{ fontSize: 15, color: "rgba(255,255,255,0.65)", maxWidth: 600, margin: "0 auto" }}>
-              A proven 4-stage pipeline that transitions college students into corporate RCM professionals.
-            </p>
-          </div>
-
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))", gap: 20 }}>
-            {[
-              {
-                step: "01",
-                title: "Roster Enrollment",
-                desc: "Placement Cell registers institution and uploads graduating batch via Excel or manual entry.",
-                icon: "fa-solid fa-file-csv",
-              },
-              {
-                step: "02",
-                title: "Domain Selection",
-                desc: "Students build verified profiles and specialize in Medical Coding, Billing, or AR Calling.",
-                icon: "fa-solid fa-sliders",
-              },
-              {
-                step: "03",
-                title: "Proctored Assessments",
-                desc: "Candidates complete AAPC/AHIMA verification, coding chart audits, and mock interview simulations.",
-                icon: "fa-solid fa-shield-check",
-              },
-              {
-                step: "04",
-                title: "Corporate Drives & Offers",
-                desc: "200+ healthcare employers interview pre-verified talent, issue offers, and dispatch joining letters.",
-                icon: "fa-solid fa-handshake",
-              },
-            ].map((p, i) => (
-              <div
-                key={i}
-                style={{
-                  background: "rgba(10,31,61,0.5)",
-                  border: "1px solid rgba(255,255,255,0.08)",
-                  borderRadius: 14,
-                  padding: "28px 24px",
-                  position: "relative",
-                }}
-              >
-                <div
-                  style={{
-                    fontSize: 12,
-                    fontWeight: 900,
-                    color: "#E5A82E",
-                    letterSpacing: "0.1em",
-                    marginBottom: 12,
-                  }}
-                >
-                  PHASE {p.step}
-                </div>
-                <div
-                  style={{
-                    width: 44,
-                    height: 44,
-                    borderRadius: 10,
-                    background: "rgba(229,168,46,0.12)",
-                    color: "#E5A82E",
-                    display: "grid",
-                    placeItems: "center",
-                    fontSize: 18,
-                    marginBottom: 14,
-                  }}
-                >
-                  <i className={p.icon}></i>
-                </div>
-                <h4 style={{ fontSize: 17, fontWeight: 800, color: "#FAF7F0", margin: "0 0 8px" }}>{p.title}</h4>
-                <p style={{ fontSize: 13, color: "rgba(255,255,255,0.6)", lineHeight: 1.5, margin: 0 }}>{p.desc}</p>
+      {/* why colleges */}
+      <section id="why-colleges" className="lp-section">
+        <div className="lp-wrap">
+          <Head
+            eyebrow="Inside the college dashboard"
+            title="Eight modules, built for placement officers"
+            lead="A complete end-to-end framework for placement officers, department heads and students."
+          />
+          <div className="dp-mods">
+            {MODULES.map((m, i) => (
+              <div className="dp-mod lp-rv" key={m.title} style={{ transitionDelay: `${(i % 4) * 70}ms` }}>
+                <span className="n">{String(i + 1).padStart(2, "0")}</span>
+                <div className="ic"><Ic n={m.icon} size={22} /></div>
+                <h3>{m.title}</h3>
+                <p>{m.text}</p>
               </div>
             ))}
           </div>
         </div>
       </section>
 
-      {/* FAQ SECTION */}
-      <section style={{ padding: "80px 24px", maxWidth: 860, margin: "0 auto" }}>
-        <div style={{ textAlign: "center", marginBottom: 44 }}>
-          <div
-            style={{
-              color: "#E5A82E",
-              fontSize: 12,
-              fontWeight: 800,
-              letterSpacing: "0.08em",
-              textTransform: "uppercase",
-              marginBottom: 10,
-            }}
-          >
-            FREQUENTLY ASKED QUESTIONS
-          </div>
-          <h2
-            style={{
-              fontFamily: "var(--font-display)",
-              fontSize: 30,
-              fontWeight: 900,
-              color: "#FAF7F0",
-              margin: 0,
-            }}
-          >
-            Everything Placement Officers Need to Know
-          </h2>
-        </div>
-
-        <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
-          {faqs.map((faq, idx) => (
-            <div
-              key={idx}
-              style={{
-                background: "linear-gradient(135deg, #0A1F3D 0%, #152A4A 100%)",
-                borderRadius: 12,
-                border: "1px solid rgba(255,255,255,0.1)",
-                overflow: "hidden",
-              }}
-            >
-              <div
-                style={{
-                  padding: "18px 24px",
-                  fontWeight: 700,
-                  fontSize: 15,
-                  cursor: "pointer",
-                  display: "flex",
-                  justifyContent: "space-between",
-                  alignItems: "center",
-                  color: "#FAF7F0",
-                }}
-                onClick={() => setOpenFaq(openFaq === idx ? -1 : idx)}
-              >
-                <span>{faq.q}</span>
-                <span style={{ color: "#E5A82E", fontSize: 13 }}>{openFaq === idx ? "▲" : "▼"}</span>
+      {/* pipeline */}
+      <section className="lp-section lp-night lp-dark" id="how-it-works">
+        <div className="lp-wrap">
+          <Head
+            eyebrow="Campus to corporate flow"
+            title="How Talentera Campus OS powers placements"
+            lead="A proven 4-stage pipeline that moves college students into corporate RCM professionals."
+          />
+          <div className="lp-g4">
+            {PIPELINE.map((p, i) => (
+              <div className="lp-feat lp-rv" key={p.title} style={{ transitionDelay: `${i * 80}ms` }}>
+                <span className="tagline">Phase {p.step}</span>
+                <div className="ico"><Ic n={p.icon} size={26} /></div>
+                <h3>{p.title}</h3>
+                <p>{p.desc}</p>
               </div>
-              {openFaq === idx && (
-                <div
-                  style={{
-                    padding: "0 24px 18px",
-                    color: "rgba(255,255,255,0.65)",
-                    fontSize: 14,
-                    lineHeight: 1.6,
-                    borderTop: "1px solid rgba(255,255,255,0.06)",
-                    paddingTop: 14,
-                  }}
-                >
-                  {faq.a}
-                </div>
-              )}
-            </div>
-          ))}
+            ))}
+          </div>
         </div>
       </section>
 
-      {/* FOOTER */}
+      {/* stats band */}
+      <section className="lp-stats">
+        <div className="lp-wrap">
+          <div className="lp-stats-grid four">
+            <div><strong>{"\u20B93.2-6"}</strong><span>LPA campus packages</span></div>
+            <div><strong>200+</strong><span>Verified RCM employers</span></div>
+            <div><strong>1-click</strong><span>Excel roster upload</span></div>
+            <div><strong>100%</strong><span>NAAC / NBA audit compliant</span></div>
+          </div>
+        </div>
+      </section>
+
+      <Faq
+        id="faq"
+        items={faqItems}
+        open={openFaq}
+        setOpen={setOpenFaq}
+        eyebrow="Frequently asked questions"
+        title="Placement cells ask, we answer"
+        lead="What colleges want to know before they onboard."
+      />
+
       <Footer />
     </div>
   );

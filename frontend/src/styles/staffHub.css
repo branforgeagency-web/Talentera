@@ -207,75 +207,107 @@
   --st-pill-active-text: #FFFFFF;
 }
 
-/* Light sidebar overrides (ivory / sky / mint / blush / nordic) */
-.staff-dashboard:is([data-staff-theme="ivory"], [data-staff-theme="sky"], [data-staff-theme="mint"], [data-staff-theme="blush"], [data-staff-theme="nordic"]) {
+.staff-dashboard[data-staff-theme="coral"] {
+  --st-theme-name: "coral";
+  --st-bg-shell: #FBF4F0;
+  --st-bg-sidebar: linear-gradient(180deg, #FFFFFF 0%, #FFF5F0 100%);
+  --st-sidebar-border: #F5DDD2;
+  --st-bg-main: #FDF9F7;
+  --st-bg-topbar: rgba(255, 251, 249, 0.94);
+  --st-bg-card: #FFFFFF;
+  --st-bg-card-glass: rgba(255, 255, 255, 0.96);
+  --st-border-card: #F3DDD3;
+  --st-border-subtle: #F3DDD3;
+  --st-border-glow: rgba(234, 88, 12, 0.35);
+  --st-card-shadow: 0 4px 20px -2px rgba(41, 23, 17, 0.06), 0 2px 6px -1px rgba(41, 23, 17, 0.04);
+  --st-text-heading: #2B1710;
+  --st-text-body: #42271D;
+  --st-text-muted: #7C5C50;
+  --st-accent: #EA580C;
+  --st-accent-gold: #F97316;
+  --st-accent-hover: #C2410C;
+  --st-accent-subtle: rgba(234, 88, 12, 0.11);
+  --st-accent-border: rgba(234, 88, 12, 0.32);
+  --st-gradient-hero: linear-gradient(135deg, #FFEDE5 0%, #FED7C3 100%);
+  --st-gradient-gold: linear-gradient(135deg, #EA580C 0%, #F97316 100%);
+  --st-table-header-bg: #FDF1EB;
+  --st-table-row-hover: #FDF1EB;
+  --st-table-border: #F3DDD3;
+  --st-pill-bg: #FFFFFF;
+  --st-pill-active-bg: #7C2D12;
+  --st-pill-active-text: #FFFFFF;
+}
+
+/* Light sidebar overrides (coral / ivory / sky / mint / blush / nordic) */
+.staff-dashboard:is([data-staff-theme="coral"], [data-staff-theme="ivory"], [data-staff-theme="sky"], [data-staff-theme="mint"], [data-staff-theme="blush"], [data-staff-theme="nordic"]) {
   --st-bg-sidebar: linear-gradient(180deg, #FFFFFF 0%, #F3F6FA 100%);
 }
+.staff-dashboard[data-staff-theme="coral"] { --st-bg-sidebar: linear-gradient(180deg, #FFFFFF 0%, #FFF5F0 100%); }
 .staff-dashboard[data-staff-theme="ivory"] { --st-bg-sidebar: linear-gradient(180deg, #FFFDF8 0%, #FAF5E9 100%); }
 .staff-dashboard[data-staff-theme="sky"] { --st-bg-sidebar: linear-gradient(180deg, #FFFFFF 0%, #EEF6FD 100%); }
 .staff-dashboard[data-staff-theme="mint"] { --st-bg-sidebar: linear-gradient(180deg, #FFFFFF 0%, #ECF8F2 100%); }
 .staff-dashboard[data-staff-theme="blush"] { --st-bg-sidebar: linear-gradient(180deg, #FFFFFF 0%, #FDF1F3 100%); }
 .staff-dashboard[data-staff-theme="nordic"] { --st-sidebar-border: #E2E8F0; }
 
-.staff-dashboard:is([data-staff-theme="ivory"], [data-staff-theme="sky"], [data-staff-theme="mint"], [data-staff-theme="blush"], [data-staff-theme="nordic"]) .staff-sidebar {
+.staff-dashboard:is([data-staff-theme="coral"], [data-staff-theme="ivory"], [data-staff-theme="sky"], [data-staff-theme="mint"], [data-staff-theme="blush"], [data-staff-theme="nordic"]) .staff-sidebar {
   color: var(--st-text-body);
   box-shadow: 4px 0 24px -14px rgba(15, 23, 42, 0.18);
 }
-.staff-dashboard:is([data-staff-theme="ivory"], [data-staff-theme="sky"], [data-staff-theme="mint"], [data-staff-theme="blush"], [data-staff-theme="nordic"]) :is(.staff-sidebar-brand, .staff-sidebar-user) {
+.staff-dashboard:is([data-staff-theme="coral"], [data-staff-theme="ivory"], [data-staff-theme="sky"], [data-staff-theme="mint"], [data-staff-theme="blush"], [data-staff-theme="nordic"]) :is(.staff-sidebar-brand, .staff-sidebar-user) {
   border-color: var(--st-border-card);
 }
-.staff-dashboard:is([data-staff-theme="ivory"], [data-staff-theme="sky"], [data-staff-theme="mint"], [data-staff-theme="blush"], [data-staff-theme="nordic"]) .staff-sidebar-wordmark,
-.staff-dashboard:is([data-staff-theme="ivory"], [data-staff-theme="sky"], [data-staff-theme="mint"], [data-staff-theme="blush"], [data-staff-theme="nordic"]) .staff-user-name {
+.staff-dashboard:is([data-staff-theme="coral"], [data-staff-theme="ivory"], [data-staff-theme="sky"], [data-staff-theme="mint"], [data-staff-theme="blush"], [data-staff-theme="nordic"]) .staff-sidebar-wordmark,
+.staff-dashboard:is([data-staff-theme="coral"], [data-staff-theme="ivory"], [data-staff-theme="sky"], [data-staff-theme="mint"], [data-staff-theme="blush"], [data-staff-theme="nordic"]) .staff-user-name {
   color: var(--st-text-heading);
 }
-.staff-dashboard:is([data-staff-theme="ivory"], [data-staff-theme="sky"], [data-staff-theme="mint"], [data-staff-theme="blush"], [data-staff-theme="nordic"]) :is(.staff-sidebar-tag, .staff-user-role, .staff-user-action, .staff-nav-section) {
+.staff-dashboard:is([data-staff-theme="coral"], [data-staff-theme="ivory"], [data-staff-theme="sky"], [data-staff-theme="mint"], [data-staff-theme="blush"], [data-staff-theme="nordic"]) :is(.staff-sidebar-tag, .staff-user-role, .staff-user-action, .staff-nav-section) {
   color: var(--st-text-muted);
 }
-.staff-dashboard:is([data-staff-theme="ivory"], [data-staff-theme="sky"], [data-staff-theme="mint"], [data-staff-theme="blush"], [data-staff-theme="nordic"]) :is(.staff-live-pill, .staff-user-card) {
+.staff-dashboard:is([data-staff-theme="coral"], [data-staff-theme="ivory"], [data-staff-theme="sky"], [data-staff-theme="mint"], [data-staff-theme="blush"], [data-staff-theme="nordic"]) :is(.staff-live-pill, .staff-user-card) {
   background: #FFFFFF;
   border-color: var(--st-border-card);
   color: var(--st-text-body);
 }
-.staff-dashboard:is([data-staff-theme="ivory"], [data-staff-theme="sky"], [data-staff-theme="mint"], [data-staff-theme="blush"], [data-staff-theme="nordic"]) .staff-live-pill-num {
+.staff-dashboard:is([data-staff-theme="coral"], [data-staff-theme="ivory"], [data-staff-theme="sky"], [data-staff-theme="mint"], [data-staff-theme="blush"], [data-staff-theme="nordic"]) .staff-live-pill-num {
   color: var(--st-accent);
 }
-.staff-dashboard:is([data-staff-theme="ivory"], [data-staff-theme="sky"], [data-staff-theme="mint"], [data-staff-theme="blush"], [data-staff-theme="nordic"]) .staff-nav-item {
+.staff-dashboard:is([data-staff-theme="coral"], [data-staff-theme="ivory"], [data-staff-theme="sky"], [data-staff-theme="mint"], [data-staff-theme="blush"], [data-staff-theme="nordic"]) .staff-nav-item {
   color: var(--st-text-body);
 }
-.staff-dashboard:is([data-staff-theme="ivory"], [data-staff-theme="sky"], [data-staff-theme="mint"], [data-staff-theme="blush"], [data-staff-theme="nordic"]) .staff-nav-item:hover {
+.staff-dashboard:is([data-staff-theme="coral"], [data-staff-theme="ivory"], [data-staff-theme="sky"], [data-staff-theme="mint"], [data-staff-theme="blush"], [data-staff-theme="nordic"]) .staff-nav-item:hover {
   background: var(--st-accent-subtle);
   color: var(--st-text-heading);
 }
-.staff-dashboard:is([data-staff-theme="ivory"], [data-staff-theme="sky"], [data-staff-theme="mint"], [data-staff-theme="blush"], [data-staff-theme="nordic"]) .staff-nav-item.active {
+.staff-dashboard:is([data-staff-theme="coral"], [data-staff-theme="ivory"], [data-staff-theme="sky"], [data-staff-theme="mint"], [data-staff-theme="blush"], [data-staff-theme="nordic"]) .staff-nav-item.active {
   background: var(--st-accent-subtle);
   color: var(--st-text-heading);
   font-weight: 800;
 }
-.staff-dashboard:is([data-staff-theme="ivory"], [data-staff-theme="sky"], [data-staff-theme="mint"], [data-staff-theme="blush"], [data-staff-theme="nordic"]) .staff-nav-item.active::before {
+.staff-dashboard:is([data-staff-theme="coral"], [data-staff-theme="ivory"], [data-staff-theme="sky"], [data-staff-theme="mint"], [data-staff-theme="blush"], [data-staff-theme="nordic"]) .staff-nav-item.active::before {
   background: var(--st-accent);
   box-shadow: none;
 }
-.staff-dashboard:is([data-staff-theme="ivory"], [data-staff-theme="sky"], [data-staff-theme="mint"], [data-staff-theme="blush"], [data-staff-theme="nordic"]) .staff-nav-badge {
+.staff-dashboard:is([data-staff-theme="coral"], [data-staff-theme="ivory"], [data-staff-theme="sky"], [data-staff-theme="mint"], [data-staff-theme="blush"], [data-staff-theme="nordic"]) .staff-nav-badge {
   background: var(--st-accent-subtle);
   color: var(--st-accent-hover);
 }
-.staff-dashboard:is([data-staff-theme="ivory"], [data-staff-theme="sky"], [data-staff-theme="mint"], [data-staff-theme="blush"], [data-staff-theme="nordic"]) .staff-nav-badge.muted {
+.staff-dashboard:is([data-staff-theme="coral"], [data-staff-theme="ivory"], [data-staff-theme="sky"], [data-staff-theme="mint"], [data-staff-theme="blush"], [data-staff-theme="nordic"]) .staff-nav-badge.muted {
   background: #EEF2F6;
   color: var(--st-text-muted);
 }
-.staff-dashboard:is([data-staff-theme="ivory"], [data-staff-theme="sky"], [data-staff-theme="mint"], [data-staff-theme="blush"], [data-staff-theme="nordic"]) .staff-nav-item.active .staff-nav-badge {
+.staff-dashboard:is([data-staff-theme="coral"], [data-staff-theme="ivory"], [data-staff-theme="sky"], [data-staff-theme="mint"], [data-staff-theme="blush"], [data-staff-theme="nordic"]) .staff-nav-item.active .staff-nav-badge {
   background: var(--st-accent);
   color: #FFFFFF;
 }
-.staff-dashboard:is([data-staff-theme="ivory"], [data-staff-theme="sky"], [data-staff-theme="mint"], [data-staff-theme="blush"], [data-staff-theme="nordic"]) .staff-logout-btn {
+.staff-dashboard:is([data-staff-theme="coral"], [data-staff-theme="ivory"], [data-staff-theme="sky"], [data-staff-theme="mint"], [data-staff-theme="blush"], [data-staff-theme="nordic"]) .staff-logout-btn {
   border-color: var(--st-border-card);
   color: var(--st-text-body);
 }
-.staff-dashboard:is([data-staff-theme="ivory"], [data-staff-theme="sky"], [data-staff-theme="mint"], [data-staff-theme="blush"], [data-staff-theme="nordic"]) .staff-user-avatar {
+.staff-dashboard:is([data-staff-theme="coral"], [data-staff-theme="ivory"], [data-staff-theme="sky"], [data-staff-theme="mint"], [data-staff-theme="blush"], [data-staff-theme="nordic"]) .staff-user-avatar {
   background: var(--st-accent);
   color: #FFFFFF;
 }
-.staff-dashboard:is([data-staff-theme="ivory"], [data-staff-theme="sky"], [data-staff-theme="mint"], [data-staff-theme="blush"], [data-staff-theme="nordic"]) .staff-sidebar-nav-scroll {
+.staff-dashboard:is([data-staff-theme="coral"], [data-staff-theme="ivory"], [data-staff-theme="sky"], [data-staff-theme="mint"], [data-staff-theme="blush"], [data-staff-theme="nordic"]) .staff-sidebar-nav-scroll {
   scrollbar-color: rgba(15, 23, 42, 0.18) transparent;
 }
 

@@ -19,6 +19,7 @@ const vapiInterviewRoutes = require("./routes/vapiInterview");
 const collegeRoutes = require("./routes/college");
 const { initMembershipRenewalScheduler } = require("./utils/membershipRenewalReminder");
 const { initCandidateEngagementScheduler } = require("./utils/candidateEngagement");
+const { initHiringReminderScheduler } = require("./utils/hiringReminders");
 const { initExperienceScheduler } = require("./utils/experienceTracker");
 const { initChapterNotifier } = require("./utils/chapterNotify");
 
@@ -94,6 +95,8 @@ app.use(
     credentials: true,
   })
 );
+// Smaller responses for candidates on slow connections. Used automatically once `npm i compression` has been run; harmless without it.
+try { app.use(require("compression")()); } catch (_) { /* package not installed */ }
 app.use(express.json({ limit: "100mb" }));
 app.use(express.urlencoded({ extended: true, limit: "2mb" }));
 app.use(security.stripMongoOperators);
@@ -130,8 +133,10 @@ const { isGcpConfigured } = require("./config/gcpStorage");
 
 app.get("/api/health", (_req, res) => {
   const gcpActive = isGcpConfigured();
-  res.json({
-    status: "ok",
+  const dbUp = require("mongoose").connection.readyState === 1;
+  res.status(dbUp ? 200 : 503).json({
+    status: dbUp ? "ok" : "degraded",
+    db: dbUp ? "up" : "down",
     storage: gcpActive ? "gcp" : "local",
     gcpBucket: process.env.GCP_STORAGE_BUCKET || null,
   });
@@ -142,7 +147,7 @@ app.use(security.errorHandler(logger));
 
 const PORT = process.env.PORT || 5000;
 security.startupChecks();
-app.listen(PORT, () => {
+const server = app.listen(PORT, () => {
   logger.info(`Talentera API running on port ${PORT}`);
   if (isGcpConfigured()) {
     logger.info(`[GCP STORAGE] Connected: Bucket '${process.env.GCP_STORAGE_BUCKET}'`);
@@ -150,11 +155,39 @@ app.listen(PORT, () => {
     logger.warn(`[GCP STORAGE] Not configured. Video uploads will use local disk storage.`);
   }
 
-  // Initialize daily recurring AAPC membership 1-month renewal reminder service
-  initMembershipRenewalScheduler();
-  // Twice-weekly job / company / training / reminder updates by Email + WhatsApp
-  initCandidateEngagementScheduler();
-  // Daily 6-month / 1-year / ... experience milestone notifications
-  initExperienceScheduler();
-  initChapterNotifier();
+  // Background jobs (reminder emails etc.). If you ever run more than one API instance, set
+  // RUN_SCHEDULERS=false on all but one so candidates are not emailed twice.
+  if (String(process.env.RUN_SCHEDULERS || "true").toLowerCase() !== "false") {
+    // Initialize daily recurring AAPC membership 1-month renewal reminder service
+    initMembershipRenewalScheduler();
+    // Twice-weekly job / company / training / reminder updates by Email + WhatsApp
+    initCandidateEngagementScheduler();
+    // Interview / assessment / offer reminders, offer expiry and stuck-candidate nudges
+    initHiringReminderScheduler();
+    // Daily 6-month / 1-year / ... experience milestone notifications
+    initExperienceScheduler();
+    initChapterNotifier();
+  } else {
+    logger.info("[SCHEDULERS] Disabled on this instance (RUN_SCHEDULERS=false).");
+  }
 });
+server.keepAliveTimeout = 65000; // longer than the load balancer's idle timeout, so it never reuses a socket we just closed
+server.headersTimeout = 66000;
+
+// One bad request or stray promise must not take the whole API down for every other user.
+process.on("unhandledRejection", (reason) => logger.error(`[unhandledRejection] ${reason && reason.stack ? reason.stack : reason}`));
+process.on("uncaughtException", (err) => logger.error(`[uncaughtException] ${err && err.stack ? err.stack : err}`));
+
+// Deploys/restarts: stop taking new connections, let in-flight requests finish, then exit.
+let shuttingDown = false;
+function shutdown(signal) {
+  if (shuttingDown) return;
+  shuttingDown = true;
+  logger.info(`[shutdown] ${signal} received, finishing in-flight requests`);
+  server.close(() => {
+    require("mongoose").connection.close(false).finally(() => process.exit(0));
+  });
+  setTimeout(() => process.exit(0), 25000).unref();
+}
+process.on("SIGTERM", () => shutdown("SIGTERM"));
+process.on("SIGINT", () => shutdown("SIGINT"));

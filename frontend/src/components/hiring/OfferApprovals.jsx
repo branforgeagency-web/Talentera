@@ -13,6 +13,15 @@ const STATUS = {
   sent: ["Sent to candidate", "#DBEAFE", "#1D4ED8"],
 };
 const flowOf = (a) => a.offerFlow || { status: "draft" };
+// Background verification shown beside every offer: it decides whether the letter can go out as it is.
+const BGV_PILL = {
+  verified: ["BGV verified", "#DCFCE7", "#166534"],
+  deferred: ["BGV during onboarding", "#DBEAFE", "#1D4ED8"],
+  pending: ["BGV pending", "#FEF3C7", "#92400E"],
+  in_progress: ["BGV in progress", "#FEF3C7", "#92400E"],
+  failed: ["BGV failed", "#FEE2E2", "#B91C1C"],
+};
+const bgvPill = (a) => { const b = a.hr?.bgv; return b ? (BGV_PILL[b.status] || BGV_PILL.pending) : null; };
 const dayVal = (v) => (v ? String(v).slice(0, 10) : "");
 
 const viewLetter = async (id, toast) => {
@@ -40,6 +49,8 @@ function Facts({ a }) {
       {row("Offer valid till", p.validTill ? fmtDay(p.validTill) : "")}
       {row("Scores", `Exam ${a.exam?.score ?? "-"}% · Technical ${a.technical?.avgScore ?? "-"}% · HR ${a.hr?.assessment?.pct ?? "-"}%`)}
       {row("HR", a.hr?.hrName)}
+      {a.hr?.bgv && row("Background check", `${a.hr.bgv.label || "BGV"} - ${(BGV_PILL[a.hr.bgv.status] || BGV_PILL.pending)[0]}`)}
+      {a.hr?.bgv && !["verified"].includes(a.hr.bgv.status) && <div style={{ fontSize: 12, color: a.hr.bgv.status === "failed" ? "#B91C1C" : "#92400E" }}>{a.hr.bgv.status === "failed" ? "The background check failed, so this offer cannot be sent." : "Not verified yet. The offer can only go out as conditional on background verification."}</div>}
       {a.hr?.decisionReason && row("HR reason", a.hr.decisionReason)}
       {(a.hr?.flags || []).map((x) => <div key={x} style={{ fontSize: 12, color: "#B45309" }}>{x}</div>)}
     </div>
@@ -137,8 +148,14 @@ export default function OfferApprovalsTab({ byStage, act, busy, isHr, toast }) {
 
   const submit = (a) => act(() => companyApi.post(`/company/hiring/applications/${a.id}/offer/submit`), "Sent to the admin for approval.");
   const send = (a) => {
-    if (!window.confirm(`Send the offer to ${a.candidate?.name || "the candidate"}? They are emailed and their dashboard shows the offer.`)) return;
-    act(() => companyApi.post(`/company/hiring/applications/${a.id}/offer/send`), "Offer sent to the candidate.");
+    const bs = a.hr?.bgv?.status;
+    if (bs === "failed") { toast("Background verification failed for this candidate, so the offer cannot be sent. Reject the candidate or ask for a re-check in the BGV tab.", "!"); return; }
+    const open = bs === "pending" || bs === "in_progress";
+    const note = open
+      ? "Background verification is not finished. This will go out as a CONDITIONAL offer, subject to satisfactory background verification."
+      : bs === "deferred" ? "The letter will say it is subject to background verification during onboarding." : "";
+    if (!window.confirm(`Send the offer to ${a.candidate?.name || "the candidate"}? They are emailed and their dashboard shows the offer.${note ? `\n\n${note}` : ""}`)) return;
+    act(() => companyApi.post(`/company/hiring/applications/${a.id}/offer/send`, open ? { conditional: true } : {}), open ? "Conditional offer sent to the candidate." : "Offer sent to the candidate.");
   };
 
   return (
@@ -163,6 +180,7 @@ export default function OfferApprovalsTab({ byStage, act, busy, isHr, toast }) {
                 <td style={td}>{a.hr?.hrName || "-"}</td>
                 <td style={td}>
                   <Pill bg={st[1]} color={st[2]}>{st[0]}</Pill>
+                  {bgvPill(a) && <div style={{ marginTop: 4 }}><Pill bg={bgvPill(a)[1]} color={bgvPill(a)[2]}>{bgvPill(a)[0]}</Pill></div>}
                   {fl.comment && ["changes", "rejected"].includes(fl.status) && <div style={{ fontSize: 11, color: "#64748B", marginTop: 3, maxWidth: 200 }}>{fl.comment}</div>}
                 </td>
                 <td style={td}>
@@ -170,7 +188,7 @@ export default function OfferApprovalsTab({ byStage, act, busy, isHr, toast }) {
                     <Btn small kind="ghost" onClick={() => viewLetter(a.id, toast)}>Preview letter</Btn>
                     {isHr && ["draft", "changes", "pending", "approved"].includes(fl.status) && <Btn small kind="ghost" disabled={busy} onClick={() => setEdit(a)}>Edit details</Btn>}
                     {isHr && ["draft", "changes"].includes(fl.status) && <Btn small kind="gold" disabled={busy} onClick={() => submit(a)}>Send for approval</Btn>}
-                    {isHr && fl.status === "approved" && <Btn small kind="green" disabled={busy} onClick={() => send(a)}>Send offer to candidate</Btn>}
+                    {isHr && fl.status === "approved" && <Btn small kind="green" disabled={busy || a.hr?.bgv?.status === "failed"} onClick={() => send(a)}>{["pending", "in_progress"].includes(a.hr?.bgv?.status) ? "Send conditional offer" : "Send offer to candidate"}</Btn>}
                     {!isHr && fl.status === "pending" && <Btn small kind="gold" disabled={busy} onClick={() => setReview(a)}>Review</Btn>}
                   </div>
                 </td>

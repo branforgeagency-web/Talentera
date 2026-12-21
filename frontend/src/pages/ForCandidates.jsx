@@ -1,706 +1,420 @@
-import React, { useState, useEffect } from "react";
-import { Link, useNavigate } from "react-router-dom";
-import LiquidNavCapsule from "../components/LiquidNavCapsule";
+import React, { useState, useRef } from "react";
+import { Link } from "react-router-dom";
 import Footer from "../components/Footer.jsx";
-import "../styles/forCandidates.css";
+import { Ic, useReveal, Head, Faq, FinalCta } from "../components/landing/lpKit.jsx";
+import { DpHero, DashWindow, Kpi, Tour, Rail } from "../components/landing/dashKit.jsx";
 
-import Icon from "../components/Icon.jsx";
+const PAIN = [
+  { icon: "inbox", title: "50+ Unread Applications", lead: "You apply. Then you wait.", text: "Your resume gets buried among hundreds of applications with little to no visibility into your application status." },
+  { icon: "eyeOff", title: "0 Feedback From Recruiters", lead: "Interview done. Response? Nothing.", text: "You spend time preparing for interviews, only to be left waiting without clear feedback or knowing what happens next." },
+  { icon: "warning", title: "500+ Fake / Scam Jobs", lead: "Not every job posting is worth your time.", text: "Unverified recruiters and third-party consultancies can make it difficult to know which opportunities are genuine, especially when you're searching for US healthcare jobs for medical coders." },
+  { icon: "eye", title: "0 Salary Transparency", lead: "What does the job actually offer?", text: "Candidates often struggle to find clear information about salary ranges, night-shift allowances, work-from-home options, and other important job details before applying." },
+];
+
+const STAGES = [
+  { num: "01", icon: "id", name: "Identity Verification", desc: "Verify your identity through Aadhaar-based OTP verification and create a candidate profile with verified identity information." },
+  { num: "02", icon: "academy", name: "Education & Training", desc: "Showcase your degrees, diplomas, and healthcare RCM training so employers can understand your educational and professional background." },
+  { num: "03", icon: "award", name: "Certifications", desc: "Add relevant AAPC and AHIMA credentials, including CPC, CIC, and COC certifications, to your professional profile." },
+  { num: "04", icon: "code", name: "Skill Assessment", desc: "Demonstrate your knowledge through medical coding and billing assessments based on relevant healthcare RCM skills." },
+  { num: "05", icon: "video", name: "Audio / Video Introduction", desc: "Record a 60-second professional introduction to give employers a quick understanding of your communication and professional presence." },
+  { num: "06", icon: "chart", name: "Live Chart Auditing", desc: "Demonstrate practical coding ability through ED, IP, and OP chart audit evaluations and receive an accuracy score." },
+  { num: "07", icon: "doc", name: "ATS Resume Score", desc: "Build an ATS-friendly medical coding resume that clearly highlights your experience, certifications, skills, and professional strengths." },
+];
+
+const BENEFITS = [
+  { tag: "Get seen by the right recruiters", icon: "target", title: "Let Your Profile Do the Talking", desc: "Stop sending the same resume everywhere and hoping the right recruiter notices you. Your Talentera profile brings together your medical coding skills, certifications, experience, and assessment results, helping relevant healthcare recruiters understand your profile faster." },
+  { tag: "Show what you really know", icon: "code", title: "Don't Just List Your Skills. Show Them.", desc: "Anyone can add \u201CMedical Coding\u201D to a resume. Talentera lets you showcase your coding assessments, chart audit performance, verified credentials, and professional experience, giving employers more information than a traditional resume alone." },
+  { tag: "Spend less time on irrelevant applications", icon: "search", title: "Find Opportunities That Match Your Profile", desc: "Your time matters. A complete profile helps present your skills, certifications, experience, and career preferences when you're exploring medical coding and US Healthcare RCM opportunities." },
+  { tag: "Explore more ways to work", icon: "home", title: "Remote, Hybrid & On-Site RCM Opportunities", desc: "Looking for flexibility? Depending on the employer and role, explore remote, hybrid, and on-site opportunities across medical coding, medical billing, risk adjustment, HCC coding, and other healthcare RCM roles." },
+  { tag: "Make your profile stand out", icon: "shield", title: "Earn Your Verified Candidate Badge", desc: "Complete all 8 verification stages and 100 verification points to earn your Talentera Verified Profile Badge. It gives employers a quick way to recognize that you've completed Talentera's verification process." },
+  { tag: "Your profile. Your privacy.", icon: "lock", title: "Stay in Control of Your Information", desc: "Exploring a new opportunity while you're currently employed? Use Talentera's available privacy controls to manage how your professional information is shared while you search for your next career opportunity." },
+];
+
+const CITY_HUBS = [
+  { city: "Chennai", num: 110 }, { city: "Hyderabad", num: 68 }, { city: "Coimbatore", num: 36 }, { city: "Bangalore", num: 34 },
+  { city: "Pune", num: 20 }, { city: "Noida", num: 13 }, { city: "Trichy", num: 12 }, { city: "Kerala", num: 11 },
+  { city: "Andhra Pradesh", num: 6 }, { city: "Mumbai", num: 6 },
+];
+
+const CITY_COMPANIES = {
+  Chennai: [
+    { name: "Access Healthcare", type: "RCM" }, { name: "Omega Healthcare", type: "MEDICAL CODING" }, { name: "GeBBS Healthcare Solutions", type: "BILLING/AR" },
+    { name: "Vee Technologies", type: "MEDICAL CODING" }, { name: "AGS Health", type: "RCM" }, { name: "CareStack", type: "BILLING/AR" },
+  ],
+  Hyderabad: [
+    { name: "Optum Global Solutions", type: "RCM" }, { name: "CorroHealth", type: "MEDICAL CODING" }, { name: "Legato Health Technologies", type: "BILLING/AR" },
+    { name: "R1 RCM", type: "RCM" }, { name: "Cognizant Healthcare", type: "MEDICAL CODING" }, { name: "Episource", type: "RCM" },
+  ],
+  Mumbai: [
+    { name: "Atos", type: "RCM" }, { name: "H2 RCM Healthcare", type: "BILLING/AR" }, { name: "Health Prime", type: "RCM" },
+    { name: "IKS Health Care", type: "BILLING/AR" }, { name: "Sagility Healthcare", type: "BILLING/AR" }, { name: "Ascent Business Solutions", type: "RCM" },
+  ],
+  Bangalore: [
+    { name: "Ajuba Solutions", type: "RCM" }, { name: "Guidehouse Healthcare", type: "MEDICAL CODING" },
+    { name: "Navigant RCM", type: "BILLING/AR" }, { name: "Firstsource Solutions", type: "RCM" },
+  ],
+};
+
+const TESTIMONIALS = [
+  { quote: "Got placed within days of completing my verification on Talentera. My verified profile helped corporate recruiters see my AAPC certification and experience without going through a consultancy.", name: "Priya Sharma", role: "CPC Certified Coder \u00B7 Placed at Access Healthcare", badge: "Verified & placed", ini: "PS" },
+  { quote: "My live chart audit score gave Optum hiring managers a clear view of my ED coding accuracy before the technical round. The hiring process was quick and straightforward.", name: "Karthik R.", role: "Inpatient Coder \u00B7 Placed at Optum Global Solutions", badge: "Remote WFH", ini: "KR" },
+  { quote: "No more wasting time on random agency calls. Talentera verified my experience and connected me with genuine billing opportunities at CorroHealth.", name: "Anitha V.", role: "AR Lead \u00B7 Placed at CorroHealth", badge: "Verified lead", ini: "AV" },
+];
+
+const FAQS = [
+  { q: "Who can create a candidate profile on Talentera?", a: "Medical coders, medical billers, HCC coders, risk adjustment professionals, AR professionals, and other US Healthcare RCM professionals can create a Talentera candidate profile." },
+  { q: "Do I need an AAPC or AHIMA certification to register?", a: "Not necessarily. You can create a profile based on your education, experience, and skills. If you have credentials such as CPC, CIC, COC, or AHIMA certifications, you can add them to your profile for verification." },
+  { q: "What does Talentera verify?", a: "Talentera verifies key parts of your professional profile through a 7-stage, 100-point verification process, including identity, education, certifications, skills, communication, chart auditing, resume quality, and your verified profile." },
+  { q: "How can I prove my medical coding skills to employers?", a: "You can demonstrate your knowledge through skill assessments and live chart auditing. Your results can become part of your verified professional profile, giving employers more insight than a resume alone." },
+  { q: "Can I find US healthcare jobs for medical coders on Talentera?", a: "Yes. Talentera helps candidates discover relevant US Healthcare RCM opportunities, including medical coding, medical billing, HCC, risk adjustment, AR, and other related roles." },
+  { q: "Can I use Talentera while I am currently working?", a: "Yes. If you are looking for your next opportunity while employed, you can use Talentera's available privacy controls to manage how your professional information is shared." },
+  { q: "Does getting verified guarantee me a job?", a: "No. Verification does not guarantee a job, interview, or specific salary. It helps you present your verified credentials, skills, experience, and assessment results to potential employers. Final hiring decisions depend on the employer and role requirements." },
+];
+
+
+// What the candidate dashboard sidebar offers, tab by tab
+const TOUR = [
+  { icon: "user", label: "My Profile", tag: "Profile score out of 100", title: "One profile that scores your progress",
+    desc: "Your dashboard opens on your profile. Every verified stage adds points, so you always know what to finish next.",
+    points: ["Profile score out of 100 on the sidebar", "Identity, training, certification and assessment details in one place", "Edit your registration any time from the dashboard"],
+    mock: { title: "My Profile", chip: "92 / 100", pctLabel: "Profile score", pct: 92, rows: [["Aadhaar identity", "Verified", "ok"], ["Certification", "Verified", "ok"], ["Assessment", "Passed", "ok"], ["Resume", "In progress", "gold"]] } },
+  { icon: "target", label: "Career Readiness", tag: "Assessment, communication and live chart", title: "Prove you are ready, with real tests",
+    desc: "Career Readiness groups the three things employers ask about: your skill assessment, your communication on video, and your live chart audit.",
+    points: ["Skill assessment for your coding or billing track", "Short audio and video introduction", "Live chart audit with an accuracy score"],
+    mock: { title: "Career Readiness", chip: "2 of 3 done", pctLabel: "Completed", pct: 67, rows: [["Skill assessment", "94 / 100", "ok"], ["Communication and video", "Recorded", "ok"], ["Live chart audit", "Start", "gold"]] } },
+  { icon: "briefcase", label: "Work Experience", tag: "For experienced candidates", title: "Keep your work history verified",
+    desc: "Experienced candidates log where they worked, and My Companies lists every employer so feedback and verification stay attached to your profile.",
+    points: ["Work experience tracker", "My Companies lists every employer you have worked with", "Employment verification and employer feedback"],
+    mock: { title: "Work Experience", chip: "Experienced", rows: [["Current employer", "Added", "ok"], ["Previous employers", "3", "gold"], ["Employment verification", "Requested", "gold"], ["Employer feedback", "Received", "ok"]] } },
+  { icon: "search", label: "Browse Jobs", tag: "Jobs matched to you", title: "Browse jobs with the filters that matter",
+    desc: "See openings from verified companies with role, shift, work model and salary details, then apply from the same screen.",
+    points: ["Filter by specialty, location and work model", "Apply with your verified profile", "No agency calls in between"],
+    mock: { title: "Browse Jobs", chip: "Open roles", rows: [["Medical Coder (CPC)", "96% match", "ok"], ["AR Caller", "92% match", "ok"], ["HCC Specialist", "94% match", "ok"], ["Filters", "City, shift, model", "gold"]] } },
+  { icon: "users", label: "Hiring Rounds", tag: "Every application tracked", title: "See exactly where each application stands",
+    desc: "Hiring Rounds shows each application moving through the company's process, with feedback when you are not selected.",
+    points: ["Applied, shortlisted, interviewing and offer stages", "Accept or decline your offer on the dashboard", "Feedback when a round does not go your way"],
+    mock: { title: "Hiring Rounds", chip: "3 active", rows: [["Optum Global", "Interviewing", "gold"], ["Access Healthcare", "Shortlisted", "gold"], ["CorroHealth", "Offer", "ok"], ["GeBBS", "Applied", ""]] } },
+  { icon: "academy", label: "Learning", tag: "Training and mock tests", title: "Build skills before the interview",
+    desc: "Training, mock tests, certifications and mock interviews live in one Learning tab, so you can close skill gaps while you apply.",
+    points: ["Training and certification library", "Mock tests for your track", "Practice interviews"],
+    mock: { title: "Learning", chip: "In progress", pctLabel: "Course progress", pct: 64, rows: [["ICD-10-CM module", "Done", "ok"], ["CPT and modifiers", "In progress", "gold"], ["Mock interview", "Scheduled", ""]] } },
+  { icon: "chart", label: "Career Analytics", tag: "Your numbers", title: "Know how your profile is performing",
+    desc: "Career Analytics turns your activity into numbers: profile views, applications, and how far each one has moved.",
+    points: ["Profile views from companies", "Applications and outcomes", "Where to improve next"],
+    mock: { title: "Career Analytics", chip: "This month", rows: [["Profile views", "24", "ok"], ["Applications", "6", ""], ["Interviews", "2", "gold"], ["Offers", "1", "ok"]] } },
+  { icon: "coin", label: "Refer and Earn", tag: "Points wallet", title: "Earn points for bringing others in",
+    desc: "Refer friends and colleagues from the dashboard and collect points in your wallet.",
+    points: ["Personal referral link", "Points wallet on the sidebar", "Track who has joined"],
+    mock: { title: "Refer and Earn", chip: "Points", rows: [["Wallet balance", "50 pts", "gold"], ["Referrals sent", "4", ""], ["Joined", "2", "ok"]] } },
+];
+
+const BADGES = [
+  ["id", "Aadhaar Identity Verified"], ["academy", "Academy Foundation Complete"], ["award", "Certification Verified"], ["code", "Assessment Passed"],
+  ["video", "Video Pitch Verified"], ["doc", "Live Charts Logged"], ["sheet", "Resume Built"], ["pin", "Employment Status Set"],
+];
+
+const initials = (n) => n.split(" ").filter(Boolean).slice(0, 2).map((w) => w[0]).join("").toUpperCase();
+
 export default function ForCandidates() {
-  const navigate = useNavigate();
-
-  // Ticker state
-  const pulseMessages = [
-    "5 candidates verified in the last hour",
-    "Priya S. (CPC) shortlisted by Access Healthcare",
-    "Apex Medical Institute uploaded 42 student profiles",
-    "Karthik R. (CRC) completed ED chart audit with 98% score",
-    "Anitha V. (Billing & AR) matched with CorroHealth"
-  ];
-  const [pulseIndex, setPulseIndex] = useState(0);
-
-  useEffect(() => {
-    const timer = setInterval(() => {
-      setPulseIndex((prev) => (prev + 1) % pulseMessages.length);
-    }, 4000);
-    return () => clearInterval(timer);
-  }, []);
-
-  // City Hubs & Companies Data
+  const rootRef = useRef(null);
+  useReveal(rootRef);
   const [activeCity, setActiveCity] = useState("Chennai");
+  const [openFaq, setOpenFaq] = useState(0);
 
-  const cityHubs = [
-    { city: "Chennai", num: 110, icon: "fa-solid fa-water" },
-    { city: "Hyderabad", num: 68, icon: "fa-solid fa-landmark" },
-    { city: "Coimbatore", num: 36, icon: "fa-solid fa-industry" },
-    { city: "Bangalore", num: 34, icon: "fa-solid fa-tree" },
-    { city: "Pune", num: 20, icon: "fa-solid fa-book-open" },
-    { city: "Noida", num: 13, icon: "fa-solid fa-building" },
-    { city: "Trichy", num: 12, icon: "fa-solid fa-gopuram" },
-    { city: "Kerala", num: 11, icon: "fa-solid fa-mountain-sun" },
-    { city: "Andhra Pradesh", num: 6, icon: "fa-solid fa-anchor" },
-    { city: "Mumbai", num: 6, icon: "fa-solid fa-city" }
-  ];
-
-  const cityCompaniesData = {
-    Chennai: [
-      { name: "Access Healthcare", typeLabel: "RCM", cls: "tag-rcm" },
-      { name: "Omega Healthcare", typeLabel: "MEDICAL CODING", cls: "tag-mc" },
-      { name: "GeBBS Healthcare Solutions", typeLabel: "BILLING/AR", cls: "tag-bar" },
-      { name: "Vee Technologies", typeLabel: "MEDICAL CODING", cls: "tag-mc" },
-      { name: "AGS Health", typeLabel: "RCM", cls: "tag-rcm" },
-      { name: "CareStack", typeLabel: "BILLING/AR", cls: "tag-bar" }
-    ],
-    Hyderabad: [
-      { name: "Optum Global Solutions", typeLabel: "RCM", cls: "tag-rcm" },
-      { name: "CorroHealth", typeLabel: "MEDICAL CODING", cls: "tag-mc" },
-      { name: "Legato Health Technologies", typeLabel: "BILLING/AR", cls: "tag-bar" },
-      { name: "R1 RCM", typeLabel: "RCM", cls: "tag-rcm" },
-      { name: "Cognizant Healthcare", typeLabel: "MEDICAL CODING", cls: "tag-mc" },
-      { name: "Episource", typeLabel: "RCM", cls: "tag-rcm" }
-    ],
-    Mumbai: [
-      { name: "Atos", typeLabel: "RCM", cls: "tag-rcm" },
-      { name: "H2 RCM Healthcare", typeLabel: "BILLING/AR", cls: "tag-bar" },
-      { name: "Health Prime", typeLabel: "RCM", cls: "tag-rcm" },
-      { name: "IKS Health Care", typeLabel: "BILLING/AR", cls: "tag-bar" },
-      { name: "Sagility Healthcare", typeLabel: "BILLING/AR", cls: "tag-bar" },
-      { name: "Ascent Business Solutions", typeLabel: "RCM", cls: "tag-rcm" }
-    ],
-    Bangalore: [
-      { name: "Ajuba Solutions", typeLabel: "RCM", cls: "tag-rcm" },
-      { name: "Guidehouse Healthcare", typeLabel: "MEDICAL CODING", cls: "tag-mc" },
-      { name: "Navigant RCM", typeLabel: "BILLING/AR", cls: "tag-bar" },
-      { name: "Firstsource Solutions", typeLabel: "RCM", cls: "tag-rcm" }
-    ]
-  };
-
-  const activeCompanies = cityCompaniesData[activeCity] || [
-    { name: `${activeCity} RCM Solutions`, typeLabel: "RCM", cls: "tag-rcm" },
-    { name: `${activeCity} Medical Billing Inc`, typeLabel: "BILLING/AR", cls: "tag-bar" },
-    { name: `Global Healthcare ${activeCity}`, typeLabel: "MEDICAL CODING", cls: "tag-mc" },
-    { name: `Apex Coding Hub ${activeCity}`, typeLabel: "RCM", cls: "tag-rcm" }
-  ];
-
-  // FAQ State
-  const [openFaqIndex, setOpenFaqIndex] = useState(0);
-
-  const faqs = [
-    {
-      q: "1. Who can create a candidate profile on Talentera?",
-      a: "Medical coders, medical billers, HCC coders, risk adjustment professionals, AR professionals, and other US Healthcare RCM professionals can create a Talentera candidate profile."
-    },
-    {
-      q: "2. Do I need an AAPC or AHIMA certification to register?",
-      a: "Not necessarily. You can create a profile based on your education, experience, and skills. If you have credentials such as CPC, CIC, COC, or AHIMA certifications, you can add them to your profile for verification."
-    },
-    {
-      q: "3. What does Talentera verify?",
-      a: "Talentera verifies key parts of your professional profile through a 7-stage, 100-point verification process, including identity, education, certifications, skills, communication, chart auditing, resume quality, and your verified profile."
-    },
-    {
-      q: "4. How can I prove my medical coding skills to employers?",
-      a: "You can demonstrate your knowledge through skill assessments and live chart auditing. Your results can become part of your verified professional profile, giving employers more insight than a resume alone."
-    },
-    {
-      q: "5. Can I find US healthcare jobs for medical coders on Talentera?",
-      a: "Yes. Talentera helps candidates discover relevant US Healthcare RCM opportunities, including medical coding, medical billing, HCC, risk adjustment, AR, and other related roles."
-    },
-    {
-      q: "6. Can I use Talentera while I am currently working?",
-      a: "Yes. If you are looking for your next opportunity while employed, you can use Talentera's available privacy controls to manage how your professional information is shared."
-    },
-    {
-      q: "7. Does getting verified guarantee me a job?",
-      a: "No. Verification does not guarantee a job, interview, or specific salary. It helps you present your verified credentials, skills, experience, and assessment results to potential employers. Final hiring decisions depend on the employer and role requirements."
-    }
-  ];
-
-  const stages = [
-    {
-      num: "01",
-      name: "Identity Verification",
-      desc: "Verify your identity through Aadhaar-based OTP verification and create a candidate profile with verified identity information.",
-      icon: "fa-solid fa-id-card"
-    },
-    {
-      num: "02",
-      name: "Education & Training",
-      desc: "Showcase your degrees, diplomas, and healthcare RCM training so employers can understand your educational and professional background.",
-      icon: "fa-solid fa-graduation-cap"
-    },
-    {
-      num: "03",
-      name: "Certifications",
-      desc: "Add relevant AAPC and AHIMA credentials, including CPC, CIC, and COC certifications, to your professional profile.",
-      icon: "fa-solid fa-certificate"
-    },
-    {
-      num: "04",
-      name: "Skill Assessment",
-      desc: "Demonstrate your knowledge through medical coding and billing assessments based on relevant healthcare RCM skills.",
-      icon: "fa-solid fa-laptop-code"
-    },
-    {
-      num: "05",
-      name: "Audio / Video Introduction",
-      desc: "Record a 60-second professional introduction to give employers a quick understanding of your communication and professional presence.",
-      icon: "fa-solid fa-video"
-    },
-    {
-      num: "06",
-      name: "Live Chart Auditing",
-      desc: "Demonstrate practical coding ability through ED, IP, and OP chart audit evaluations and receive an accuracy score.",
-      icon: "fa-solid fa-file-waveform"
-    },
-    {
-      num: "07",
-      name: "ATS Resume Score",
-      desc: "Build an ATS-friendly medical coding resume that clearly highlights your experience, certifications, skills, and professional strengths.",
-      icon: "fa-solid fa-file-lines"
-    }
-  ];
-
-  const benefits = [
-    {
-      tag: "GET SEEN BY THE RIGHT RECRUITERS",
-      title: "Let Your Profile Do the Talking",
-      desc: "Stop sending the same resume everywhere and hoping the right recruiter notices you. Your Talentera profile brings together your medical coding skills, certifications, experience, and assessment results, helping relevant healthcare recruiters understand your professional background.",
-      icon: "fa-solid fa-bullhorn"
-    },
-    {
-      tag: "SHOW WHAT YOU REALLY KNOW",
-      title: "Don't Just List Your Skills. Show Them.",
-      desc: "Anyone can add “Medical Coding” to a resume. Talentera lets you showcase your coding assessments, chart audit performance, verified credentials, and professional experience, giving employers more information than a traditional resume alone.",
-      icon: "fa-solid fa-laptop-code"
-    },
-    {
-      tag: "SPEND LESS TIME ON IRRELEVANT APPLICATIONS",
-      title: "Find Opportunities That Match Your Profile",
-      desc: "Your time matters. A complete profile helps present your skills, certifications, experience, and career preferences when you're exploring medical coding and US Healthcare RCM opportunities.",
-      icon: "fa-solid fa-crosshairs"
-    },
-    {
-      tag: "EXPLORE MORE WAYS TO WORK",
-      title: "Remote, Hybrid & On-Site RCM Opportunities",
-      desc: "Looking for flexibility? Depending on the employer and role, explore remote, hybrid, and on-site opportunities across medical coding, medical billing, risk adjustment, HCC coding, and other healthcare RCM roles.",
-      icon: "fa-solid fa-house-laptop"
-    },
-    {
-      tag: "MAKE YOUR PROFILE STAND OUT",
-      title: "Earn Your Verified Candidate Badge",
-      desc: "Complete all 8 verification stages and 100 verification points to earn your Talentera Verified Profile Badge. It gives employers a quick way to recognize that you've completed Talentera's verification process.",
-      icon: "fa-solid fa-shield-halved"
-    },
-    {
-      tag: "YOUR PROFILE. YOUR PRIVACY.",
-      title: "Stay in Control of Your Information",
-      desc: "Exploring a new opportunity while you're currently employed? Use Talentera's available privacy controls to manage how your professional information is shared while you search for your next career opportunity.",
-      icon: "fa-solid fa-user-lock"
-    }
+  const hub = CITY_HUBS.find((h) => h.city === activeCity) || CITY_HUBS[0];
+  const companies = CITY_COMPANIES[activeCity] || [
+    { name: `${activeCity} RCM Solutions`, type: "RCM" },
+    { name: `${activeCity} Medical Billing Inc`, type: "BILLING/AR" },
+    { name: `Global Healthcare ${activeCity}`, type: "MEDICAL CODING" },
+    { name: `Apex Coding Hub ${activeCity}`, type: "RCM" },
   ];
 
   return (
-    <div className="fc-page">
-      {/* Ticker Bar */}
-      <div className="fc-ticker-bar">
-        <div className="container" style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
-          <div style={{ display: "flex", alignItems: "center", gap: 10, overflow: "hidden" }}>
-            <span className="fc-ticker-dot" />
-            <span style={{ color: "var(--gold)", fontWeight: 700 }}>LIVE VERIFICATION FEED:</span>
-            <span style={{ color: "#E2E8F0" }}>{pulseMessages[pulseIndex]}</span>
-          </div>
-          <div style={{ display: "flex", gap: 16, color: "#94A3B8", fontSize: 11 }}>
-            <span><Icon name="zap" gap />94.2% Placement Rate</span>
-            <span><Icon name="shield" gap />Aadhaar Verified</span>
-          </div>
-        </div>
-      </div>
-
-      {/* SECTION 1: HERO */}
-      <section className="fc-hero">
-        {/* Top Left Corner Back to Home Button */}
-        <Link
-          to="/"
-          className="fc-btn-outline"
-          style={{
-            position: "absolute",
-            top: 20,
-            left: 24,
-            zIndex: 100,
-            display: "inline-flex",
-            alignItems: "center",
-            gap: 6
-          }}
-        >
-          ← Back to Home
-        </Link>
-
-        <div className="fc-hero-bg-grid" />
-        <div className="hero-clean-glow-1" />
-        <div className="hero-clean-glow-2" />
-
-        <div className="hero-particles">
-          <span className="hero-particle hero-particle-1" />
-          <span className="hero-particle hero-particle-2" />
-          <span className="hero-particle hero-particle-3" />
-          <span className="hero-particle hero-particle-4" />
-          <span className="hero-particle hero-particle-5" />
-          <span className="hero-particle hero-particle-6" />
-        </div>
-
-        <div className="container" style={{ position: "relative", zIndex: 2, paddingTop: 60 }}>
-          <div className="fc-eyebrow">
-            <i className="fa-solid fa-user-check" /> FOR MEDICAL CODERS & BILLERS
-          </div>
-
-          <h1 className="fc-hero-title">
-            Begin your RCM career <br />
-            <span className="fc-text-gold">with confidence.</span>
-          </h1>
-
-          <p className="fc-hero-sub">
-            Create your verified profile, complete the 7-stage assessment, and unlock direct access to 342+ verified RCM companies across India—opening the door to real US healthcare jobs for medical coders. Zero fees. Full privacy.
-          </p>
-
-          <div className="fc-hero-ctas">
-            <Link to="/register" className="fc-btn-gold" style={{ padding: "14px 32px", fontSize: 16 }}>
-              Start Your Candidate Journey →
-            </Link>
-            <Link to="/login" className="fc-btn-outline" style={{ padding: "14px 28px", fontSize: 16 }}>
-              Login to Portal
-            </Link>
-          </div>
-
-          <div className="fc-hero-stats">
-            <div className="fc-stat-item">
-              <div className="fc-stat-num">342+</div>
-              <div className="fc-stat-label">Companies Hiring</div>
+    <div className="lp" ref={rootRef}>
+      <DpHero
+        theme="t-cand"
+        active={0}
+        pill="For medical coders & billers"
+        pillIcon="user"
+        title={<>Your career, <em>on one dashboard.</em></>}
+        sub="Verify your profile, prove your skills and track every application in one place."
+        desc="Complete the 7-stage verification, prove your skills with real chart audits, and open the door to US healthcare jobs for medical coders. Zero fees. Full privacy."
+        ctas={[
+          { label: "Start your candidate journey", to: "/register" },
+          { label: "Login to portal", to: "/login", kind: "line" },
+        ]}
+        stats={[
+          { value: "342+", label: "Companies hiring" },
+          { value: "1,800+", label: "Candidates placed" },
+          { value: "\u20B90", label: "Platform fees" },
+        ]}
+        visual={
+          <div className="cdh-stage">
+          <DashWindow
+            title="talentera.in / dashboard"
+            brand="Candidate portal"
+            active={0}
+            items={[
+              { icon: "user", label: "My Profile", badge: "92/100" },
+              { icon: "target", label: "Career Readiness", badge: "5/8" },
+              { icon: "building", label: "My Companies" },
+              { icon: "search", label: "Browse Jobs", badge: "24" },
+              { icon: "users", label: "Hiring Rounds" },
+              { icon: "academy", label: "Learning" },
+              { icon: "chart", label: "Career Analytics" },
+              { icon: "coin", label: "Refer and Earn" },
+            ]}
+          >
+            <div className="dpw-head"><div><h4>Welcome back, Arun</h4><small>Sample view</small></div><span className="dpw-chip ok">Almost verified</span></div>
+            <div className="dpw-score">
+              <div className="dpw-ring" style={{ "--v": 92 }}><b>92<small>/100</small></b></div>
+              <div><h5>Profile score</h5><p>Finish your resume to reach 100 points.</p></div>
             </div>
-            <div className="fc-stat-item">
-              <div className="fc-stat-num">14</div>
-              <div className="fc-stat-label">States Covered</div>
+            <div className="dpw-grid c3 dpw-block">
+              <Kpi label="Applications" value="6" sub="2 shortlisted" />
+              <Kpi label="Interviews" value="2" sub="1 this week" tone="gold" />
+              <Kpi label="Offers" value="1" sub="Awaiting reply" tone="green" />
             </div>
-            <div className="fc-stat-item">
-              <div className="fc-stat-num">1,800+</div>
-              <div className="fc-stat-label">Candidates Placed</div>
-            </div>
-            <div className="fc-stat-item">
-              <div className="fc-stat-num">₹0</div>
-              <div className="fc-stat-label">Platform Fees</div>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* SECTION 2: THE OLD WAY VS TALENTERA WAY */}
-      <section className="fc-section" style={{ background: "var(--cream)" }}>
-        <div className="container">
-          <div className="fc-section-head">
-            <div className="fc-section-eyebrow">THE OLD WAY VS THE TALENTERA WAY</div>
-            <h2 className="fc-section-title">
-              Tired of the Same Old <span className="fc-text-gold">Job Search?</span>
-            </h2>
-            <p className="fc-section-sub">
-              Finding US healthcare jobs for medical coders shouldn't mean endlessly applying, waiting for replies, or wondering whether a job is even genuine.
-              <br />
-              Traditional job portals and agencies are built for everyone. Your healthcare RCM career needs a more focused approach.
-            </p>
-          </div>
-
-          <div className="fc-pain-grid">
-            <div className="fc-pain-card">
-              <div className="fc-pain-icon"><i className="fa-solid fa-inbox" /></div>
-              <h3 className="fc-pain-title">50+ Unread Applications</h3>
-              <div style={{ fontWeight: 600, color: "var(--navy)", marginBottom: 6, fontSize: 14 }}>
-                You apply. Then you wait.
+            <div className="dpw-block">
+              <div className="dpw-label">Badges earned</div>
+              <div className="dpw-badges">
+                {["Aadhaar", "Academy", "Certification", "Assessment", "Video"].map((b) => <span key={b}><Ic n="check" size={11} sw={3} /> {b}</span>)}
+                <span className="todo">Resume</span>
               </div>
-              <p className="fc-pain-desc">
-                Your resume gets buried among hundreds of applications with little to no visibility into your application status.
-              </p>
             </div>
-
-            <div className="fc-pain-card">
-              <div className="fc-pain-icon"><i className="fa-solid fa-ghost" /></div>
-              <h3 className="fc-pain-title">0 Feedback From Recruiters</h3>
-              <div style={{ fontWeight: 600, color: "var(--navy)", marginBottom: 6, fontSize: 14 }}>
-                Interview done. Response? Nothing.
-              </div>
-              <p className="fc-pain-desc">
-                You spend time preparing for interviews, only to be left waiting without clear feedback or knowing what happens next.
-              </p>
-            </div>
-
-            <div className="fc-pain-card">
-              <div className="fc-pain-icon"><i className="fa-solid fa-triangle-exclamation" /></div>
-              <h3 className="fc-pain-title">500+ Fake / Scam Jobs</h3>
-              <div style={{ fontWeight: 600, color: "var(--navy)", marginBottom: 6, fontSize: 14 }}>
-                Not every job posting is worth your time.
-              </div>
-              <p className="fc-pain-desc">
-                Unverified recruiters and third-party consultancies can make it difficult to know which opportunities are genuine — especially when you're searching for US healthcare jobs for medical coders.
-              </p>
-            </div>
-
-            <div className="fc-pain-card">
-              <div className="fc-pain-icon"><i className="fa-solid fa-eye-slash" /></div>
-              <h3 className="fc-pain-title">0 Salary Transparency</h3>
-              <div style={{ fontWeight: 600, color: "var(--navy)", marginBottom: 6, fontSize: 14 }}>
-                What does the job actually offer?
-              </div>
-              <p className="fc-pain-desc">
-                Candidates often struggle to find clear information about salary ranges, night-shift allowances, work-from-home options, and other important job details before applying.
-              </p>
-            </div>
+          </DashWindow>
+          <div className="cdh-chip c1">
+            <span className="ci"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round"><path d="M12 3l7 3v5c0 4.5-3 8-7 10-4-2-7-5.5-7-10V6l7-3z" /><path d="M9 12l2 2 4-4" /></svg></span>
+            <span><b>Profile verified</b><small>Aadhaar and certificate checked</small></span>
           </div>
-        </div>
-      </section>
-
-      {/* SECTION 3: 7 STAGES GRID */}
-      <section className="fc-section" style={{ background: "#ffffff" }}>
-        <div className="container">
-          <div className="fc-section-head">
-            <div className="fc-section-eyebrow">THE 7-STAGE VERIFICATION PROCESS</div>
-            <h2 className="fc-section-title">
-              7 Stages. 100 Verification Points. <span className="fc-text-gold">One Trusted Profile.</span>
-            </h2>
-            <p className="fc-section-sub">
-              Finding the right US healthcare jobs for medical coders starts with a profile that clearly shows who you are, what you know, and what you can do.
-              <br />
-              Talentera's 7-stage verification process covers 100 verification points across your identity, education, certifications, skills, communication, coding ability, resume, and professional profile — helping you present your qualifications with greater clarity and confidence to healthcare employers.
-            </p>
+          <div className="cdh-chip c2">
+            <span className="ci"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round"><rect x="3.5" y="5" width="17" height="15" rx="2.5" /><path d="M3.5 10h17M8 3v4M16 3v4" /></svg></span>
+            <span><b>Interview invite</b><small>Fri, 11:00 AM with an RCM team</small></span>
           </div>
+          <div className="cdh-chip c3">
+            <span className="ci"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round"><path d="M12 3l2.6 5.4 5.9.8-4.3 4.1 1 5.9L12 16.4 6.8 19.2l1-5.9L3.5 9.2l5.9-.8L12 3z" /></svg></span>
+            <span><b>Offer received</b><small>Medical coder, accept in 48 hrs</small></span>
+          </div>
+          <svg className="cdh-path" viewBox="0 0 600 200" fill="none" aria-hidden="true"><path d="M10 170 C 120 170, 140 60, 260 80 S 430 150, 590 30" /><circle r="5"><animateMotion dur="5s" repeatCount="indefinite" path="M10 170 C 120 170, 140 60, 260 80 S 430 150, 590 30" /></circle></svg>
+          </div>
+        }
+      />
 
-          <div className="fc-stages-grid">
-            {stages.map((stg) => (
-              <div key={stg.num} className="fc-stage-card">
-                <div className="fc-stage-num">Stage {stg.num}</div>
-                <div className="fc-stage-icon-wrap"><i className={stg.icon} /></div>
-                <h3 className="fc-stage-title">{stg.name}</h3>
-                <p className="fc-stage-desc">{stg.desc}</p>
+      {/* old way */}
+      <section className="lp-section lp-alt">
+        <div className="lp-wrap">
+          <Head
+            eyebrow="The old way vs the Talentera way"
+            title="Tired of the same old job search?"
+            lead="Finding US healthcare jobs for medical coders shouldn't mean endlessly applying, waiting for replies, or wondering whether a job is even genuine. Traditional job portals and agencies are built for everyone. Your healthcare RCM career needs a more focused approach."
+          />
+          <div className="lp-g4">
+            {PAIN.map((p, i) => (
+              <div className="lp-feat old lp-rv" key={p.title} style={{ transitionDelay: `${i * 80}ms` }}>
+                <div className="ico"><Ic n={p.icon} size={26} /></div>
+                <h3>{p.title}</h3>
+                <p className="lp-sub">{p.lead}</p>
+                <p style={{ marginTop: 10 }}>{p.text}</p>
               </div>
             ))}
           </div>
-
-          {/* Meaning for Candidates Box */}
-          <div className="fc-fasttrack-box">
-            <div style={{ maxWidth: 760 }}>
-              <div className="fc-fasttrack-title">What Does Talentera's 7-Stage Verification Mean for Candidates?</div>
-              <div className="fc-fasttrack-desc" style={{ marginTop: 8, lineHeight: 1.6 }}>
-                It brings your identity, education, certifications, skills, assessments, and professional information together in one candidate profile.
-                <br />
-                Instead of relying only on a resume, you can build a profile that gives employers a clearer picture of your qualifications when you're looking for medical coding and US Healthcare RCM opportunities.
-              </div>
-            </div>
-            <Link to="/register" className="fc-btn-gold" style={{ whiteSpace: "nowrap" }}>
-              Complete Your 100-Point Verification →
-            </Link>
-          </div>
         </div>
       </section>
 
-      {/* SECTION 4: BENEFITS (DARK NAVY) */}
-      <section className="fc-section fc-benefits-section">
-        <div className="container">
-          <div className="fc-section-head">
-            <div className="fc-section-eyebrow" style={{ color: "var(--gold-bright)" }}>WHY GET VERIFIED</div>
-            <h2 className="fc-section-title fc-section-title-dark">
-              Make Your Medical Coding <span className="fc-text-gold">Profile Stand Out.</span>
-            </h2>
-            <p className="fc-section-sub fc-section-sub-dark">
-              When you're looking for US healthcare jobs for medical coders, your resume is only part of your story. A verified Talentera profile brings your skills, certifications, experience, and assessments together so employers can get a clearer picture of what you bring to the role.
-              <br />
-              Complete your verification and build a profile that goes beyond a resume.
-            </p>
-          </div>
+      {/* dashboard tour */}
+      <section className="lp-section" id="dashboard-tour">
+        <div className="lp-wrap">
+          <Head
+            eyebrow="Inside your candidate dashboard"
+            title="Everything you need sits in the sidebar"
+            lead="Pick a tab to see what each part of the dashboard does for your job search."
+          />
+          <Tour items={TOUR} layout="side" />
+        </div>
+      </section>
 
-          <div className="fc-benefits-grid">
-            {benefits.map((b, idx) => (
-              <div key={idx} className="fc-benefit-card">
-                <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 16 }}>
-                  <div className="fc-benefit-icon" style={{ marginBottom: 0 }}><i className={b.icon} /></div>
-                  <span style={{
-                    fontSize: 10.5,
-                    fontWeight: 700,
-                    letterSpacing: "0.06em",
-                    color: "var(--gold-bright)",
-                    background: "rgba(229, 168, 46, 0.12)",
-                    padding: "4px 10px",
-                    borderRadius: 999,
-                    border: "1px solid rgba(229, 168, 46, 0.25)",
-                    textTransform: "uppercase"
-                  }}>
-                    {b.tag}
-                  </span>
-                </div>
-                <h3 className="fc-benefit-title">{b.title}</h3>
-                <p className="fc-benefit-desc">{b.desc}</p>
+      {/* 7 stages */}
+      <section className="lp-section lp-alt" id="how-it-works">
+        <div className="lp-wrap dp-split">
+          <div className="dp-sticky lp-rv">
+            <div className="lp-eyebrow">The 7-stage verification process</div>
+            <h2 className="lp-h2">7 stages. 100 verification points. One trusted profile.</h2>
+            <p className="lp-lead">Talentera&rsquo;s verification covers your identity, education, certifications, skills, communication, coding ability and resume, helping you present your qualifications with greater clarity to hiring teams.</p>
+            <div className="lp-cta">
+              <Link to="/register" className="lp-btn lp-btn-gold">Complete your 100-point verification <Ic n="arrow" size={18} /></Link>
+            </div>
+          </div>
+          <Rail steps={STAGES.map((st) => ({ icon: st.icon, title: st.name, text: st.desc, tag: `Stage ${st.num}` }))} />
+        </div>
+      </section>
+
+      {/* benefits */}
+      <section className="lp-section lp-night lp-dark">
+        <div className="lp-wrap">
+          <Head
+            eyebrow="Why get verified"
+            title="Because your next opportunity should see more than your resume"
+            lead="Show employers your skills, credentials, experience, and what you're ready to do next."
+          />
+          <div className="lp-g3">
+            {BENEFITS.map((b, i) => (
+              <div className="lp-feat lp-rv" key={b.title} style={{ transitionDelay: `${(i % 3) * 80}ms` }}>
+                <span className="tagline">{b.tag}</span>
+                <div className="ico"><Ic n={b.icon} size={26} /></div>
+                <h3>{b.title}</h3>
+                <p>{b.desc}</p>
               </div>
             ))}
           </div>
-
-          {/* Bottom callout */}
-          <div className="fc-fasttrack-box" style={{ marginTop: 40, background: "rgba(255, 255, 255, 0.03)", borderColor: "rgba(229, 168, 46, 0.3)" }}>
-            <div style={{ maxWidth: 740 }}>
-              <div className="fc-fasttrack-title">Why Get Verified With Talentera?</div>
-              <div className="fc-fasttrack-desc" style={{ marginTop: 6, lineHeight: 1.6 }}>
-                Because your next opportunity should see more than just your resume.
-                <br />
-                Show employers your skills, credentials, experience, and what you're ready to do next.
-              </div>
-            </div>
-            <Link to="/register" className="fc-btn-gold" style={{ whiteSpace: "nowrap" }}>
-              Get Verified & Build Your Profile →
-            </Link>
+          <div className="lp-center-cta">
+            <Link to="/register" className="lp-btn lp-btn-gold">Get verified &amp; build your profile <Ic n="arrow" size={18} /></Link>
           </div>
         </div>
       </section>
 
-      {/* SECTION 5: CITIES & COMPANY ROSTER */}
-      <section className="fc-section" style={{ background: "var(--cream)" }}>
-        <div className="container">
-          <div className="fc-section-head">
-            <div className="fc-section-eyebrow">PAN-INDIA REACH</div>
-            <h2 className="fc-section-title">
-              342 companies. <span className="fc-text-gold">14 states.</span> One platform.
-            </h2>
-            <p className="fc-section-sub">
-              Connect with top US healthcare RCM employers in major hubs and tier-2 cities across India.
-            </p>
+      {/* badges and the two dashboards */}
+      <section className="lp-section">
+        <div className="lp-wrap">
+          <Head
+            eyebrow="Badges on your dashboard"
+            title="Collect a badge for every stage you verify"
+            lead="Each badge is visible to hiring companies, so your profile shows proof instead of claims."
+          />
+          <div className="dp-badges">
+            {BADGES.map(([ic, name], i) => (
+              <div className="dp-badge lp-rv" key={name} style={{ transitionDelay: `${(i % 4) * 70}ms` }}>
+                <div className="seal"><Ic n={ic} size={26} /></div>
+                <h4>{name}</h4>
+              </div>
+            ))}
           </div>
+          <div className="dp-twin">
+            <div>
+              <h4>Fresher dashboard</h4>
+              <p>For graduates and trainees starting out in healthcare RCM.</p>
+              <ul>
+                {["Academy foundation and training first", "Mock tests and certifications to build skills", "Career Readiness checklist toward your first job"].map((p) => <li key={p}><span className="lp-tick"><Ic n="check" size={12} sw={3} /></span>{p}</li>)}
+              </ul>
+            </div>
+            <div className="dark">
+              <h4>Experienced dashboard</h4>
+              <p>For working coders and billers looking for the next role.</p>
+              <ul>
+                {["Work experience tracker and My Companies", "Employment verification and employer feedback", "Privacy controls while you are still employed"].map((p) => <li key={p}><span className="lp-tick"><Ic n="check" size={12} sw={3} /></span>{p}</li>)}
+              </ul>
+            </div>
+          </div>
+        </div>
+      </section>
 
-          {/* City Selector Pills */}
-          <div className="fc-city-pills">
-            {cityHubs.map((hub) => (
-              <button
-                key={hub.city}
-                type="button"
-                className={`fc-city-pill ${activeCity === hub.city ? "active" : ""}`}
-                onClick={() => setActiveCity(hub.city)}
-              >
-                <span>{hub.city}</span>
-                <span className="fc-city-pill-num">{hub.num}</span>
+      {/* hubs */}
+      <section className="lp-section lp-hubs" id="locations">
+        <div className="lp-wrap">
+          <Head eyebrow="Pan-India reach" title="342 companies. 14 states. One platform." lead="Connect with US healthcare RCM employers in major hubs and tier-2 cities across India." />
+          <div className="lp-cities lp-rv">
+            {CITY_HUBS.map((h) => (
+              <button key={h.city} type="button" className={`lp-city${activeCity === h.city ? " on" : ""}`} onClick={() => setActiveCity(h.city)}>
+                <Ic n="pin" size={16} /> {h.city} <small>{h.num}</small>
               </button>
             ))}
           </div>
+          <div className="lp-hub-panel lp-rv">
+            <div className="lp-hub-info">
+              <h3>{hub.city}</h3>
+              <p>Talentera hiring hub</p>
+              <div className="n">{hub.num}</div>
+              <div className="nl">companies hiring</div>
+            </div>
+            <div className="lp-hub-list">
+              <div className="lp-cos">
+                {companies.map((c) => (
+                  <div key={c.name} className="lp-co" style={{ cursor: "default" }}>
+                    <span className="lg">{initials(c.name)}</span>
+                    <span><b>{c.name}</b><span>{c.type}</span></span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+          <div className="lp-center-cta">
+            <Link to="/register" className="lp-btn lp-btn-navy">View all 342 hiring companies <Ic n="arrow" size={18} /></Link>
+          </div>
+        </div>
+      </section>
 
-          {/* Company Roster Grid */}
-          <div className="fc-company-grid">
-            {activeCompanies.map((co, idx) => (
-              <div key={idx} className="fc-company-card">
-                <div>
-                  <div className="fc-co-name">{co.name}</div>
-                  <div style={{ fontSize: 12, color: "#64748B" }}>{activeCity} Hub</div>
-                </div>
-                <span className={`fc-co-tag ${co.cls}`}>{co.typeLabel}</span>
+      {/* results */}
+      <section className="lp-section">
+        <div className="lp-wrap">
+          <Head eyebrow="Proven results" title="Verified, matched, placed" lead="Read how medical coders and billers moved their RCM careers forward on Talentera." />
+          <div className="lp-g3">
+            {TESTIMONIALS.map((t, i) => (
+              <div className="lp-quote lp-rv" key={t.name} style={{ transitionDelay: `${i * 80}ms` }}>
+                <span className="qi"><Ic n="quote" size={30} /></span>
+                <p>{t.quote}</p>
+                <footer>
+                  <span className="av">{t.ini}</span>
+                  <div><b>{t.name}</b><small>{t.role}</small></div>
+                </footer>
+                <div className="lp-cand"><div className="badge" style={{ marginTop: 0 }}><Ic n="check" size={13} sw={3} /> {t.badge}</div></div>
               </div>
             ))}
           </div>
-
-          <div style={{ textAlign: "center" }}>
-            <Link to="/register" className="fc-btn-gold" style={{ padding: "12px 28px" }}>
-              View All 342 Hiring Companies →
-            </Link>
-          </div>
         </div>
       </section>
 
-      {/* SECTION 6: TESTIMONIALS */}
-      <section className="fc-section" style={{ background: "#ffffff" }}>
-        <div className="container">
-          <div className="fc-section-head">
-            <div className="fc-section-eyebrow">PROVEN RESULTS</div>
-            <h2 className="fc-section-title">
-              Verified, matched, <span className="fc-text-gold">placed.</span>
-            </h2>
-            <p className="fc-section-sub">
-              Read how medical coders and billers transformed their RCM careers on Talentera.
-            </p>
-          </div>
-
-          <div className="fc-testi-grid">
-            <div className="fc-testi-card">
-              <p className="fc-testi-quote">
-                "Got placed within days of completing my verification on Talentera. My verified profile helped corporate recruiters see my AAPC certification and experience without going through a consultancy."
-              </p>
-              <div className="fc-testi-user">
-                <div className="fc-testi-avatar">PS</div>
-                <div>
-                  <div className="fc-testi-name">Priya Sharma</div>
-                  <div className="fc-testi-role">CPC Certified Coder · Placed at Access Healthcare</div>
-                  <span className="fc-testi-badge">✓ Verified & Placed</span>
-                </div>
-              </div>
+      {/* recruiter view */}
+      <section className="lp-section lp-alt">
+        <div className="lp-wrap">
+          <Head eyebrow="Recruiter visibility" title="This is what a hiring manager sees about you" lead="Your profile highlights verified test scores, AAPC credential status, chart audit accuracy, and your video intro." />
+          <div className="lp-resume-grid" style={{ position: "relative", zIndex: 2 }}>
+            <div className="lp-rv">
+              <ul className="lp-list" style={{ marginTop: 0 }}>
+                {[
+                  ["Verified Aadhaar & AAPC badges", "Zero doubt on your identity or credential authenticity."],
+                  ["Audited chart accuracy score", "Shows 98%+ accuracy on real ED & surgical charts."],
+                  ["1-click direct shortlist", "Recruiters invite you directly for final interview rounds."],
+                ].map(([t, d]) => (
+                  <li key={t}><span className="lp-tick"><Ic n="check" size={13} sw={3} /></span><span><b style={{ display: "block", color: "var(--lp-navy)" }}>{t}</b>{d}</span></li>
+                ))}
+              </ul>
+              <div className="lp-cta"><Link to="/register" className="lp-btn lp-btn-gold">Build your verified profile <Ic n="arrow" size={18} /></Link></div>
             </div>
-
-            <div className="fc-testi-card">
-              <p className="fc-testi-quote">
-                "My live chart audit score gave Optum hiring managers a clear view of my ED coding accuracy before the technical round. The hiring process was quick and straightforward."
-              </p>
-              <div className="fc-testi-user">
-                <div className="fc-testi-avatar">KR</div>
-                <div>
-                  <div className="fc-testi-name">Karthik R.</div>
-                  <div className="fc-testi-role">Inpatient Coder · Placed at Optum Global Solutions</div>
-                  <span className="fc-testi-badge">✓ Remote WFH</span>
-                </div>
+            <div className="lp-card lp-profile lp-rv" style={{ animation: "none", margin: "0 auto" }}>
+              <div className="lp-profile-top">
+                <div className="lp-avatar"><Ic n="user" size={26} /></div>
+                <div><h3>Priya Sharma, CPC</h3><p>Medical Coder &middot; 4 yrs experience</p></div>
+                <span className="lp-sample" style={{ background: "#e8f7ee", borderColor: "#bfe6cf", color: "#14804a" }}>Verified</span>
               </div>
-            </div>
-
-            <div className="fc-testi-card">
-              <p className="fc-testi-quote">
-                "No more wasting time on random agency calls. Talentera verified my experience and connected me with genuine billing opportunities at CorroHealth."
-              </p>
-              <div className="fc-testi-user">
-                <div className="fc-testi-avatar">AV</div>
-                <div>
-                  <div className="fc-testi-name">Anitha V.</div>
-                  <div className="fc-testi-role">AR Lead · Placed at CorroHealth</div>
-                  <span className="fc-testi-badge">✓ Verified Lead</span>
-                </div>
-              </div>
+              <ul className="lp-mini">
+                <li><span>Chart audit score</span><b>98%</b></li>
+                <li><span>CPC credential</span><b>AAPC</b></li>
+                <li><span>Skill test score</span><b>94/100</b></li>
+                <li><span>Identity verified</span><b>UIDAI</b></li>
+              </ul>
             </div>
           </div>
         </div>
       </section>
 
-      {/* SECTION 7: RECRUITER PREVIEW */}
-      <section className="fc-section" style={{ background: "var(--cream)" }}>
-        <div className="container">
-          <div className="fc-section-head">
-            <div className="fc-section-eyebrow">RECRUITER VISIBILITY</div>
-            <h2 className="fc-section-title">
-              This is exactly what an <span className="fc-text-gold">Optum hiring manager sees about you.</span>
-            </h2>
-            <p className="fc-section-sub">
-              Your profile highlights verified test scores, AAPC credential status, chart audit accuracy, and video intro.
-            </p>
-          </div>
+      <Faq
+        id="faq"
+        items={FAQS}
+        open={openFaq}
+        setOpen={setOpenFaq}
+        eyebrow="Frequently asked questions"
+        title="Everything you want to ask first"
+        lead="Quick answers about profiles, verification and jobs."
+      />
 
-          <div className="fc-recruiter-box">
-            <div>
-              <div className="fc-rec-feature-item">
-                <div className="fc-rec-feature-icon"><i className="fa-solid fa-check" /></div>
-                <div>
-                  <div className="fc-rec-feature-title">Verified Aadhaar & AAPC Badges</div>
-                  <div className="fc-rec-feature-desc">Zero doubt on your identity or credential authenticity.</div>
-                </div>
-              </div>
+      <FinalCta
+        eyebrow="The era of talent begins with you"
+        title="Join 1,800+ verified coders & billers who landed RCM jobs"
+        ctas={[
+          { label: "Register now", to: "/register" },
+          { label: "Log in", to: "/login", kind: "line" },
+        ]}
+      />
 
-              <div className="fc-rec-feature-item">
-                <div className="fc-rec-feature-icon"><i className="fa-solid fa-check" /></div>
-                <div>
-                  <div className="fc-rec-feature-title">Audited Chart Accuracy Score</div>
-                  <div className="fc-rec-feature-desc">Shows 98%+ accuracy on real ED & Surgical charts.</div>
-                </div>
-              </div>
-
-              <div className="fc-rec-feature-item">
-                <div className="fc-rec-feature-icon"><i className="fa-solid fa-check" /></div>
-                <div>
-                  <div className="fc-rec-feature-title">1-Click Direct Shortlist</div>
-                  <div className="fc-rec-feature-desc">Recruiters invite you directly for final interview rounds.</div>
-                </div>
-              </div>
-
-              <div style={{ marginTop: 32 }}>
-                <Link to="/register" className="fc-btn-gold" style={{ padding: "12px 28px" }}>
-                  Build Your Verified Profile →
-                </Link>
-              </div>
-            </div>
-
-            {/* Visual Mock Candidate Profile Card */}
-            <div className="fc-mock-card">
-              <div className="fc-mock-head">
-                <div>
-                  <div className="fc-mock-name">Priya Sharma, CPC</div>
-                  <div className="fc-mock-title">Medical Coder · 4 Yrs Experience</div>
-                </div>
-                <div className="fc-mock-vbadge">
-                  <i className="fa-solid fa-shield-check" /> VERIFIED
-                </div>
-              </div>
-
-              <div className="fc-mock-scores">
-                <div className="fc-mock-score-box">
-                  <div className="fc-mock-score-val">98%</div>
-                  <div className="fc-mock-score-lbl">Chart Audit Score</div>
-                </div>
-                <div className="fc-mock-score-box">
-                  <div className="fc-mock-score-val">AAPC</div>
-                  <div className="fc-mock-score-lbl">CPC Credential</div>
-                </div>
-                <div className="fc-mock-score-box">
-                  <div className="fc-mock-score-val">94/100</div>
-                  <div className="fc-mock-score-lbl">Skill Test Score</div>
-                </div>
-                <div className="fc-mock-score-box">
-                  <div className="fc-mock-score-val">UIDAI</div>
-                  <div className="fc-mock-score-lbl">Identity Verified</div>
-                </div>
-              </div>
-
-              <div style={{ display: "flex", gap: 10 }}>
-                <button type="button" className="fc-btn-gold" style={{ flex: 1, padding: 8, fontSize: 13, justifyContent: "center" }}>
-                  Shortlist Candidate
-                </button>
-                <button type="button" className="fc-btn-outline" style={{ flex: 1, padding: 8, fontSize: 13 }}>
-                  View Resume
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* SECTION 8: FAQ ACCORDION */}
-      <section className="fc-section" style={{ background: "#ffffff" }}>
-        <div className="container">
-          <div className="fc-section-head">
-            <div className="fc-section-eyebrow">FREQUENTLY ASKED QUESTIONS</div>
-            <h2 className="fc-section-title">
-              Everything you want to <span className="fc-text-gold">ask first.</span>
-            </h2>
-          </div>
-
-          <div className="fc-faq-list">
-            {faqs.map((faq, idx) => {
-              const isOpen = openFaqIndex === idx;
-              return (
-                <div key={idx} className={`fc-faq-item ${isOpen ? "open" : ""}`}>
-                  <div className="fc-faq-q" onClick={() => setOpenFaqIndex(isOpen ? -1 : idx)}>
-                    <span>{faq.q}</span>
-                    <i className={`fa-solid ${isOpen ? "fa-chevron-up" : "fa-chevron-down"}`} style={{ fontSize: 14, color: "var(--gold)" }} />
-                  </div>
-                  {isOpen && <div className="fc-faq-a">{faq.a}</div>}
-                </div>
-              );
-            })}
-          </div>
-        </div>
-      </section>
-
-      {/* SECTION 9: FOOTER HERO */}
-      <section className="fc-cta-hero">
-        <div className="container">
-          <h2 className="fc-cta-title">
-            The era of talent <span className="fc-text-gold">begins with you.</span>
-          </h2>
-          <p className="fc-cta-sub">
-            Join over 1,800+ verified medical coders & billers who landed top-tier RCM jobs.
-          </p>
-          <div style={{ display: "flex", gap: 16, justifyContent: "center", flexWrap: "wrap" }}>
-            <Link to="/register" className="fc-btn-gold" style={{ padding: "14px 36px", fontSize: 16 }}>
-              REGISTER NOW
-            </Link>
-            <Link to="/login" className="fc-btn-outline" style={{ padding: "14px 32px", fontSize: 16 }}>
-              LOG IN
-            </Link>
-          </div>
-        </div>
-      </section>
-
-      {/* ====== FOOTER ====== */}
       <Footer />
     </div>
   );

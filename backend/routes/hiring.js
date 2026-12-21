@@ -330,6 +330,9 @@ function questionsFromCsv(text) {
 // ---------------------------------------------------------------------------
 const ROUND_LABEL = { technical: "Technical round", hr: "HR round", approval: "Final approval" };
 const CRN = require("../utils/customRounds");
+const { bgvGate } = require("../utils/bgv");
+const { findRunnerUps, summary: runnerSummary } = require("../utils/runnerUps");
+const { adminIds: hiringAdminIds } = require("../utils/hiringNotify");
 const PW = require("../utils/panelWorkload");
 const ASSESSMENT_TYPES = ["", "technical", "communication", "ai_video"];
 const typeLabel = (t) => ({ technical: "Technical", communication: "Communication", ai_video: "AI / Video" }[t] || "Technical");
@@ -744,6 +747,7 @@ companyRouter.put("/setup", async (req, res) => {
       setup.customRounds = v.data;
       setup.markModified("customRounds");
     }
+    if (b.panelCanAddRounds !== undefined) setup.panelCanAddRounds = !(b.panelCanAddRounds === false || b.panelCanAddRounds === "false");
     if (b.interviewMode !== undefined) setup.interviewMode = b.interviewMode === "offline" ? "offline" : "virtual";
     if (b.interviewScheduledAt !== undefined) {
       const raw = String(b.interviewScheduledAt || "").trim();
@@ -1869,6 +1873,7 @@ companyRouter.post("/applications/:id/offer/submit", async (req, res) => {
     if (!["draft", "changes"].includes(flow.status)) return res.status(400).json({ message: flow.status === "pending" ? "This offer is already with the admin for approval." : flow.status === "approved" ? "This offer is already approved - send it to the candidate." : "This offer cannot be submitted now." });
     const problem = offerReady(app);
     if (problem) return res.status(400).json({ message: problem });
+    if (app.hiring.hr && app.hiring.hr.bgv && app.hiring.hr.bgv.status === "failed") return res.status(409).json({ message: bgvGate(app).message, code: "BGV_FAILED", bgvStatus: "failed" });
     const by = req.companyUser ? req.companyUser.name : "HR";
     const h = H.ensureHiring(app);
     h.offerFlow = flowLog({ ...flow, status: "pending", version: (Number(flow.version) || 0) + 1, submittedAt: new Date().toISOString(), submittedBy: by, comment: "", approvedSnapshot: "" }, by, "Sent for approval", "");
@@ -1945,10 +1950,13 @@ companyRouter.post("/applications/:id/offer/send", async (req, res) => {
     }
     const err0 = offerReady(app);
     if (err0) return res.status(400).json({ message: err0 });
+    const gate = bgvGate(app, { conditional: req.body && req.body.conditional === true });
+    if (!gate.ok) return res.status(409).json({ message: gate.message, code: gate.code, bgvStatus: gate.status });
     const co = await Company.findById(req.companyId).select("companyName stage9 jobId jdPublished").lean();
     const titles = await jobTitles(co, [app]);
     const by = req.companyUser ? req.companyUser.name : "HR";
-    const out = await releaseOffer(app, { titles, companyName: (co && co.companyName) || "the employer", byName: by });
+    if (gate.conditional) H.audit(app, by, "Offer sent subject to BGV", `BGV status: ${gate.status}`);
+    const out = await releaseOffer(app, { titles, companyName: (co && co.companyName) || "the employer", byName: by, bgv: gate });
     app.hiring.offerFlow = flowLog({ ...flowOf(app), status: "sent", sentAt: new Date().toISOString(), sentBy: by }, by, "Sent to candidate", `${out.role} - ${out.ctc} LPA`);
     app.markModified("hiring");
     await app.save();
@@ -1958,8 +1966,6 @@ companyRouter.post("/applications/:id/offer/send", async (req, res) => {
   }
 });
 
-// BGV is cleared by default so approval is not blocked
-const bgvCleared = (a) => true;
 
 // POST /applications/:id/bgv { status: "in_progress"|"verified"|"failed", note } - BGV step between HR and final approval
 companyRouter.post("/applications/:id/bgv", async (req, res) => {
@@ -2229,9 +2235,25 @@ companyRouter.get("/custom-rounds", async (req, res) => {
   try {
     const company = await Company.findById(req.companyId).select("companyName jobId jdPublished stage9").lean();
     const setup = await getSetup(req.companyId);
-    const apps = (await loadApps(req.companyId)).filter((a) => a.hiring?.stage === "custom");
+    const all = await loadApps(req.companyId);
+    const apps = all.filter((a) => a.hiring?.stage === "custom");
     const titles = await jobTitles(company, apps);
-    res.json({ rounds: CRN.roundsOf(setup), modes: CRN.MODES, items: apps.map((a) => shapeApp(a, titles)) });
+    // How often panel members add one-off rounds (this week, in total, and who), so the admin can keep an eye on it.
+    const weekAgo = Date.now() - 7 * 86400000;
+    const byMember = {};
+    let week = 0, total = 0;
+    all.forEach((a) => (Array.isArray(a.hiring?.adhocRounds) ? a.hiring.adhocRounds : []).forEach((x) => {
+      total += 1; if (new Date(x.addedAt).getTime() >= weekAgo) week += 1;
+      const k = x.addedBy || "Panel member"; byMember[k] = (byMember[k] || 0) + 1;
+    }));
+    const panelAdded = { week, total, byMember: Object.entries(byMember).map(([name, count]) => ({ name, count })).sort((x, y) => y.count - x.count).slice(0, 8) };
+    // One-off rounds a panel member added for a single candidate are listed too, so the admin can see, schedule and follow them.
+    const rounds = [...CRN.roundsOf(setup)];
+    apps.forEach((a) => {
+      const c = a.hiring && a.hiring.custom;
+      if (c && c.adhoc && !rounds.some((r) => r.id === c.roundId)) rounds.push({ id: c.roundId, name: c.name, description: c.description || "", after: "", mode: c.mode || "online", durationMin: c.durationMin || 30, cutoffPct: c.cutoffPct || 60, enabled: true, adhoc: true, addedBy: c.addedBy || "" });
+    });
+    res.json({ rounds, modes: CRN.MODES, panelCanAddRounds: setup.panelCanAddRounds !== false, panelAdded, items: apps.map((a) => shapeApp(a, titles)) });
   } catch (err) { res.status(500).json((logger.error(`custom rounds list failed: ${err && err.message}`), { message: "Could not load the extra rounds." })); }
 });
 
@@ -2302,7 +2324,7 @@ companyRouter.post("/applications/:id/custom-submit", async (req, res) => {
     const email = app.candidateId?.email, name = app.candidateId?.stage1?.fullName;
     if (D.decision === "pass") {
       const setup = await getSetup(req.companyId);
-      const nxt = H.nextRound(H.forJob(setup, app.jobId), c.roundKey);
+      const nxt = H.nextRound(H.forJob(setup, app.jobId), CRN.afterKeyOf(c));
       if (nxt !== "approval") await enterRound(app, nxt, req.companyId); else H.setStage(app, "approval");
       await H.notifyCandidate(app, { title: `${c.name} complete - ${co}`, message: nxt === "approval" ? `You cleared the ${c.name.toLowerCase()}. Your profile is now with management for final approval.` : `You cleared the ${c.name.toLowerCase()}. The ${roundWord(nxt, setup)} is next - we'll share the details soon.`, companyName: co, email, name });
     } else if (D.decision === "hold") {
@@ -2321,6 +2343,15 @@ companyRouter.post("/applications/:id/custom-submit", async (req, res) => {
 // ---------------------------------------------------------------- Relieving confirmation (company side)
 // Employees = candidates who accepted an offer through Talentera. Only head admin / branch admin / recruiter may update (not viewers).
 const canRelieve = (req) => !req.companyUser || ["branch_admin", "recruiter"].includes(req.companyUser.role);
+
+// GET /applications/:id/runner-ups - next-best candidates for the same opening after an offer was declined or expired
+companyRouter.get("/applications/:id/runner-ups", async (req, res) => {
+  try {
+    const [app] = await loadApps(req.companyId, { ids: [req.params.id] });
+    if (!app) return res.status(404).json({ message: "Not found." });
+    res.json({ runnerUps: await findRunnerUps(app, { limit: 5 }) });
+  } catch (err) { res.status(500).json((logger.error(`runner-ups failed: ${err && err.message}`), { message: "Could not load the next-best candidates." })); }
+});
 
 // GET /employees - hired candidates with their relieving status
 companyRouter.get("/employees", async (req, res) => {
@@ -2633,14 +2664,14 @@ companyRouter.post("/approval/select", async (req, res) => {
 });
 
 // Builds and sends the offer: records it on the application, moves it to "offered" and tells the candidate (dashboard + email).
-async function releaseOffer(app, { offerIn = {}, joinOverride = null, probation = 3, titles = {}, companyName = "the employer", byName = "Company admin" } = {}) {
+async function releaseOffer(app, { offerIn = {}, joinOverride = null, probation = 3, titles = {}, companyName = "the employer", byName = "Company admin", bgv = null } = {}) {
   const email = app.candidateId?.email, name = app.candidateId?.stage1?.fullName;
   const prop = app.hiring.hr?.offerProposal || {};
   const joinDate = joinOverride || new Date(prop.proposedDoj);
   const role = String(offerIn.role || prop.designation || titles[app.jobId] || "the role").slice(0, 120);
   const ctc = Number(app.hiring.hr?.offeredCtc) > 0 ? Number(app.hiring.hr.offeredCtc) : Number(offerIn.ctc);
   app.hiring.approval = { ...(app.hiring.approval || {}), decision: "approve", at: new Date().toISOString(), by: byName };
-  app.hiring.offer = { role, ctc, joinDate: joinDate.toISOString(), department: prop.department || "", workLocation: prop.workLocation || "", validTill: prop.validTill || null, template: prop.template || "classic", extraTerms: Array.isArray(prop.extraTerms) ? prop.extraTerms : [], probationMonths: probation, sentAt: new Date().toISOString(), status: "sent", letterNo: makeLetterNo(companyName, app._id, Date.now()), channels: { email: email ? "sent" : "no email", dashboard: "sent", whatsapp: "not configured" } };
+  app.hiring.offer = { role, ctc, joinDate: joinDate.toISOString(), department: prop.department || "", workLocation: prop.workLocation || "", validTill: prop.validTill || null, template: prop.template || "classic", extraTerms: [...(Array.isArray(prop.extraTerms) ? prop.extraTerms : []), ...(bgv && bgv.term ? [bgv.term] : [])], ...(bgv && bgv.conditional ? { bgvConditional: true } : {}), probationMonths: probation, sentAt: new Date().toISOString(), status: "sent", letterNo: makeLetterNo(companyName, app._id, Date.now()), channels: { email: email ? "sent" : "no email", dashboard: "sent", whatsapp: "not configured" } };
   H.setStage(app, "offered");
   H.audit(app, byName, "Offer released", `${role} - ${ctc} LPA - joining ${joinDate.toDateString()}`);
   await app.save();
@@ -2658,7 +2689,7 @@ async function releaseOffer(app, { offerIn = {}, joinOverride = null, probation 
   });
   await H.notifyCandidate(app, {
     title: `Offer of Employment — ${role} at ${companyName}`,
-    message: `${companyName} has issued your formal offer of employment for ${role} at ₹${ctc} LPA (Date of Joining: ${formatOfferDay(joinDate)}).`,
+    message: `${companyName} has issued your formal offer of employment for ${role} at ₹${ctc} LPA (Date of Joining: ${formatOfferDay(joinDate)}).${bgv && bgv.conditional ? " This offer is subject to background verification." : ""}`,
     type: "offer_received",
     companyName,
     email,
@@ -2689,15 +2720,18 @@ companyRouter.post("/approval/bulk", async (req, res) => {
     apps = apps.filter((a) => a.hiring?.stage === "approval");
     if (!apps.length) return res.status(400).json({ message: "No candidates are waiting for final approval." });
     let bgvSkipped = 0;
+    let bulkGates = null;
     if (action === "approve") {
       // Two-step: an admin must first approve the final selection; offers go out only for selected candidates.
       const selectedOnly = apps.filter((a) => a.hiring?.approval?.selected);
       if (!selectedOnly.length) return res.status(400).json({ message: "Approve the final selection first, then release the offer letters." });
       apps = selectedOnly;
-      const cleared = apps.filter(bgvCleared);
+      const gates = new Map(apps.map((a) => [String(a._id), bgvGate(a, { conditional: req.body.conditional === true })]));
+      const cleared = apps.filter((a) => gates.get(String(a._id)).ok);
       bgvSkipped = apps.length - cleared.length;
       apps = cleared;
-      if (!apps.length) return res.status(400).json({ message: "Background verification (BGV) is not complete for the selected candidates. Verify them in the BGV tab first." });
+      bulkGates = gates;
+      if (!apps.length) return res.status(400).json({ message: "Background verification (BGV) is not complete for the selected candidates. Verify them in the BGV tab first, or release the offers as conditional on BGV.", code: "BGV_PENDING" });
     }
 
     const offerIn = req.body.offer || {};
@@ -2718,7 +2752,7 @@ companyRouter.post("/approval/bulk", async (req, res) => {
     const results = await H.runParallel(apps, async (app) => {
       const email = app.candidateId?.email, name = app.candidateId?.stage1?.fullName;
       if (action === "approve") {
-        await releaseOffer(app, { offerIn, joinOverride, probation, titles, companyName, byName });
+        await releaseOffer(app, { offerIn, joinOverride, probation, titles, companyName, byName, bgv: bulkGates ? bulkGates.get(String(app._id)) : null });
       } else if (action === "hold") {
         app.hiring.approval = { decision: "hold", at: new Date().toISOString(), by: byName, ...(actionReason ? { reason: actionReason } : {}) };
         H.setStage(app, "hold");
@@ -3127,7 +3161,7 @@ candidateRouter.get("/", async (req, res) => {
         su = await getSetup(String((app.companyId && app.companyId._id) || app.companyId));
         const js = H.forJob(su, app.jobId);
         const steps = H.roundSequence(js).filter((r) => !CRN.isCustomKey(r) && H.roundOn(js, r));
-        const at = h.stage === "custom" ? ((CRN.findRound(su, h.custom && h.custom.roundKey) || {}).after || steps[steps.length - 1]) : h.stage;
+        const at = h.stage === "custom" ? ((CRN.findRound(su, h.custom && CRN.afterKeyOf(h.custom)) || {}).after || (h.custom && h.custom.adhoc && steps.includes(CRN.afterKeyOf(h.custom)) ? CRN.afterKeyOf(h.custom) : null) || steps[steps.length - 1]) : h.stage;
         progress = { steps, at };
       } catch (e) { progress = null; }
       const company = app.companyId;
@@ -3524,6 +3558,7 @@ candidateRouter.get("/offers/:id/letter", async (req, res) => {
 // POST /offers/:id/respond { accept: boolean }
 candidateRouter.post("/offers/:id/respond", async (req, res) => {
   const app = await ownApp(req);
+  if (app && app.hiring?.offer?.status === "expired") return res.status(400).json({ message: "This offer has expired. Please contact the company if you are still interested." });
   if (!app || !app.hiring?.offer || app.hiring.offer.status !== "sent") return res.status(400).json({ message: "No open offer to respond to." });
   if (offerExpired(app.hiring.offer)) return res.status(400).json({ message: "This offer has expired. Please contact the company if you are still interested." });
   const accept = !!req.body.accept;
@@ -3549,11 +3584,16 @@ candidateRouter.post("/offers/:id/respond", async (req, res) => {
     const message = accept
       ? `${candName} accepted your offer${roleText}${offer.ctc ? ` (${offer.ctc} LPA)` : ""}${offer.joinDate ? `. Joining date: ${new Date(offer.joinDate).toLocaleDateString("en-IN")}` : ""}. Next step: share joining and onboarding details.`
       : `${candName} declined your offer${roleText}. You can reach out or move to another candidate.`;
+    let runnerLine = "";
+    if (!accept) {
+      try { const ru = await findRunnerUps(app, { limit: 3 }); if (ru.length) runnerLine = ` Next-best candidates for this opening: ${runnerSummary(ru)}.`; } catch (_) { runnerLine = ""; }
+    }
+    if (!accept) { try { require("../utils/companyAccess").pushInbox([...(await hiringAdminIds(app.companyId)), ...(app.hiring.hr?.hrId ? [app.hiring.hr.hrId] : [])], { title, message: `${message}${runnerLine}` }); } catch (_) { /* best effort */ } }
     await Notification.create({
       recipientType: "company",
       recipientId: String(app.companyId),
       title,
-      message,
+      message: `${message}${runnerLine}`,
       type: "offer_response",
       meta: { source: "candidate", applicationId: String(app._id), candidateId: String(cand?._id || app.candidateId), accepted: accept },
     });

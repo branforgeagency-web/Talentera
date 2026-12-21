@@ -17,6 +17,7 @@ export const PATHS = {
   chart: "M4 20V10M10 20V4M16 20v-7M21 20H3",
   doc: "M7 3h7l5 5v13H7zM14 3v5h5M10 13h6M10 17h6",
   mic: "M12 3a3 3 0 00-3 3v6a3 3 0 006 0V6a3 3 0 00-3-3zM6 11a6 6 0 0012 0M12 17v4",
+  headset: "M4 14v-2a8 8 0 0116 0v2M4 14h3v5H5a1 1 0 01-1-1zM20 14h-3v5h2a1 1 0 001-1zM17 19c0 1.5-2 2-5 2",
   clock: "M12 21a9 9 0 100-18 9 9 0 000 18zM12 7v5l3 2",
   pin: "M12 21s7-6 7-11a7 7 0 10-14 0c0 5 7 11 7 11zM12 12a2.5 2.5 0 100-5 2.5 2.5 0 000 5z",
   plus: "M12 5v14M5 12h14",
@@ -93,8 +94,8 @@ export const NAV_ITEMS = [
 ];
 
 // Top of every landing page: the floating nav capsule with the right tab lit up
-export function SiteNav({ active }) {
-  return <LiquidNavCapsule activeTab={active} items={NAV_ITEMS} />;
+export function SiteNav({ active, dark = false }) {
+  return <LiquidNavCapsule activeTab={active} items={NAV_ITEMS} tone={dark ? "dark" : "light"} />;
 }
 
 // Hero used by the audience pages. `visual` is any node drawn on the right.

@@ -71,7 +71,7 @@ router.post("/register", authLimiter, async (req, res) => {
     }
 
     // Registration is gated by an email OTP (sent via /api/otp/send) - verified here server-side.
-    const otpCheck = otpRouter.verifyEmailOtp(placementOfficerEmail, req.body.otp);
+    const otpCheck = await otpRouter.verifyEmailOtp(placementOfficerEmail, req.body.otp);
     if (!otpCheck.ok) {
       return res.status(400).json({ message: otpCheck.message });
     }

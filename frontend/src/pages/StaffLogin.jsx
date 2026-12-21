@@ -77,10 +77,10 @@ export default function StaffLogin() {
   };
 
   return (
-    <div
+    <div className="tl-auth"
       style={{
         minHeight: "100vh",
-        background: "linear-gradient(180deg, #0A1F3D 0%, #06152A 100%)",
+        background: "linear-gradient(180deg, #3B160B 0%, #24110B 100%)",
         display: "flex",
         flexDirection: "column",
         justifyContent: "center",
@@ -126,9 +126,9 @@ export default function StaffLogin() {
       {/* CENTRAL FLOATING SPLIT CARD */}
       <div className="staff-login-card-shell">
         {/* LEFT PANEL */}
-        <div
+        <div className="tl-staff-left"
           style={{
-            background: "linear-gradient(135deg, #06152A 0%, #0A1F3D 100%)",
+            background: "linear-gradient(135deg, #2B1710 0%, #5A2312 100%)",
             color: "#fff",
             padding: "52px 48px",
             display: "flex",
@@ -141,7 +141,7 @@ export default function StaffLogin() {
             <div style={{ display: "flex", alignItems: "center", cursor: "pointer" }} onClick={() => navigate("/")}>
               <div>
                 <img src="/logo-white.png" alt="Talentera — The Era of Talent Begins Here" style={{ height: 40, width: "auto" }} />
-                <div style={{ fontFamily: "var(--font-mono)", fontWeight: 700, fontSize: 9, letterSpacing: "0.14em", color: "var(--gold-light)", marginTop: 4 }}>
+                <div style={{ fontFamily: "var(--font-mono)", fontWeight: 700, fontSize: 9, letterSpacing: "0.14em", color: "#FB923C", marginTop: 4 }}>
                   STAFF OPERATIONS HUB
                 </div>
               </div>
@@ -162,7 +162,7 @@ export default function StaffLogin() {
             >
               You don't just <br />
               fill jobs. <br />
-              <span style={{ color: "var(--gold)", fontStyle: "italic" }}>You build careers.</span>
+              <span style={{ color: "#FB923C", fontStyle: "italic" }}>You build careers.</span>
             </h1>
 
             <div style={{ height: 1, background: "rgba(255,255,255,0.12)", marginBottom: 24, maxWidth: 360 }} />
@@ -174,15 +174,15 @@ export default function StaffLogin() {
 
           <div style={{ position: "relative", zIndex: 1, display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 16, borderTop: "1px solid rgba(255,255,255,0.1)", paddingTop: 24 }}>
             <div>
-              <div style={{ fontFamily: "var(--font-display)", fontSize: 24, fontWeight: 800, color: "var(--gold)", lineHeight: 1 }}>12,480</div>
+              <div style={{ fontFamily: "var(--font-display)", fontSize: 24, fontWeight: 800, color: "#FB923C", lineHeight: 1 }}>12,480</div>
               <div style={{ fontSize: 9, fontWeight: 800, color: "rgba(255,255,255,0.6)", letterSpacing: "0.08em", marginTop: 6, textTransform: "uppercase" }}>VERIFIED CANDIDATES</div>
             </div>
             <div>
-              <div style={{ fontFamily: "var(--font-display)", fontSize: 24, fontWeight: 800, color: "var(--gold)", lineHeight: 1 }}>423</div>
+              <div style={{ fontFamily: "var(--font-display)", fontSize: 24, fontWeight: 800, color: "#FB923C", lineHeight: 1 }}>423</div>
               <div style={{ fontSize: 9, fontWeight: 800, color: "rgba(255,255,255,0.6)", letterSpacing: "0.08em", marginTop: 6, textTransform: "uppercase" }}>PLACEMENTS / QUARTER</div>
             </div>
             <div>
-              <div style={{ fontFamily: "var(--font-display)", fontSize: 24, fontWeight: 800, color: "var(--gold)", lineHeight: 1 }}>68</div>
+              <div style={{ fontFamily: "var(--font-display)", fontSize: 24, fontWeight: 800, color: "#FB923C", lineHeight: 1 }}>68</div>
               <div style={{ fontSize: 9, fontWeight: 800, color: "rgba(255,255,255,0.6)", letterSpacing: "0.08em", marginTop: 6, textTransform: "uppercase" }}>ACADEMY PARTNERS</div>
             </div>
           </div>
@@ -190,11 +190,11 @@ export default function StaffLogin() {
 
         {/* RIGHT PANEL - Staff Login Form */}
         <div style={{ padding: "52px 44px", display: "flex", flexDirection: "column", justifyContent: "center", background: "#fff" }}>
-          <div style={{ fontFamily: "var(--font-mono)", fontSize: 11, fontWeight: 800, color: "var(--gold)", letterSpacing: "0.14em", marginBottom: 8, textTransform: "uppercase" }}>
+          <div style={{ fontFamily: "var(--font-mono)", fontSize: 11, fontWeight: 800, color: "#EA580C", letterSpacing: "0.14em", marginBottom: 8, textTransform: "uppercase" }}>
             // STAFF LOGIN
           </div>
 
-          <h2 style={{ fontFamily: "var(--font-display)", fontSize: 32, fontWeight: 800, color: "var(--navy)", marginBottom: 8, letterSpacing: "-0.02em" }}>
+          <h2 style={{ fontFamily: "var(--font-display)", fontSize: 32, fontWeight: 800, color: "#2B1710", marginBottom: 8, letterSpacing: "-0.02em" }}>
             Welcome back.
           </h2>
 
@@ -258,7 +258,7 @@ export default function StaffLogin() {
                 Keep me signed in
               </label>
 
-              <button type="button" onClick={openFp} style={{ background: "none", border: "none", padding: 0, color: "var(--gold)", fontWeight: 700, fontSize: 12.5, cursor: "pointer", fontFamily: "inherit" }}>Forgot password?</button>
+              <button type="button" onClick={openFp} style={{ background: "none", border: "none", padding: 0, color: "#EA580C", fontWeight: 700, fontSize: 12.5, cursor: "pointer", fontFamily: "inherit" }}>Forgot password?</button>
             </div>
 
             <button
@@ -267,8 +267,8 @@ export default function StaffLogin() {
               style={{
                 width: "100%",
                 padding: "16px",
-                background: "var(--navy)",
-                color: "var(--gold)",
+                background: "linear-gradient(135deg, #EA580C 0%, #F97316 100%)",
+                color: "#FFFFFF",
                 fontSize: 15,
                 fontWeight: 800,
                 borderRadius: 10,

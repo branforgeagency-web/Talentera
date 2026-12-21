@@ -3,6 +3,7 @@ import ForgotPasswordModal from "../components/ForgotPasswordModal.jsx";
 import { Link, useNavigate } from "react-router-dom";
 import { useToast } from "../components/Toast.jsx";
 import PasswordField from "../components/PasswordField.jsx";
+import { safeJson } from "../utils/safeJson.js";
 
 export default function CollegeLogin() {
   const navigate = useNavigate();
@@ -87,10 +88,10 @@ export default function CollegeLogin() {
   };
 
   return (
-    <div
+    <div className="tl-auth"
       style={{
         minHeight: "100vh",
-        background: "linear-gradient(135deg, #06152A 0%, #0A1F3D 60%, #152A4A 100%)",
+        background: "linear-gradient(135deg, #240815 0%, #441227 58%, #5E1B37 100%)",
         display: "flex",
         flexDirection: "column",
         position: "relative",
@@ -106,7 +107,7 @@ export default function CollegeLogin() {
           width: 450,
           height: 450,
           borderRadius: "50%",
-          background: "radial-gradient(circle, rgba(229,168,46,0.12) 0%, transparent 70%)",
+          background: "radial-gradient(circle, rgba(251,191,36,0.16) 0%, transparent 70%)",
           pointerEvents: "none",
         }}
       />
@@ -118,7 +119,7 @@ export default function CollegeLogin() {
           width: 450,
           height: 450,
           borderRadius: "50%",
-          background: "radial-gradient(circle, rgba(37,99,235,0.12) 0%, transparent 70%)",
+          background: "radial-gradient(circle, rgba(244,63,94,0.14) 0%, transparent 70%)",
           pointerEvents: "none",
         }}
       />
@@ -130,8 +131,8 @@ export default function CollegeLogin() {
           display: "flex",
           justifyContent: "space-between",
           alignItems: "center",
-          borderBottom: "1px solid rgba(255,255,255,0.1)",
-          background: "rgba(6,21,42,0.6)",
+          borderBottom: "1px solid rgba(251,191,36,0.16)",
+          background: "rgba(36,8,21,0.72)",
           backdropFilter: "blur(12px)",
           zIndex: 20,
         }}
@@ -153,9 +154,9 @@ export default function CollegeLogin() {
             />
             <span
               style={{
-                background: "rgba(229,168,46,0.15)",
-                color: "#E5A82E",
-                border: "1px solid rgba(229,168,46,0.35)",
+                background: "rgba(251,191,36,0.16)",
+                color: "#FBBF24",
+                border: "1px solid rgba(251,191,36,0.38)",
                 padding: "3px 9px",
                 borderRadius: 6,
                 fontSize: 11,
@@ -193,14 +194,14 @@ export default function CollegeLogin() {
           <Link
             to="/college/register"
             style={{
-              background: "#E5A82E",
-              color: "#0A1F3D",
+              background: "linear-gradient(135deg, #FDE047 0%, #F59E0B 100%)",
+              color: "#240815",
               padding: "8px 18px",
               borderRadius: 8,
               textDecoration: "none",
               fontWeight: 800,
               fontSize: 13,
-              boxShadow: "0 2px 8px rgba(229,168,46,0.3)",
+              boxShadow: "0 2px 8px rgba(245,158,11,0.3)",
               transition: "transform 0.15s ease",
             }}
           >
@@ -220,15 +221,15 @@ export default function CollegeLogin() {
           zIndex: 10,
         }}
       >
-        <div
+        <div className="tl-auth-card"
           style={{
             width: "100%",
             maxWidth: 440,
-            background: "linear-gradient(135deg, #0A1F3D 0%, #1A2F4D 100%)",
-            border: "1px solid rgba(255,255,255,0.12)",
+            background: "linear-gradient(135deg, #3A0E20 0%, #561832 100%)",
+            border: "1px solid rgba(251,191,36,0.22)",
             borderRadius: 20,
             padding: "40px 36px",
-            boxShadow: "0 20px 60px rgba(0,0,0,0.5)",
+            boxShadow: "0 20px 60px rgba(36,8,21,0.55)",
             position: "relative",
           }}
         >
@@ -238,9 +239,9 @@ export default function CollegeLogin() {
                 width: 54,
                 height: 54,
                 borderRadius: "50%",
-                background: "rgba(229,168,46,0.12)",
-                border: "1px solid rgba(229,168,46,0.3)",
-                color: "#E5A82E",
+                background: "rgba(251,191,36,0.14)",
+                border: "1px solid rgba(251,191,36,0.35)",
+                color: "#FBBF24",
                 display: "grid",
                 placeItems: "center",
                 fontSize: 22,
@@ -373,8 +374,8 @@ export default function CollegeLogin() {
               style={{
                 width: "100%",
                 padding: "14px",
-                background: "#E5A82E",
-                color: "#0A1F3D",
+                background: "linear-gradient(135deg, #FDE047 0%, #F59E0B 100%)",
+                color: "#240815",
                 border: "none",
                 borderRadius: 10,
                 fontWeight: 800,
@@ -423,9 +424,9 @@ export default function CollegeLogin() {
             style={{
               width: "100%",
               padding: "13px",
-              background: "rgba(229,168,46,0.12)",
-              color: "#E5A82E",
-              border: "1.5px dashed #E5A82E",
+              background: "rgba(251,191,36,0.14)",
+              color: "#FBBF24",
+              border: "1.5px dashed #FBBF24",
               borderRadius: 10,
               fontWeight: 800,
               fontSize: 13,
@@ -453,7 +454,7 @@ export default function CollegeLogin() {
             <Link
               to="/college/register"
               style={{
-                color: "#E5A82E",
+                color: "#FBBF24",
                 fontWeight: 700,
                 textDecoration: "none",
               }}

@@ -38,13 +38,22 @@ export function ExtraRoundsSetup({ setup, act, busy }) {
   useEffect(() => { setRows((setup?.customRounds || []).map((r) => ({ ...r }))); }, [setup?.customRounds]);
   const up = (i, k, v) => setRows((l) => l.map((r, j) => (j === i ? { ...r, [k]: v } : r)));
   const move = (i, d) => setRows((l) => { const n = [...l]; const j = i + d; if (j < 0 || j >= n.length) return l; [n[i], n[j]] = [n[j], n[i]]; return n; });
-  const save = () => act(() => companyApi.put(`${API}/setup`, { customRounds: rows.map((r) => ({ ...r, durationMin: Number(r.durationMin), cutoffPct: Number(r.cutoffPct) })) }), "Extra rounds saved.");
+  const [panelAdd, setPanelAdd] = useState(setup?.panelCanAddRounds !== false);
+  useEffect(() => { setPanelAdd(setup?.panelCanAddRounds !== false); }, [setup?.panelCanAddRounds]);
+  const save = () => act(() => companyApi.put(`${API}/setup`, { panelCanAddRounds: panelAdd, customRounds: rows.map((r) => ({ ...r, durationMin: Number(r.durationMin), cutoffPct: Number(r.cutoffPct) })) }), "Extra rounds saved.");
   return (
     <Card title="Extra interview rounds" right={rows.length < 5 && <Btn small kind="ghost" onClick={() => setRows((l) => [...l, blank()])}>+ Add a round</Btn>}>
       <div style={{ fontSize: 12.5, color: "#475569", marginBottom: 10 }}>
         Add your own rounds (for example a Managerial round or a Case study). Each one runs right after the round you choose, in the order listed here,
         and is run like an interview: you set the date, then record a score and a decision. Up to 5.
       </div>
+      <label style={{ display: "flex", gap: 10, alignItems: "flex-start", padding: "10px 12px", marginBottom: 12, background: "#F8FAFC", border: "1px solid #E2E8F0", borderRadius: 8, cursor: "pointer" }}>
+        <input type="checkbox" checked={panelAdd} onChange={(e) => setPanelAdd(e.target.checked)} style={{ marginTop: 3 }} />
+        <span style={{ fontSize: 12.5, color: "#334155", lineHeight: 1.5 }}>
+          <b>Let panel members add a one-off extra round for a single candidate</b> from their own dashboard. They give a reason, choose who conducts it, and you see it in the Extra rounds tab.
+          Use this for exceptions; put rounds most candidates need in the list below.
+        </span>
+      </label>
       {rows.length === 0 && <div style={{ fontSize: 12.5, color: "#94A3B8", padding: "10px 0" }}>No extra rounds yet. Candidates go Assessment, Technical and HR only.</div>}
       {rows.map((r, i) => (
         <div key={r.id || `n${i}`} style={{ border: "1px solid #E2E8F0", borderRadius: 12, padding: 12, marginBottom: 10, background: r.enabled === false ? "#F8FAFC" : "#fff" }}>
@@ -152,20 +161,28 @@ export default function ExtraRoundsTab({ onChanged }) {
   const done = async () => { setSched(null); setOutcome(null); await load(); if (onChanged) onChanged(); };
 
   if (!loaded) return <div style={{ padding: 30, color: "#64748B" }}>Loading…</div>;
+  const pa = d.panelAdded || { week: 0, total: 0, byMember: [] };
+  const paBar = pa.total > 0 ? (
+    <div style={{ fontSize: 12.5, color: "#334155", background: "#FFFBEB", border: "1px solid #FDE68A", borderRadius: 8, padding: "8px 12px", marginBottom: 12 }}>
+      Panel members added <b>{pa.week}</b> one-off round{pa.week === 1 ? "" : "s"} in the last 7 days ({pa.total} in total){pa.byMember.length ? `: ${pa.byMember.map((m) => `${m.name} ${m.count}`).join(", ")}` : ""}.
+      If the same round keeps coming up, add it as a standard round under Setup.
+    </div>
+  ) : null;
   if (!d.rounds.length) return <Card title="Extra rounds"><div style={{ fontSize: 13, color: "#475569" }}>You have not added any extra interview rounds. Add them under <b>Setup → Extra interview rounds</b>.</div></Card>;
   return (
     <>
+      {paBar}
       {d.rounds.map((r) => {
         const list = d.items.filter((a) => a.custom?.roundId === r.id);
         return (
-          <Card key={r.id} title={`${r.name}${r.enabled === false ? " (switched off)" : ""}`} right={<Pill>{list.length} candidate{list.length === 1 ? "" : "s"}</Pill>} style={{ marginBottom: 14 }}>
-            <div style={{ fontSize: 12, color: "#64748B", marginBottom: 8 }}>{MODES[r.mode]} · {r.durationMin} min · pass mark {r.cutoffPct}%{r.description ? ` · ${r.description}` : ""}</div>
+          <Card key={r.id} title={`${r.name}${r.adhoc ? " (added by a panel member for one candidate)" : ""}${r.enabled === false ? " (switched off)" : ""}`} right={<Pill>{list.length} candidate{list.length === 1 ? "" : "s"}</Pill>} style={{ marginBottom: 14 }}>
+            <div style={{ fontSize: 12, color: "#64748B", marginBottom: 8 }}>{MODES[r.mode]} · {r.durationMin} min · pass mark {r.cutoffPct}%{r.adhoc && r.addedBy ? ` · added by ${r.addedBy}` : ""}{r.description ? ` · ${r.description}` : ""}</div>
             <Table head={["CANDIDATE", "ROLE", "INTERVIEWERS", "SCHEDULE", "PANEL FEEDBACK", "STATUS", "ACTION"]} empty="No candidates are in this round right now.">
               {list.map((a) => {
                 const iv = a.custom?.interview;
                 return (
                   <tr key={a.id}>
-                    <td style={td}><b>{a.candidate.name}</b><div style={{ fontSize: 11, color: "#64748B" }}>{a.candidate.email}</div></td>
+                    <td style={td}><b>{a.candidate.name}</b><div style={{ fontSize: 11, color: "#64748B" }}>{a.candidate.email}</div>{a.custom?.adhoc && a.custom?.addReason ? <div style={{ fontSize: 11, color: "#92400E", marginTop: 3 }}>Added by {a.custom.addedBy || "a panel member"}: {a.custom.addReason}</div> : null}</td>
                     <td style={td}>{a.jobTitle}</td>
                     <td style={td}>{(a.custom?.assignedMemberNames || []).length ? a.custom.assignedMemberNames.join(", ") : <span style={{ color: "#94A3B8" }}>Not assigned</span>}</td>
                     <td style={td}>{iv ? <><div>{fmtDate(iv.scheduledAt)}</div><div style={{ fontSize: 11, color: "#64748B" }}>{iv.modeLabel}</div></> : <span style={{ color: "#94A3B8" }}>Not scheduled</span>}</td>
