@@ -1,3 +1,5 @@
+// Signed OTP tokens need a server secret; CI does not set one, so give the tests their own.
+process.env.JWT_SECRET = process.env.JWT_SECRET || "test-only-secret-for-otp-tokens";
 const request = require("supertest");
 const express = require("express");
 const otpRoutes = require("../routes/otp");
