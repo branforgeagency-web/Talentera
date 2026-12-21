@@ -5,6 +5,7 @@ import { useNavigate, useLocation } from "react-router-dom";
 import { safeJson } from "../utils/safeJson.js";
 
 // Specialized Modular Components
+import { MobileNavButton, MobileNavBackdrop, useCloseOnDesktop } from "../components/MobileNav.jsx";
 import StageTracker8Dots from "../components/academy/StageTracker8Dots";
 import InterviewsKanban from "../components/academy/InterviewsKanban";
 import BatchInterviewHeatmap from "../components/academy/BatchInterviewHeatmap";
@@ -381,6 +382,8 @@ export default function AcademyPortal() {
   const [editCandidateSaving, setEditCandidateSaving] = useState(false);
 
   const token = localStorage.getItem("talentera_academy_token") || "";
+  const [mobNav, setMobNav] = useState(false); // phone: sidebar drawer
+  useCloseOnDesktop(mobNav, setMobNav);
 
   const getAuthHeader = () => {
     return token ? { Authorization: `Bearer ${token}` } : {};
@@ -1250,8 +1253,8 @@ export default function AcademyPortal() {
 
   if (loading) {
     return (
-      <div style={{ padding: 60, textAlign: "center", fontFamily: "'Inter', sans-serif", color: "#06152A" }}>
-        <RefreshCw style={{ width: 28, height: 28, animation: "spin 1s linear infinite", margin: "0 auto 16px", color: "#E5A82E" }} />
+      <div style={{ padding: 60, textAlign: "center", fontFamily: "'Inter', sans-serif", color: "#1E1B4B" }}>
+        <RefreshCw style={{ width: 28, height: 28, animation: "spin 1s linear infinite", margin: "0 auto 16px", color: "#7C3AED" }} />
         <h3 style={{ margin: 0, fontWeight: 800 }}>Loading Talentera Academy Partner Dashboard...</h3>
         <p style={{ fontSize: 13, color: "#64748B", marginTop: 6 }}>Synchronizing students, assessments, approvals, and placement metrics.</p>
       </div>
@@ -1259,26 +1262,27 @@ export default function AcademyPortal() {
   }
 
   return (
-    <div style={{ height: "100vh", display: "flex", flexDirection: "column", overflow: "hidden", background: "#F8FAFC", fontFamily: "'Inter', sans-serif", color: "#0F172A" }}>
+    <div className="aos-shell">
       {/* ====== TOP NAVBAR HEADER ====== */}
-      <header style={{ flexShrink: 0, background: "#06152A", borderBottom: "1px solid rgba(255,255,255,0.08)", padding: "12px 24px", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+      <header className="mnav-header aos-header">
         <div style={{ display: "flex", alignItems: "center", gap: 14, cursor: "pointer" }} onClick={() => handleNavigateMod("home")}>
+          <MobileNavButton open={mobNav} setOpen={setMobNav} />
           <img src="/logo-white.png" alt="Talentera" style={{ height: 26, width: "auto" }} />
-          <div style={{ borderLeft: "1px solid rgba(255,255,255,0.2)", paddingLeft: 12 }}>
-            <span style={{ color: "#E5A82E", fontSize: 11, fontWeight: 800, letterSpacing: "0.08em" }}>
+          <div className="mnav-hide-sm" style={{ borderLeft: "1px solid rgba(196,181,253,0.28)", paddingLeft: 12 }}>
+            <span style={{ color: "#C4B5FD", fontSize: 11, fontWeight: 800, letterSpacing: "0.08em" }}>
               ACADEMY PARTNER DASHBOARD
             </span>
-            <div style={{ color: "rgba(255,255,255,0.6)", fontSize: 10 }}>Train Talent · Verify Skills · Track Outcomes</div>
+            <div style={{ color: "rgba(255,255,255,0.68)", fontSize: 10 }}>Train Talent · Verify Skills · Track Outcomes</div>
           </div>
         </div>
 
         {/* Partner Info Pill */}
         <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
-          <div style={{ background: "rgba(255,255,255,0.06)", border: "1px solid rgba(255,255,255,0.12)", borderRadius: 999, padding: "4px 14px", display: "flex", alignItems: "center", gap: 8, fontSize: 12, color: "#fff" }}>
-            <span style={{ width: 22, height: 22, borderRadius: "50%", background: "#E5A82E", color: "#06152A", fontWeight: 800, fontSize: 11, display: "flex", alignItems: "center", justifyContent: "center" }}>
+          <div style={{ background: "rgba(255,255,255,0.08)", border: "1px solid rgba(196,181,253,0.24)", borderRadius: 999, padding: "4px 14px", display: "flex", alignItems: "center", gap: 8, fontSize: 12, color: "#fff" }}>
+            <span style={{ width: 22, height: 22, borderRadius: "50%", background: "linear-gradient(135deg, #C4B5FD 0%, #8B5CF6 100%)", color: "#16103B", fontWeight: 800, fontSize: 11, display: "flex", alignItems: "center", justifyContent: "center" }}>
               {academy.name ? academy.name.slice(0, 2).toUpperCase() : "AC"}
             </span>
-            <span><strong>{academy.name || "Academy"}</strong>{academy.primaryAdmin ? ` · ${academy.primaryAdmin}` : ""}</span>
+            <span className="mnav-hide-sm"><strong>{academy.name || "Academy"}</strong>{academy.primaryAdmin ? ` · ${academy.primaryAdmin}` : ""}</span>
           </div>
 
           <button
@@ -1313,9 +1317,9 @@ export default function AcademyPortal() {
       )}
 
       {/* ====== MAIN SHELL WITH SIDEBAR & CONTENT AREA ====== */}
-      <div style={{ display: "grid", gridTemplateColumns: "250px 1fr", flex: 1, height: "calc(100vh - 55px)", overflow: "hidden" }}>
+      <div className="mnav-shell" style={{ display: "grid", gridTemplateColumns: "250px 1fr", flex: 1, height: "calc(100vh - 55px)", overflow: "hidden" }}>
         {/* Sidebar Navigation */}
-        <aside style={{ background: "#06152A", color: "#94A3B8", padding: "18px 12px", borderRight: "1px solid rgba(255,255,255,0.06)", display: "flex", flexDirection: "column", justifyContent: "space-between", height: "100%", overflowY: "auto", flexShrink: 0 }}>
+        <aside className="mnav-aside aos-side" data-open={mobNav ? "true" : "false"} onClick={() => setMobNav(false)} style={{ height: "100%", overflowY: "auto" }}>
           <div>
             <div style={{ fontSize: 10, fontWeight: 800, color: "rgba(255,255,255,0.35)", letterSpacing: "0.1em", padding: "0 8px 6px", textTransform: "uppercase" }}>OPERATIONS</div>
             {!dashData?.isBranchCoordinator && (
@@ -1371,16 +1375,17 @@ export default function AcademyPortal() {
             <LogOut style={{ width: 14, height: 14 }} /> Sign out
           </div>
         </aside>
+        <MobileNavBackdrop setOpen={setMobNav} />
 
         {/* ====== CONTENT AREA ====== */}
-        <main style={{ padding: 24, height: "100%", overflowY: "auto", overflowX: "hidden" }}>
+        <main className="mnav-main" style={{ padding: 24, height: "100%", overflowY: "auto", overflowX: "hidden" }}>
           {/* ========================================================= */}
           {/* BRANCH PLACEMENT COORDINATOR SCOPED ACCESS BANNER */}
           {/* ========================================================= */}
           {dashData?.isBranchCoordinator && dashData?.coordinator && (
             <div
               style={{
-                background: "linear-gradient(135deg, #0A1F3D 0%, #152A4A 100%)",
+                background: "linear-gradient(135deg, #24195E 0%, #4338CA 100%)",
                 borderRadius: 12,
                 padding: "14px 20px",
                 marginBottom: 20,
@@ -4427,7 +4432,7 @@ export default function AcademyPortal() {
 }
 
 // Subcomponent: Sidebar Nav Item
-function SidebarItem({ id, label, icon, activeMod, setActiveMod, badge, badgeColor = "#E5A82E", locked = false }) {
+function SidebarItem({ id, label, icon, activeMod, setActiveMod, badge, badgeColor = "#8B5CF6", locked = false }) {
   const isActive = activeMod === id;
   return (
     <div
@@ -4438,20 +4443,20 @@ function SidebarItem({ id, label, icon, activeMod, setActiveMod, badge, badgeCol
         justifyContent: "space-between",
         alignItems: "center",
         padding: "8px 12px",
-        borderRadius: 8,
+        borderRadius: 10,
         cursor: "pointer",
         fontSize: 12,
         fontWeight: isActive ? 800 : 600,
-        color: locked ? "rgba(148, 163, 184, 0.5)" : isActive ? "#FFFFFF" : "#94A3B8",
-        background: isActive ? "rgba(229, 168, 46, 0.15)" : "transparent",
-        borderLeft: isActive ? "3px solid #E5A82E" : "3px solid transparent",
+        color: locked ? "rgba(196, 181, 253, 0.42)" : isActive ? "#FFFFFF" : "rgba(221, 214, 254, 0.78)",
+        background: isActive ? "linear-gradient(90deg, rgba(167, 139, 250, 0.30) 0%, rgba(139, 92, 246, 0.12) 100%)" : "transparent",
+        borderLeft: isActive ? "3px solid #C4B5FD" : "3px solid transparent",
         marginBottom: 2,
         transition: "all 0.15s ease",
         opacity: locked ? 0.6 : 1,
       }}
     >
       <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-        <i className={`fa-solid ${icon}`} style={{ width: 14, color: locked ? "inherit" : isActive ? "#E5A82E" : "inherit" }}></i>
+        <i className={`fa-solid ${icon}`} style={{ width: 14, color: locked ? "inherit" : isActive ? "#C4B5FD" : "inherit" }}></i>
         <span>{label}</span>
       </div>
       {locked ? (

@@ -199,6 +199,7 @@ function getDeptLiveData(deptId, dashData) {
 
 // Light themes only - bright content area so all data stays easy to read.
 const STAFF_THEMES = [
+  { id: "coral", name: "Sunset Coral Ops", color: "#FFF7F4", accent: "#EA580C", desc: "Warm terracotta coral & slate" },
   { id: "ivory", name: "Ivory & Gold", color: "#FFFDF8", accent: "#B7791F", desc: "Warm ivory, gold accents" },
   { id: "sky", name: "Sky Light", color: "#EEF6FD", accent: "#0284C7", desc: "Fresh, airy blue" },
   { id: "mint", name: "Mint Fresh", color: "#ECF8F2", accent: "#059669", desc: "Calm, clean green" },
@@ -206,7 +207,7 @@ const STAFF_THEMES = [
   { id: "nordic", name: "Nordic Crisp Light", color: "#FFFFFF", accent: "#0284C7", desc: "Porcelain minimalist slate" },
   { id: "navy", name: "Executive Navy & Gold", color: "#0A1F3D", accent: "#FAB12F", desc: "Light content, navy sidebar" },
 ];
-const LIGHT_SIDEBAR_THEMES = ["ivory", "sky", "mint", "blush", "nordic"];
+const LIGHT_SIDEBAR_THEMES = ["coral", "ivory", "sky", "mint", "blush", "nordic"];
 
 // --- CREDENTIAL VERIFICATION PANEL (3-SIGNAL AUDIT) ---
 function CertAuditVerificationPanel({
@@ -571,9 +572,9 @@ export default function StaffHub() {
     try {
       const saved = localStorage.getItem("talentera_staff_theme");
       // Dark themes were removed - anyone who had one saved lands on the light default.
-      return STAFF_THEMES.some((t) => t.id === saved) ? saved : "ivory";
+      return STAFF_THEMES.some((t) => t.id === saved) ? saved : "coral";
     } catch {
-      return "ivory";
+      return "coral";
     }
   });
   const [themeDropdownOpen, setThemeDropdownOpen] = useState(false);

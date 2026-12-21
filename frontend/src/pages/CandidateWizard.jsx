@@ -352,7 +352,7 @@ export default function CandidateWizard({ portal } = {}) {
   const isCandidateSubmitted = Boolean(candidateObj?.isSubmitted);
 
   return (
-    <div className="wiz-shell">
+    <div className={`wiz-shell ${skipStage4 ? "theme-experienced" : "theme-fresher"}`}>
       <WizardSidebar
         completedStages={completedStages}
         activeStageId={shownStageId}
@@ -375,7 +375,7 @@ export default function CandidateWizard({ portal } = {}) {
         <div style={{ flex: 1, minWidth: 0, padding: "20px 28px", overflowY: "auto", height: "100vh" }}>
           {canViewDashboard && (
             <div style={{ marginBottom: 14 }}>
-              <button type="button" onClick={() => setShowDashboard(true)} style={{ background: "#0A1F3D", color: "#fff", border: 0, borderRadius: 10, padding: "9px 16px", fontSize: 13, fontWeight: 700, cursor: "pointer" }}>
+              <button type="button" className="wiz-back-dash-btn" onClick={() => setShowDashboard(true)} style={{ background: "#0A1F3D", color: "#fff", border: 0, borderRadius: 10, padding: "9px 16px", fontSize: 13, fontWeight: 700, cursor: "pointer" }}>
                 {"\u2190"} Back to My Dashboard
               </button>
             </div>

@@ -399,3 +399,245 @@ describe("panel members score and give feedback on an extra round", () => {
     expect(doc.hiring.customDone.mgr.panelScores).toHaveLength(1);
   });
 });
+
+describe("panel member adds a one-off extra round for a candidate", () => {
+  const ME = "64b000000000000000000b01";
+  const OTHER = "64b000000000000000000b02";
+  const panelUser = (over = {}) => ({ _id: ME, name: "Dharsh", role: "panel_member", rounds: [], ...over });
+  const techApp = (over = {}) => ({
+    _id: OID, companyId: "c1", jobId: "J1", candidateId: { _id: "cand1", email: "a@x.in", stage1: { fullName: "Asha" } },
+    hiring: { stage: "technical", audit: [], technical: { assignedMemberIds: [ME], scores: [] } },
+    markModified: jest.fn(), save: jest.fn().mockResolvedValue(), ...over,
+  });
+  const scores = { Communication: 8, Knowledge: 7 };
+  const addRound = (over = {}) => ({ name: "Case study", reason: "Borderline on coding, needs a manager view", mode: "online", durationMin: 30, cutoffPct: 60, interviewerIds: ["self"], ...over });
+  const feedback = (body) => request(app).post(`/api/company/hiring/panel/${OID}/feedback`).send({ round: "technical", recommendation: "advance", reason: "Strong on coding", scores, ...body });
+  const withDoc = (doc) => { Application.findOne = jest.fn().mockReturnValue({ populate: async () => doc }); };
+
+  beforeEach(() => { mockUser = panelUser(); CompanyUser.find = jest.fn().mockReturnValue({ select: () => ({ lean: async () => [] }) }); });
+
+  test("technical feedback with an extra round moves the candidate into it, run by the member who added it", async () => {
+    const doc = techApp(); withDoc(doc);
+    const res = await feedback({ addRound: addRound() });
+    expect(res.status).toBe(200);
+    expect(doc.hiring.stage).toBe("custom");
+    expect(doc.hiring.technical).toMatchObject({ decision: "pass", status: "completed" });
+    expect(doc.hiring.custom).toMatchObject({ adhoc: true, afterKey: "technical", name: "Case study", assignedMemberIds: [ME], addedBy: "Dharsh" });
+    expect(doc.hiring.custom.roundId).toMatch(/^a[0-9a-f]{8}$/);
+    expect(doc.hiring.adhocRounds).toHaveLength(1);
+    expect(doc.save).toHaveBeenCalled();
+  });
+
+  test("the member can give the round to another panel member, and may schedule it at once", async () => {
+    CompanyUser.findOne = jest.fn().mockResolvedValue({ _id: OTHER, name: "Ravi", rounds: [], interviewLimit: 0, active: true });
+    const doc = techApp(); withDoc(doc);
+    const when = new Date(Date.now() + 86400000).toISOString();
+    const res = await feedback({ addRound: addRound({ interviewerIds: [OTHER], scheduledAt: when, meetingLink: "https://meet.example.com/x" }) });
+    expect(res.status).toBe(200);
+    expect(doc.hiring.custom.assignedMemberIds).toEqual([OTHER]);
+    expect(doc.hiring.custom).toMatchObject({ status: "scheduled", interview: { meetingLink: "https://meet.example.com/x", scheduledAt: when } });
+  });
+
+  test("a colleague who may not take extra rounds cannot be chosen, and nothing changes", async () => {
+    CompanyUser.findOne = jest.fn().mockResolvedValue({ _id: OTHER, name: "Ravi", rounds: ["technical"], active: true });
+    const doc = techApp(); withDoc(doc);
+    const res = await feedback({ addRound: addRound({ interviewerIds: [OTHER] }) });
+    expect(res.status).toBe(400);
+    expect(res.body.message).toMatch(/not allowed to take extra rounds/);
+    expect(doc.hiring.stage).toBe("technical");
+    expect(doc.save).not.toHaveBeenCalled();
+  });
+
+  test("a member whose login does not cover extra rounds cannot add one", async () => {
+    mockUser = panelUser({ rounds: ["technical"] });
+    const doc = techApp(); withDoc(doc);
+    const res = await feedback({ addRound: addRound() });
+    expect(res.status).toBe(403);
+    expect(doc.hiring.stage).toBe("technical");
+  });
+
+  test("an extra round needs a name, and only goes with a recommendation to advance", async () => {
+    const doc = techApp(); withDoc(doc);
+    expect((await feedback({ addRound: addRound({ name: "" }) })).status).toBe(400);
+    expect((await feedback({ recommendation: "hold", addRound: addRound() })).status).toBe(400);
+    expect(doc.hiring.stage).toBe("technical");
+    expect(doc.save).not.toHaveBeenCalled();
+  });
+
+  test("add-round works after feedback was saved without moving the candidate", async () => {
+    const doc = techApp({ hiring: { stage: "technical", audit: [], technical: { assignedMemberIds: [ME], scores: [] }, panelFeedback: [{ memberId: ME, round: "technical", recommendation: "advance", reason: "Good", notes: "" }] } });
+    withDoc(doc);
+    const res = await request(app).post(`/api/company/hiring/panel/${OID}/add-round`).send(addRound({ name: "Managerial chat", mode: "phone" }));
+    expect(res.status).toBe(200);
+    expect(doc.hiring.stage).toBe("custom");
+    expect(doc.hiring.custom).toMatchObject({ name: "Managerial chat", mode: "phone", adhoc: true });
+  });
+
+  test("add-round refuses before the member has recommended the next round", async () => {
+    const doc = techApp(); withDoc(doc);
+    const res = await request(app).post(`/api/company/hiring/panel/${OID}/add-round`).send(addRound());
+    expect(res.status).toBe(400);
+    expect(doc.hiring.stage).toBe("technical");
+  });
+
+  test("the member must say why the candidate needs the extra round, and the admin sees it", async () => {
+    const doc = techApp(); withDoc(doc);
+    const no = await feedback({ addRound: addRound({ reason: "" }) });
+    expect(no.status).toBe(400);
+    expect(no.body.message).toMatch(/why/i);
+    expect(doc.hiring.stage).toBe("technical");
+    const ok = await feedback({ addRound: addRound({ reason: "Needs a manager view before HR" }) });
+    expect(ok.status).toBe(200);
+    expect(doc.hiring.custom.addReason).toBe("Needs a manager view before HR");
+    expect(doc.hiring.adhocRounds[0].reason).toBe("Needs a manager view before HR");
+  });
+
+  test("when the admin switches the feature off, panel members cannot add rounds", async () => {
+    HiringSetup.findOne = setupFind(setupDoc({ panelCanAddRounds: false }));
+    const doc = techApp(); withDoc(doc);
+    const res = await feedback({ addRound: addRound() });
+    expect(res.status).toBe(403);
+    expect(res.body.message).toMatch(/turned off/i);
+    expect(doc.hiring.stage).toBe("technical");
+    expect(doc.save).not.toHaveBeenCalled();
+  });
+
+  test("the admin can switch the feature off and on in Setup", async () => {
+    mockUser = { _id: "u1", name: "Admin", role: "branch_admin" };
+    const doc = { ...setupDoc(), save: jest.fn().mockResolvedValue(), markModified: jest.fn(), toObject() { return this; } };
+    HiringSetup.findOne = jest.fn().mockResolvedValue(doc);
+    const res = await request(app).put("/api/company/hiring/setup").send({ panelCanAddRounds: false });
+    expect(res.status).toBe(200);
+    expect(doc.panelCanAddRounds).toBe(false);
+    await request(app).put("/api/company/hiring/setup").send({ panelCanAddRounds: true });
+    expect(doc.panelCanAddRounds).toBe(true);
+  });
+
+  test("a candidate is capped at five one-off rounds", async () => {
+    const doc = techApp(); doc.hiring.adhocRounds = [1, 2, 3, 4, 5].map((n) => ({ roundId: `a${n}` })); withDoc(doc);
+    const res = await feedback({ addRound: addRound() });
+    expect(res.status).toBe(400);
+    expect(res.body.message).toMatch(/up to 5/);
+  });
+
+  test("after a one-off round the flow continues where it left off (HR here), not to final approval", async () => {
+    HiringSetup.findOne = setupFind(setupDoc({ customRounds: [] }));
+    const doc = techApp(); withDoc(doc);
+    await feedback({ addRound: addRound() });
+    mockUser = { _id: "u1", name: "Admin", role: "branch_admin" };
+    Application.find = jest.fn().mockReturnValue(found([doc]));
+    const res = await request(app).post(`/api/company/hiring/applications/${OID}/custom-submit`).send({ score: 80, decision: "pass", remarks: "Strong" });
+    expect(res.status).toBe(200);
+    expect(doc.hiring.stage).toBe("hr");
+  });
+
+  test("a configured round that follows the same stage still comes after the one-off round", async () => {
+    const doc = techApp(); withDoc(doc); // setup has "Managerial round" after Technical
+    await feedback({ addRound: addRound() });
+    mockUser = { _id: "u1", name: "Admin", role: "branch_admin" };
+    Application.find = jest.fn().mockReturnValue(found([doc]));
+    const res = await request(app).post(`/api/company/hiring/applications/${OID}/custom-submit`).send({ score: 80, decision: "pass", remarks: "Strong" });
+    expect(res.status).toBe(200);
+    expect(doc.hiring.stage).toBe("custom");
+    expect(doc.hiring.custom).toMatchObject({ roundId: "mgr", name: "Managerial round" });
+  });
+
+  test("the panel member can advance out of the one-off round too, to the right place", async () => {
+    HiringSetup.findOne = setupFind(setupDoc({ customRounds: [] }));
+    const doc = techApp(); withDoc(doc);
+    await feedback({ addRound: addRound() });
+    const res = await request(app).post(`/api/company/hiring/panel/${OID}/feedback`).send({ round: "custom", recommendation: "advance", reason: "Fine with it", scores, autoAdvance: true });
+    expect(res.status).toBe(200);
+    expect(doc.hiring.stage).toBe("hr");
+    expect(doc.hiring.customRounds[0]).toMatchObject({ adhoc: true, name: "Case study" });
+  });
+
+  test("the admin's Extra rounds list shows a one-off round and who added it", async () => {
+    mockUser = { _id: "u1", name: "Admin", role: "branch_admin" };
+    const doc = techApp({ hiring: { stage: "custom", audit: [], custom: { roundKey: "custom:a1b2c3d4", roundId: "a1b2c3d4", adhoc: true, afterKey: "technical", name: "Case study", mode: "online", durationMin: 30, cutoffPct: 60, status: "pending", addedBy: "Dharsh" } } });
+    Application.find = jest.fn().mockReturnValue(found([doc]));
+    const res = await request(app).get("/api/company/hiring/custom-rounds");
+    expect(res.status).toBe(200);
+    expect(res.body.rounds.find((r) => r.id === "a1b2c3d4")).toMatchObject({ name: "Case study", adhoc: true, addedBy: "Dharsh" });
+    expect(res.body.panelCanAddRounds).toBe(true);
+    expect(res.body.panelAdded).toMatchObject({ week: 0, total: 0 });
+  });
+
+  test("the members directory lists active panel members for the picker", async () => {
+    CompanyUser.find = jest.fn().mockReturnValue({ sort: () => ({ lean: async () => [{ _id: ME, name: "Dharsh", rounds: [] }, { _id: OTHER, name: "Ravi", rounds: ["technical"], interviewLimit: 5 }] }), select: () => ({ lean: async () => [] }) });
+    Application.find = jest.fn().mockReturnValue(found([]));
+    const res = await request(app).get("/api/company/hiring/panel/members-directory");
+    expect(res.status).toBe(200);
+    expect(res.body.members).toEqual([expect.objectContaining({ name: "Dharsh", isMe: true, canTakeExtra: true }), expect.objectContaining({ name: "Ravi", isMe: false, canTakeExtra: false, limit: 5 })]);
+  });
+});
+
+describe("the candidate moves on only when every interviewer has submitted and agrees", () => {
+  const ME = "64b000000000000000000b01";
+  const OTHER = "64b000000000000000000b02";
+  const duo = (feedback = []) => ({
+    _id: OID, companyId: "c1", jobId: "J1", candidateId: { _id: "cand1", email: "a@x.in", stage1: { fullName: "Asha" } },
+    hiring: { stage: "technical", audit: [], technical: { assignedMemberIds: [ME, OTHER], assignedMemberNames: ["Dharsh", "Ravi"], scores: [] }, panelFeedback: feedback },
+    markModified: jest.fn(), save: jest.fn().mockResolvedValue(),
+  });
+  const theirs = (pct, recommendation = "advance") => ({ memberId: OTHER, memberName: "Ravi", round: "technical", pct, recommendation, reason: "ok" });
+  const send = (doc, body = {}) => { Application.findOne = jest.fn().mockReturnValue({ populate: async () => doc }); return request(app).post(`/api/company/hiring/panel/${OID}/feedback`).send({ round: "technical", recommendation: "advance", reason: "Strong on coding", scores: { A: 8, B: 8 }, ...body }); };
+  beforeEach(() => { mockUser = { _id: ME, name: "Dharsh", role: "panel_member", rounds: [] }; HiringSetup.findOne = setupFind(setupDoc({ customRounds: [] })); CompanyUser.find = jest.fn().mockReturnValue({ select: () => ({ lean: async () => [{ _id: "adm1" }] }) }); });
+
+  test("the first of two interviewers does not move the candidate; the message says who is awaited", async () => {
+    const doc = duo();
+    const res = await send(doc);
+    expect(res.status).toBe(200);
+    expect(res.body.held.waitingFor).toEqual(["Ravi"]);
+    expect(doc.hiring.stage).toBe("technical");
+    expect(doc.hiring.panelFeedback).toHaveLength(1);
+  });
+
+  test("when the last interviewer submits and the average passes, the candidate moves on", async () => {
+    const doc = duo([theirs(70)]);
+    const res = await send(doc);
+    expect(res.status).toBe(200);
+    expect(res.body.held).toBeUndefined();
+    expect(doc.hiring.stage).toBe("hr");
+  });
+
+  test("an average below the pass mark waits for the admin even with everyone recommending advance", async () => {
+    const doc = duo([theirs(40)]);
+    const res = await send(doc, { scores: { A: 4, B: 4 } });
+    expect(res.status).toBe(200);
+    expect(res.body.held.message).toMatch(/below the pass mark/);
+    expect(res.body.held.average).toBe(40);
+    expect(doc.hiring.stage).toBe("technical");
+  });
+
+  test("disagreement between interviewers waits for the admin", async () => {
+    const doc = duo([theirs(80, "hold")]);
+    const res = await send(doc);
+    expect(res.body.held.message).toMatch(/do not all recommend/);
+    expect(doc.hiring.stage).toBe("technical");
+  });
+
+  test("an extra round is not added while someone else has yet to submit, but the feedback is kept", async () => {
+    const doc = duo();
+    const res = await send(doc, { addRound: { name: "Case study", reason: "Borderline on coding", mode: "online", durationMin: 30, cutoffPct: 60, interviewerIds: ["self"] } });
+    expect(res.status).toBe(200);
+    expect(res.body.held.addRoundSkipped).toBe(true);
+    expect(doc.hiring.stage).toBe("technical");
+    expect(doc.hiring.panelFeedback).toHaveLength(1);
+  });
+
+  test("an extra round can follow a below-pass average when nobody recommended rejecting", async () => {
+    const doc = duo([theirs(45)]);
+    const res = await send(doc, { scores: { A: 5, B: 5 }, addRound: { name: "Case study", reason: "Borderline, needs a practical check", mode: "online", durationMin: 30, cutoffPct: 60, interviewerIds: ["self"] } });
+    expect(res.status).toBe(200);
+    expect(doc.hiring.stage).toBe("custom");
+    expect(doc.hiring.custom.adhoc).toBe(true);
+  });
+
+  test("a rejection by anyone stops an extra round being added", async () => {
+    const doc = duo([theirs(30, "reject")]);
+    const res = await send(doc, { addRound: { name: "Case study", reason: "Borderline, needs a practical check", mode: "online", durationMin: 30, cutoffPct: 60, interviewerIds: ["self"] } });
+    expect(res.body.held.message).toMatch(/recommended rejecting/);
+    expect(doc.hiring.stage).toBe("technical");
+  });
+});

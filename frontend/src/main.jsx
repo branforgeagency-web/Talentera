@@ -8,6 +8,8 @@ import { CompanyAuthProvider } from "./context/CompanyAuthContext.jsx";
 import { ToastProvider } from "./components/Toast.jsx";
 import "./styles/global.css";
 import "./styles/lightTheme.css";
+import "./styles/authTheme.css";
+import "./styles/mobile.css";
 
 ReactDOM.createRoot(document.getElementById("root")).render(
   <React.StrictMode>

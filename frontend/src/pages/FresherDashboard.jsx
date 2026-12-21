@@ -1,5 +1,6 @@
 import Icon from "../components/Icon.jsx";
 import React, { useState, useEffect, useRef, useCallback } from 'react';
+import { MobileNavButton, MobileNavBackdrop, useCloseOnDesktop } from '../components/MobileNav.jsx';
 import WorkLocationField from '../components/WorkLocationField.jsx';
 import EmploymentFeedback from '../components/EmploymentFeedback.jsx';
 import EmploymentManage from '../components/EmploymentManage.jsx';
@@ -261,6 +262,8 @@ export default function FresherDashboard({ profile: propProfile, onEditStage }) 
   const navigate = useNavigate();
   const routeLocation = useLocation();
   const [academyTestsPending, setAcademyTestsPending] = useState(0);
+  const [mobNav, setMobNav] = useState(false); // phone: sidebar drawer
+  useCloseOnDesktop(mobNav, setMobNav);
   const [showAcademyProfile, setShowAcademyProfile] = useState(false);
   useEffect(() => {
     api
@@ -869,7 +872,7 @@ export default function FresherDashboard({ profile: propProfile, onEditStage }) 
   };
 
   return (
-    <div className="app">
+    <div className="app theme-fresher">
       {showAcademyProfile && profile?.stage2?.academyId && (
         <AcademyProfileModal academyId={profile.stage2.academyId} onClose={() => setShowAcademyProfile(false)} />
       )}
@@ -883,6 +886,7 @@ export default function FresherDashboard({ profile: propProfile, onEditStage }) 
 
       {/* TOPBAR */}
       <div className="topbar">
+        <MobileNavButton open={mobNav} setOpen={setMobNav} />
         <div className="brand-nav" onClick={() => setActiveTab('dashboard')} title="Talentera Candidate Portal" style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
           <div style={{ background: '#FFFFFF', padding: '4px 10px', borderRadius: '8px', display: 'flex', alignItems: 'center', boxShadow: '0 2px 6px rgba(0,0,0,0.18)' }}>
             <img
@@ -1005,7 +1009,7 @@ export default function FresherDashboard({ profile: propProfile, onEditStage }) 
       {/* MAIN LAYOUT */}
       <div className="layout">
         {/* SIDEBAR */}
-        <aside className="sidebar" ref={sidebarRef}>
+        <aside className="sidebar mnav-aside" data-open={mobNav ? "true" : "false"} onClick={() => setMobNav(false)} ref={sidebarRef}>
           {/* Quick Launch 7 Stages Wizard Banner */}
           <div
             className="sb-stage-wizard-banner"
@@ -1126,6 +1130,7 @@ export default function FresherDashboard({ profile: propProfile, onEditStage }) 
             </div>
           </div>
         </aside>
+        <MobileNavBackdrop setOpen={setMobNav} />
 
         {/* MAIN CONTENT */}
         <main className="main">

@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useMemo, useRef } from "react";
 import CollegePicker from "../components/CollegePicker.jsx";
+import { MobileNavButton, MobileNavBackdrop, useCloseOnDesktop } from "../components/MobileNav.jsx";
 import { Link, useNavigate, useLocation } from "react-router-dom";
 import { useToast } from "../components/Toast.jsx";
 import { CERT_LIBRARY } from "../data/certLibrary.js";
@@ -340,6 +341,8 @@ export default function CollegePortal() {
   const toast = useToast();
 
   const [activeTab, setActiveTab] = useState("dashboard");
+  const [mobNav, setMobNav] = useState(false); // phone: sidebar drawer
+  useCloseOnDesktop(mobNav, setMobNav);
   const [college, setCollege] = useState(null);
 
   // College Profile (post-sign-in registration step)
@@ -1454,19 +1457,23 @@ export default function CollegePortal() {
   }
 
   return (
-    <div style={{ height: "100vh", background: "#F1F5F9", display: "flex", fontFamily: "var(--font-body)", overflow: "hidden" }}>
+    <div style={{ height: "100vh", background: "radial-gradient(1000px 460px at 85% -10%, rgba(217, 119, 6, 0.09), transparent 60%), #FCF7F4", display: "flex", fontFamily: "var(--font-body)", overflow: "hidden" }}>
       {/* 1. LEFT SIDEBAR NAVIGATION */}
       <aside
+        className="mnav-aside"
+        data-open={mobNav ? "true" : "false"}
+        onClick={() => setMobNav(false)}
         style={{
           width: 260,
-          background: "#0A1F3D",
+          background: "linear-gradient(170deg, #240815 0%, #441227 58%, #5E1B37 100%)",
           color: "#FFFFFF",
           display: "flex",
           flexDirection: "column",
           flexShrink: 0,
           height: "100vh",
           overflowY: "auto",
-          borderRight: "1px solid rgba(255,255,255,0.08)",
+          borderRight: "1px solid rgba(251, 191, 36, 0.18)",
+          boxShadow: "6px 0 24px -16px rgba(36, 8, 21, 0.55)",
         }}
       >
         {/* Brand */}
@@ -1479,17 +1486,17 @@ export default function CollegePortal() {
             alt="Talentera"
             style={{ height: 28, width: "auto", maxWidth: "100%", objectFit: "contain", display: "block" }}
           />
-          <div style={{ fontSize: 9.5, color: "#F5B41A", fontWeight: 800, letterSpacing: "0.08em", textTransform: "uppercase", marginTop: 7 }}>
+          <div style={{ fontSize: 9.5, color: "#FBBF24", fontWeight: 800, letterSpacing: "0.08em", textTransform: "uppercase", marginTop: 7 }}>
             COLLEGE OS · PLACEMENT
           </div>
         </div>
 
         {/* College Verified Card */}
-        <div style={{ padding: "14px 18px", margin: "14px", background: "rgba(255,255,255,0.05)", borderRadius: 10, border: "1px solid rgba(245,180,26,0.2)" }}>
+        <div style={{ padding: "14px 18px", margin: "14px", background: "rgba(255,255,255,0.07)", borderRadius: 12, border: "1px solid rgba(251,191,36,0.28)" }}>
           <div style={{ fontSize: 12.5, fontWeight: 800, color: "#FFFFFF", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
             {college?.name || "College Placement Cell"}
           </div>
-          <div style={{ fontSize: 11, color: "#94A3B8", marginTop: 2 }}>
+          <div style={{ fontSize: 11, color: "#E9D5DD", marginTop: 2 }}>
             {college?.city ? `${college.city}${college?.state ? `, ${college.state}` : ""}` : "Campus Portal"}
           </div>
           <div style={{ display: "inline-flex", alignItems: "center", gap: 5, marginTop: 6, background: "rgba(34,197,94,0.15)", color: "#4ADE80", padding: "2px 8px", borderRadius: 4, fontSize: 10.5, fontWeight: 800 }}>
@@ -1513,10 +1520,10 @@ export default function CollegePortal() {
                   alignItems: "center",
                   gap: 12,
                   padding: "10px 14px",
-                  borderRadius: 8,
+                  borderRadius: 10,
                   border: "none",
-                  background: isActive ? "#F5B41A" : "transparent",
-                  color: isActive ? "#0A1F3D" : "rgba(255,255,255,0.75)",
+                  background: isActive ? "linear-gradient(135deg, #FDE047 0%, #F59E0B 100%)" : "transparent",
+                  color: isActive ? "#240815" : "rgba(255,245,248,0.8)",
                   fontWeight: isActive ? 800 : 600,
                   fontSize: 13,
                   cursor: "pointer",
@@ -1525,7 +1532,7 @@ export default function CollegePortal() {
                   transition: "0.15s ease",
                 }}
               >
-                <i className={`fa-solid ${info.icon}`} style={{ width: 18, fontSize: 14, color: isActive ? "#0A1F3D" : "#F5B41A" }}></i>
+                <i className={`fa-solid ${info.icon}`} style={{ width: 18, fontSize: 14, color: isActive ? "#240815" : "#FBBF24" }}></i>
                 <span style={{ whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{info.title.split("·")[0]}</span>
                 {key === "profile" && college && !college.profileCompleted && (
                   <span style={{ marginLeft: "auto", background: "#DC2626", color: "#fff", fontSize: 9.5, fontWeight: 800, padding: "2px 7px", borderRadius: 999 }}>TO DO</span>
@@ -1553,15 +1560,17 @@ export default function CollegePortal() {
           </button>
         </div>
       </aside>
+      <MobileNavBackdrop setOpen={setMobNav} />
 
       {/* 2. MAIN CONTENT AREA */}
-      <main style={{ flex: 1, display: "flex", flexDirection: "column", height: "100vh", overflow: "hidden" }}>
+      <main className="mnav-main" style={{ flex: 1, display: "flex", flexDirection: "column", height: "100vh", overflow: "hidden" }}>
         {/* Top Header Bar */}
         <header
+          className="mnav-header"
           style={{
             height: 64,
-            background: "#FFFFFF",
-            borderBottom: "1px solid #E2E8F0",
+            background: "rgba(255, 252, 249, 0.94)",
+            borderBottom: "1px solid #EFE4DC",
             padding: "0 28px",
             display: "flex",
             alignItems: "center",
@@ -1569,27 +1578,28 @@ export default function CollegePortal() {
             flexShrink: 0,
           }}
         >
-          <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
-            <div style={{ width: 34, height: 34, borderRadius: 8, background: "#EFF6FF", color: "#2563EB", display: "grid", placeItems: "center", fontSize: 15 }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 12, minWidth: 0 }}>
+            <MobileNavButton open={mobNav} setOpen={setMobNav} />
+            <div style={{ width: 34, height: 34, borderRadius: 10, background: "#FEF3C7", color: "#9D174D", display: "grid", placeItems: "center", fontSize: 15 }}>
               <i className={`fa-solid ${MODULES_MAP[PARENT_TAB[activeTab] || activeTab]?.icon || "fa-chart-pie"}`}></i>
             </div>
             <div>
-              <h1 style={{ fontSize: 17, fontWeight: 800, color: "#0A1F3D", margin: 0 }}>
+              <h1 style={{ fontSize: 17, fontWeight: 800, color: "#3A0D20", margin: 0 }}>
                 {MODULES_MAP[PARENT_TAB[activeTab] || activeTab]?.title}
               </h1>
-              <span style={{ fontSize: 11.5, color: "#64748B" }}>
+              <span className="mnav-hide-sm" style={{ fontSize: 11.5, color: "#7C5866" }}>
                 Campus Placement Operating System · Academic Year 2025–2026
               </span>
             </div>
           </div>
 
-          <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+          <div className="mnav-actions" style={{ display: "flex", alignItems: "center", gap: 10 }}>
             <button
               type="button"
               onClick={() => setActiveTab("add_student")}
               style={{
-                background: "#0A1F3D",
-                color: "#F5B41A",
+                background: "linear-gradient(135deg, #441227 0%, #6D1D3E 100%)",
+                color: "#FDE68A",
                 border: "none",
                 padding: "8px 16px",
                 borderRadius: 8,

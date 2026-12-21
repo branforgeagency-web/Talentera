@@ -16,6 +16,7 @@ export async function safeJson(res) {
     return JSON.parse(text);
   } catch (err) {
     console.warn("safeJson parse warning:", err);
+    if (res.status === 429) return { message: "Too many attempts. Please wait a few minutes and try again." };
     return { message: res.statusText || `Server response error (${res.status || 500})` };
   }
 }

@@ -94,3 +94,276 @@ body { background: radial-gradient(1200px 500px at 85% -10%, rgba(229, 168, 46, 
   .page-head { margin: 0 -16px 18px; padding: 14px 16px 10px; }
   .main { padding: 0 16px 70px; }
 }
+
+/* ==========================================================================
+   FRESHER DASHBOARD THEME — "Cobalt Launchpad"
+   Vibrant Royal Cobalt + Sunrise Amber-Coral on Crisp Ice Blue Canvas
+   ========================================================================== */
+.app.theme-fresher {
+  background:
+    radial-gradient(1000px 460px at 88% -8%, rgba(56, 189, 248, 0.18), transparent 60%),
+    radial-gradient(760px 420px at 8% 100%, rgba(249, 115, 22, 0.10), transparent 60%),
+    #EFF6FF;
+}
+.app.theme-fresher .topbar {
+  background: rgba(244, 249, 255, 0.92);
+  border-bottom: 1px solid #D4E4FC;
+  box-shadow: 0 10px 24px -22px rgba(29, 78, 216, 0.45);
+}
+.app.theme-fresher .topbar .brand-tag { color: #1D4ED8 !important; }
+.app.theme-fresher .top-user,
+.app.theme-fresher .top-notif { border-color: #D4E4FC; }
+.app.theme-fresher .ps-seg { background: #fff; border: 1px solid #D4E4FC; }
+.app.theme-fresher .ps-pill.on {
+  background: linear-gradient(135deg, #1E3A8A, #1D4ED8);
+  color: #fff;
+  box-shadow: inset 0 -3px 0 #FBBF24;
+}
+.app.theme-fresher .sidebar {
+  background:
+    radial-gradient(240px 220px at 100% 0%, rgba(56, 189, 248, 0.24), transparent 70%),
+    radial-gradient(260px 220px at 0% 100%, rgba(251, 191, 36, 0.20), transparent 70%),
+    linear-gradient(168deg, #0E296B 0%, #1741A8 54%, #0369A1 100%);
+  box-shadow: 0 18px 40px -18px rgba(23, 65, 168, 0.55);
+}
+.app.theme-fresher .sidebar::before {
+  opacity: .55;
+  background:
+    radial-gradient(260px 200px at 0% 100%, rgba(251, 191, 36, 0.24), transparent 70%),
+    radial-gradient(rgba(255, 255, 255, 0.08) 1px, transparent 1px);
+  background-size: auto, 20px 20px;
+}
+.app.theme-fresher .sb-stage-wizard-banner {
+  background: linear-gradient(135deg, rgba(251, 191, 36, 0.24) 0%, rgba(255, 255, 255, 0.08) 85%);
+  border-color: rgba(251, 191, 36, 0.52);
+}
+.app.theme-fresher .sb-item.active {
+  background: linear-gradient(135deg, #FDE047 0%, #F59E0B 100%);
+  color: #0E296B;
+  box-shadow: 0 10px 22px -10px rgba(245, 158, 11, 0.78);
+}
+.app.theme-fresher .sb-item.active .ico { background: rgba(14, 41, 107, 0.14); color: #0E296B; }
+.app.theme-fresher .sb-item.active .badge { background: rgba(14, 41, 107, 0.14); color: #0E296B; }
+.app.theme-fresher .career-passport-mini {
+  background: linear-gradient(135deg, #1E40AF 0%, #0284C7 100%);
+  border: 1px solid rgba(186, 230, 253, 0.24);
+}
+.app.theme-fresher .page-head {
+  background: rgba(239, 246, 255, 0.90);
+  border-bottom: 1px solid #D4E4FC;
+  box-shadow: 0 10px 24px -22px rgba(29, 78, 216, 0.45);
+}
+.app.theme-fresher .page-eyebrow { color: #1D4ED8; }
+.app.theme-fresher .page-eyebrow::before { background: #0EA5E9; }
+.app.theme-fresher .page-title { color: #0E296B; }
+.app.theme-fresher .card { border-color: #D9E6FA; box-shadow: 0 10px 24px -22px rgba(29, 78, 216, 0.48); }
+.app.theme-fresher .card:hover { border-color: #38BDF8; box-shadow: 0 18px 28px -20px rgba(29, 78, 216, 0.42); }
+.app.theme-fresher .card-eyebrow { color: #0284C7; }
+.app.theme-fresher .welcome-hero {
+  background:
+    radial-gradient(500px 240px at 94% -8%, rgba(251, 191, 36, 0.36), transparent 62%),
+    radial-gradient(420px 240px at 4% 110%, rgba(56, 189, 248, 0.38), transparent 62%),
+    linear-gradient(135deg, #0E296B 0%, #1D4ED8 52%, #0284C7 100%);
+  box-shadow: 0 26px 46px -28px rgba(29, 78, 216, 0.75);
+}
+.app.theme-fresher .qs-card { border-color: #D9E6FA; }
+.app.theme-fresher .qs-card::before { background: linear-gradient(#38BDF8, #1D4ED8); }
+.app.theme-fresher .qs-card:hover { border-color: #38BDF8; }
+.app.theme-fresher .qs-val { color: #0E296B; }
+.app.theme-fresher .stage-overview-card { border-color: #D9E6FA; }
+.app.theme-fresher .stage-overview-card:hover { border-color: #38BDF8; }
+.app.theme-fresher .sec-title::before { background: linear-gradient(#38BDF8, #1D4ED8); }
+.app.theme-fresher .main input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file]):focus,
+.app.theme-fresher .main select:focus,
+.app.theme-fresher .main textarea:focus {
+  border-color: #2563EB;
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.16);
+}
+
+/* ==========================================================================
+   EXPERIENCED DASHBOARD THEME — "Executive Emerald & Onyx"
+   Deep Obsidian Pine + Luminous Jade-Emerald on Mist Sage Canvas
+   ========================================================================== */
+.app.theme-experienced {
+  background:
+    radial-gradient(1000px 480px at 86% -8%, rgba(16, 185, 129, 0.15), transparent 60%),
+    radial-gradient(760px 440px at 10% 100%, rgba(217, 119, 6, 0.08), transparent 60%),
+    #EFF6F3;
+}
+.app.theme-experienced .topbar {
+  background: rgba(242, 249, 246, 0.92);
+  border-bottom: 1px solid #CEE3DA;
+  box-shadow: 0 10px 24px -22px rgba(6, 78, 59, 0.45);
+}
+.app.theme-experienced .topbar .brand-tag { color: #047857 !important; }
+.app.theme-experienced .top-user,
+.app.theme-experienced .top-notif { border-color: #CEE3DA; }
+.app.theme-experienced .ps-seg { background: #fff; border: 1px solid #CEE3DA; }
+.app.theme-experienced .ps-pill.on {
+  background: linear-gradient(135deg, #041E18, #065F46);
+  color: #fff;
+  box-shadow: inset 0 -3px 0 #34D399;
+}
+.app.theme-experienced .sidebar {
+  background:
+    radial-gradient(240px 220px at 100% 0%, rgba(52, 211, 153, 0.20), transparent 70%),
+    radial-gradient(260px 220px at 0% 100%, rgba(245, 158, 11, 0.16), transparent 70%),
+    linear-gradient(168deg, #041A15 0%, #073229 56%, #0D4D3F 100%);
+  box-shadow: 0 18px 40px -18px rgba(4, 26, 21, 0.6);
+}
+.app.theme-experienced .sidebar::before {
+  opacity: .45;
+  background:
+    radial-gradient(260px 200px at 0% 100%, rgba(16, 185, 129, 0.24), transparent 70%),
+    repeating-linear-gradient(135deg, rgba(255, 255, 255, 0.03) 0, rgba(255, 255, 255, 0.03) 1px, transparent 1px, transparent 22px);
+  background-size: auto, auto;
+}
+.app.theme-experienced .sb-stage-wizard-banner {
+  background: linear-gradient(135deg, rgba(16, 185, 129, 0.22) 0%, rgba(255, 255, 255, 0.06) 85%);
+  border-color: rgba(52, 211, 153, 0.48);
+}
+.app.theme-experienced .sb-item.active {
+  background: linear-gradient(135deg, #6EE7B7 0%, #10B981 100%);
+  color: #041A15;
+  box-shadow: 0 10px 22px -10px rgba(16, 185, 129, 0.72);
+}
+.app.theme-experienced .sb-item.active .ico { background: rgba(4, 26, 21, 0.14); color: #041A15; }
+.app.theme-experienced .sb-item.active .badge { background: rgba(4, 26, 21, 0.14); color: #041A15; }
+.app.theme-experienced .career-passport-mini {
+  background: linear-gradient(135deg, #064E3B 0%, #0F766E 100%);
+  border: 1px solid rgba(167, 243, 208, 0.24);
+}
+.app.theme-experienced .page-head {
+  background: rgba(239, 246, 243, 0.90);
+  border-bottom: 1px solid #CEE3DA;
+  box-shadow: 0 10px 24px -22px rgba(6, 78, 59, 0.45);
+}
+.app.theme-experienced .page-eyebrow { color: #047857; }
+.app.theme-experienced .page-eyebrow::before { background: #10B981; }
+.app.theme-experienced .page-title { color: #052E24; }
+.app.theme-experienced .card { border-color: #D2E5DD; box-shadow: 0 10px 24px -22px rgba(6, 78, 59, 0.48); }
+.app.theme-experienced .card:hover { border-color: #10B981; box-shadow: 0 18px 28px -20px rgba(6, 78, 59, 0.42); }
+.app.theme-experienced .card-eyebrow { color: #059669; }
+.app.theme-experienced .welcome-hero {
+  background:
+    radial-gradient(500px 240px at 94% -8%, rgba(52, 211, 153, 0.34), transparent 62%),
+    radial-gradient(420px 240px at 4% 110%, rgba(245, 158, 11, 0.26), transparent 62%),
+    linear-gradient(135deg, #041A15 0%, #064E3B 54%, #0F766E 100%);
+  box-shadow: 0 26px 46px -28px rgba(4, 26, 21, 0.78);
+}
+.app.theme-experienced .qs-card { border-color: #D2E5DD; }
+.app.theme-experienced .qs-card::before { background: linear-gradient(#34D399, #059669); }
+.app.theme-experienced .qs-card:hover { border-color: #10B981; }
+.app.theme-experienced .qs-val { color: #052E24; }
+.app.theme-experienced .stage-overview-card { border-color: #D2E5DD; }
+.app.theme-experienced .stage-overview-card:hover { border-color: #10B981; }
+.app.theme-experienced .sec-title::before { background: linear-gradient(#34D399, #059669); }
+.app.theme-experienced .main input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file]):focus,
+.app.theme-experienced .main select:focus,
+.app.theme-experienced .main textarea:focus {
+  border-color: #059669;
+  box-shadow: 0 0 0 3px rgba(5, 150, 105, 0.16);
+}
+
+/* ==========================================================================
+   REGISTRATION WIZARD STAGES — Sync with Fresher / Experienced Dashboards
+   ========================================================================== */
+.wiz-shell.theme-fresher {
+  background:
+    radial-gradient(1000px 460px at 88% -8%, rgba(56, 189, 248, 0.18), transparent 60%),
+    radial-gradient(760px 420px at 8% 100%, rgba(249, 115, 22, 0.10), transparent 60%),
+    #EFF6FF;
+}
+.wiz-shell.theme-fresher .wiz-sidebar {
+  background:
+    radial-gradient(240px 220px at 100% 0%, rgba(56, 189, 248, 0.24), transparent 70%),
+    radial-gradient(260px 220px at 0% 100%, rgba(251, 191, 36, 0.20), transparent 70%),
+    linear-gradient(168deg, #0E296B 0%, #1741A8 54%, #0369A1 100%);
+  box-shadow: 0 18px 40px -18px rgba(23, 65, 168, 0.55);
+}
+.wiz-shell.theme-fresher .wiz-sidebar::before {
+  opacity: .55;
+  background:
+    radial-gradient(260px 200px at 0% 100%, rgba(251, 191, 36, 0.24), transparent 70%),
+    radial-gradient(rgba(255, 255, 255, 0.08) 1px, transparent 1px);
+  background-size: auto, 20px 20px;
+}
+.wiz-shell.theme-fresher .wiz-progress-bar-fill {
+  background: linear-gradient(90deg, #38BDF8 0%, #FBBF24 100%);
+}
+.wiz-shell.theme-fresher .wiz-nav-item.active {
+  background: linear-gradient(135deg, #FDE047 0%, #F59E0B 100%);
+  color: #0E296B;
+  box-shadow: 0 10px 22px -10px rgba(245, 158, 11, 0.78);
+}
+.wiz-shell.theme-fresher .wiz-nav-item.active .wiz-nav-item-icon {
+  background: rgba(14, 41, 107, 0.14);
+  color: #0E296B;
+}
+.wiz-shell.theme-fresher .wiz-nav-item.active .wiz-nav-item-pts { color: #0E296B; }
+.wiz-shell.theme-fresher .wiz-hero {
+  background:
+    radial-gradient(460px 220px at 94% -8%, rgba(251, 191, 36, 0.30), transparent 62%),
+    linear-gradient(135deg, #0E296B 0%, #1D4ED8 54%, #0284C7 100%);
+  box-shadow: 0 18px 36px -24px rgba(29, 78, 216, 0.65);
+}
+.wiz-shell.theme-fresher .wiz-back-dash-btn {
+  background: linear-gradient(135deg, #0E296B, #1D4ED8) !important;
+  color: #fff !important;
+}
+.app.theme-fresher .cr-primary {
+  background: linear-gradient(135deg, #1D4ED8 0%, #0284C7 100%);
+  color: #fff;
+}
+.app.theme-fresher .cr-practice-q span { background: #1D4ED8; }
+.app.theme-fresher .cr-tab.on { color: #0E296B; }
+
+.wiz-shell.theme-experienced {
+  background:
+    radial-gradient(1000px 480px at 86% -8%, rgba(16, 185, 129, 0.15), transparent 60%),
+    radial-gradient(760px 440px at 10% 100%, rgba(217, 119, 6, 0.08), transparent 60%),
+    #EFF6F3;
+}
+.wiz-shell.theme-experienced .wiz-sidebar {
+  background:
+    radial-gradient(240px 220px at 100% 0%, rgba(52, 211, 153, 0.20), transparent 70%),
+    radial-gradient(260px 220px at 0% 100%, rgba(245, 158, 11, 0.16), transparent 70%),
+    linear-gradient(168deg, #041A15 0%, #073229 56%, #0D4D3F 100%);
+  box-shadow: 0 18px 40px -18px rgba(4, 26, 21, 0.6);
+}
+.wiz-shell.theme-experienced .wiz-sidebar::before {
+  opacity: .45;
+  background:
+    radial-gradient(260px 200px at 0% 100%, rgba(16, 185, 129, 0.24), transparent 70%),
+    repeating-linear-gradient(135deg, rgba(255, 255, 255, 0.03) 0, rgba(255, 255, 255, 0.03) 1px, transparent 1px, transparent 22px);
+  background-size: auto, auto;
+}
+.wiz-shell.theme-experienced .wiz-progress-bar-fill {
+  background: linear-gradient(90deg, #34D399 0%, #10B981 100%);
+}
+.wiz-shell.theme-experienced .wiz-nav-item.active {
+  background: linear-gradient(135deg, #6EE7B7 0%, #10B981 100%);
+  color: #041A15;
+  box-shadow: 0 10px 22px -10px rgba(16, 185, 129, 0.72);
+}
+.wiz-shell.theme-experienced .wiz-nav-item.active .wiz-nav-item-icon {
+  background: rgba(4, 26, 21, 0.14);
+  color: #041A15;
+}
+.wiz-shell.theme-experienced .wiz-nav-item.active .wiz-nav-item-pts { color: #041A15; }
+.wiz-shell.theme-experienced .wiz-hero {
+  background:
+    radial-gradient(460px 220px at 94% -8%, rgba(52, 211, 153, 0.30), transparent 62%),
+    linear-gradient(135deg, #041A15 0%, #064E3B 54%, #0F766E 100%);
+  box-shadow: 0 18px 36px -24px rgba(4, 26, 21, 0.72);
+}
+.wiz-shell.theme-experienced .wiz-back-dash-btn {
+  background: linear-gradient(135deg, #041A15, #065F46) !important;
+  color: #fff !important;
+}
+.app.theme-experienced .cr-primary {
+  background: linear-gradient(135deg, #6EE7B7 0%, #10B981 100%);
+  color: #041A15;
+}
+.app.theme-experienced .cr-practice-q span { background: #065F46; }
+.app.theme-experienced .cr-tab.on { color: #052E24; }

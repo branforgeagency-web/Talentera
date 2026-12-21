@@ -158,7 +158,7 @@ router.post(
         return res.status(400).json({ message: "OTP verification is required before creating your student account." });
       }
 
-      await verifyWidgetAccessToken(accessToken);
+      await verifyWidgetAccessToken(accessToken, { email: cleanEmail });
 
       const findCandOr = [
         { email: cleanEmail },

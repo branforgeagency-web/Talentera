@@ -80,6 +80,7 @@ function forJob(setup, jobId) {
 function setStage(app, stage) {
   const h = ensureHiring(app);
   h.stage = stage;
+  h.stageAt = new Date().toISOString(); // when the candidate entered this stage (the stuck-candidate reminder reads it)
   if (STAGE_TO_STATUS[stage]) app.status = STAGE_TO_STATUS[stage];
   app.markModified("hiring");
 }

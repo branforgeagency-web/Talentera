@@ -5,6 +5,7 @@ import { startOtpWidget } from "../utils/msg91Widget.js";
 import api from "../api/client";
 import ForgotPasswordModal from "../components/ForgotPasswordModal.jsx";
 import PasswordField from "../components/PasswordField.jsx";
+import AuthAside from "../components/AuthAside.jsx";
 import { dashboardPathFor } from "../utils/candidateType.js";
 
 export default function Register() {
@@ -116,17 +117,21 @@ export default function Register() {
     setShowFp(true);
   };
 
+  const isExpReg = !inviteToken && candidateType === "experienced";
   return (
-    <div
+    <div className="tl-auth"
       style={{
         minHeight: "100vh",
-        background: "linear-gradient(135deg, #06152A 0%, #0A1F3D 60%, #152A4A 100%)",
+        background: isExpReg
+          ? "linear-gradient(135deg, #041A15 0%, #073229 58%, #0D4D3F 100%)"
+          : "linear-gradient(135deg, #0E296B 0%, #1741A8 56%, #0369A1 100%)",
         display: "flex",
         alignItems: "center",
         justifyContent: "center",
         padding: "24px",
         position: "relative",
-        overflow: "hidden"
+        overflow: "hidden",
+        transition: "background 0.25s ease",
       }}
     >
       <div style={{ position: "absolute", top: 24, left: 24, zIndex: 20 }}>
@@ -151,6 +156,8 @@ export default function Register() {
         </Link>
       </div>
 
+      <AuthAside />
+
       {/* Background Orbs */}
       <div
         style={{
@@ -160,7 +167,9 @@ export default function Register() {
           width: 380,
           height: 380,
           borderRadius: "50%",
-          background: "radial-gradient(circle, rgba(229,168,46,0.2) 0%, transparent 60%)",
+          background: isExpReg
+            ? "radial-gradient(circle, rgba(52,211,153,0.24) 0%, transparent 60%)"
+            : "radial-gradient(circle, rgba(251,191,36,0.24) 0%, transparent 60%)",
           pointerEvents: "none"
         }}
       />
@@ -172,21 +181,27 @@ export default function Register() {
           width: 460,
           height: 460,
           borderRadius: "50%",
-          background: "radial-gradient(circle, rgba(14,165,233,0.15) 0%, transparent 60%)",
+          background: isExpReg
+            ? "radial-gradient(circle, rgba(16,185,129,0.2) 0%, transparent 60%)"
+            : "radial-gradient(circle, rgba(56,189,248,0.22) 0%, transparent 60%)",
           pointerEvents: "none"
         }}
       />
 
       {/* Main Centered Auth Modal Card */}
-      <div
+      <div className="tl-auth-card"
         style={{
-          background: "linear-gradient(135deg, #0A1F3D 0%, #1A2F4D 100%)",
-          border: "1px solid rgba(255,255,255,0.12)",
+          background: isExpReg
+            ? "linear-gradient(135deg, #062820 0%, #0B4437 100%)"
+            : "linear-gradient(135deg, #0E296B 0%, #163C8C 100%)",
+          border: isExpReg
+            ? "1px solid rgba(110,231,183,0.25)"
+            : "1px solid rgba(147,197,253,0.25)",
           borderRadius: 20,
           padding: "40px 36px",
           maxWidth: 440,
           width: "100%",
-          boxShadow: "0 20px 60px rgba(0,0,0,0.5)",
+          boxShadow: "0 20px 60px rgba(0,0,0,0.45)",
           position: "relative",
           zIndex: 5,
           textAlign: "left"
@@ -496,6 +511,8 @@ export default function Register() {
                   { key: "experienced", title: "Experienced", sub: "Experienced in RCM domain" }
                 ].map((opt) => {
                   const selected = candidateType === opt.key;
+                  const accent = opt.key === "experienced" ? "#34D399" : "#FBBF24";
+                  const tint = opt.key === "experienced" ? "rgba(16,185,129,0.18)" : "rgba(251,191,36,0.16)";
                   return (
                     <div
                       key={opt.key}
@@ -510,20 +527,20 @@ export default function Register() {
                         textAlign: "center",
                         cursor: "pointer",
                         borderRadius: 10,
-                        border: selected ? "1.5px solid #E5A82E" : "1px solid rgba(255,255,255,0.12)",
-                        background: selected ? "rgba(229,168,46,0.14)" : "rgba(0,0,0,0.3)",
+                        border: selected ? `1.5px solid ${accent}` : "1px solid rgba(255,255,255,0.14)",
+                        background: selected ? tint : "rgba(0,0,0,0.28)",
                         transition: "all 0.2s"
                       }}
                     >
-                      <div style={{ fontWeight: 800, fontSize: 14, color: selected ? "#E5A82E" : "#FAF7F0" }}>
+                      <div style={{ fontWeight: 800, fontSize: 14, color: selected ? accent : "#FAF7F0" }}>
                         {selected ? "✓ " : ""}{opt.title}
                       </div>
-                      <div style={{ fontSize: 11, color: "rgba(255,255,255,0.5)", marginTop: 3 }}>{opt.sub}</div>
+                      <div style={{ fontSize: 11, color: "rgba(255,255,255,0.62)", marginTop: 3 }}>{opt.sub}</div>
                     </div>
                   );
                 })}
               </div>
-              <div style={{ fontSize: 11, color: "rgba(255,255,255,0.4)", marginTop: 6 }}>
+              <div style={{ fontSize: 11, color: "rgba(255,255,255,0.48)", marginTop: 6 }}>
                 This decides your dashboard and verification steps. It can't be changed later.
               </div>
             </div>
@@ -536,8 +553,10 @@ export default function Register() {
             style={{
               width: "100%",
               padding: 14,
-              background: "#E5A82E",
-              color: "#0A1F3D",
+              background: isExpReg
+                ? "linear-gradient(135deg, #6EE7B7 0%, #10B981 100%)"
+                : "linear-gradient(135deg, #FDE047 0%, #F59E0B 100%)",
+              color: isExpReg ? "#041A15" : "#0E296B",
               border: "none",
               borderRadius: 10,
               fontWeight: 800,

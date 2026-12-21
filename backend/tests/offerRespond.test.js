@@ -11,6 +11,8 @@ jest.mock("../models/Job");
 jest.mock("../models/HiringExam");
 jest.mock("../models/HiringSetup");
 jest.mock("../models/Notification");
+jest.mock("../models/CompanyUser");
+jest.mock("../utils/runnerUps", () => ({ findRunnerUps: jest.fn(async () => [{ name: "Meena", score: 88 }]), summary: (l) => l.map((r) => `${r.name} (${r.score}%)`).join(", ") }));
 jest.mock("../utils/email", () => ({ sendTransactionalEmail: jest.fn().mockResolvedValue({}), wrapEmailTemplate: (t, b) => b }));
 jest.mock("../utils/logger", () => ({ info: jest.fn(), warn: jest.fn(), error: jest.fn(), debug: jest.fn() }));
 
@@ -56,4 +58,22 @@ test("cannot respond twice", async () => {
   const res = await respond(true);
   expect(res.status).toBe(400);
   expect(Notification.create).not.toHaveBeenCalled();
+});
+
+test("an expired offer says so, instead of the generic no-open-offer message", async () => {
+  Application.findOne = jest.fn().mockReturnValue({ populate: async () => mkApp("expired") });
+  const res = await respond(true);
+  expect(res.status).toBe(400);
+  expect(res.body.message).toMatch(/expired/i);
+});
+
+test("declining tells the company who the next-best candidates are", async () => {
+  const CompanyUser = require("../models/CompanyUser");
+  CompanyUser.find = jest.fn().mockReturnValue({ select: () => ({ lean: async () => [] }) });
+  const doc = mkApp();
+  Application.findOne = jest.fn().mockReturnValue({ populate: async () => doc });
+  const res = await respond(false);
+  expect(res.status).toBe(200);
+  expect(doc.hiring.offer.status).toBe("declined");
+  expect(Notification.create).toHaveBeenCalledWith(expect.objectContaining({ recipientType: "company", message: expect.stringContaining("Meena (88%)") }));
 });

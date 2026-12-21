@@ -139,7 +139,7 @@ export default function WizardSidebar({
 
       {registration && (
         <div className="wiz-reg-note">
-          Finish these 3 stages and you land on <b>My Dashboard</b>. Career Readiness, your Resume and Jobs are waiting there.
+          Finish these 3 stages and you land on <b>My Dashboard</b>. Each stage adds the points shown beside it to your verification score. Career Readiness, your Resume and Jobs are waiting there.
         </div>
       )}
 

@@ -1,5 +1,6 @@
 import Icon from "../components/Icon.jsx";
 import React, { useState, useEffect, useRef, useCallback } from 'react';
+import { MobileNavButton, MobileNavBackdrop, useCloseOnDesktop } from '../components/MobileNav.jsx';
 import WorkLocationField from '../components/WorkLocationField.jsx';
 import EmploymentFeedback from '../components/EmploymentFeedback.jsx';
 import EmploymentManage from '../components/EmploymentManage.jsx';
@@ -323,6 +324,8 @@ export default function ExperiencedDashboard({ profile: propProfile, onEditStage
   const variant = 'experienced';
   const V = DASHBOARD_VARIANTS[variant];
   const [academyTestsPending, setAcademyTestsPending] = useState(0);
+  const [mobNav, setMobNav] = useState(false); // phone: sidebar drawer
+  useCloseOnDesktop(mobNav, setMobNav);
   const [showAcademyProfile, setShowAcademyProfile] = useState(false);
   const [passportData, setPassportData] = useState(null);
   const [workExpStage, setWorkExpStage] = useState(3); // which Work Experience tab opens first
@@ -941,7 +944,7 @@ export default function ExperiencedDashboard({ profile: propProfile, onEditStage
   };
 
   return (
-    <div className="app">
+    <div className="app theme-experienced">
       {showAcademyProfile && profile?.stage2?.academyId && (
         <AcademyProfileModal academyId={profile.stage2.academyId} onClose={() => setShowAcademyProfile(false)} />
       )}
@@ -955,6 +958,7 @@ export default function ExperiencedDashboard({ profile: propProfile, onEditStage
 
       {/* TOPBAR */}
       <div className="topbar">
+        <MobileNavButton open={mobNav} setOpen={setMobNav} />
         <div className="brand-nav" onClick={() => setActiveTab('dashboard')} title="Talentera Candidate Portal" style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
           <div style={{ background: '#FFFFFF', padding: '4px 10px', borderRadius: '8px', display: 'flex', alignItems: 'center', boxShadow: '0 2px 6px rgba(0,0,0,0.18)' }}>
             <img
@@ -1077,7 +1081,7 @@ export default function ExperiencedDashboard({ profile: propProfile, onEditStage
       {/* MAIN LAYOUT */}
       <div className="layout">
         {/* SIDEBAR */}
-        <aside className="sidebar" ref={sidebarRef}>
+        <aside className="sidebar mnav-aside" data-open={mobNav ? "true" : "false"} onClick={() => setMobNav(false)} ref={sidebarRef}>
           {/* Quick Launch Initial Registration Banner */}
           <div
             className="sb-stage-wizard-banner"
@@ -1198,6 +1202,7 @@ export default function ExperiencedDashboard({ profile: propProfile, onEditStage
             </div>
           </div>
         </aside>
+        <MobileNavBackdrop setOpen={setMobNav} />
 
         {/* MAIN CONTENT */}
         <main className="main">

@@ -213,6 +213,13 @@ function knownBranchRegion(loc) {
   return Object.keys(KNOWN_BRANCH_LOCATIONS).find((st) => KNOWN_BRANCH_LOCATIONS[st].some((n) => n.toLowerCase() === t)) || "";
 }
 
+// Case / spacing-insensitive key, so "Thoughtflows Medical Coding Academy" and "ThoughtFlows medical coding academy" are one entry.
+const normName = (n) => String(n || "").trim().replace(/\s+/g, " ").toLowerCase();
+const dedupeNames = (list) => {
+  const seen = new Set();
+  return list.filter((n) => { const k = normName(n); if (!k || seen.has(k)) return false; seen.add(k); return true; });
+};
+
 export default function Stage2Training({ stage, existingData = {}, candidate = {}, onSaved }) {
   const toast = useToast();
 
@@ -388,8 +395,29 @@ export default function Stage2Training({ stage, existingData = {}, candidate = {
     return ACADEMY_REGIONS.filter((r) => r.name.toLowerCase().includes(q));
   }, [regionSearch]);
 
+  // Every directory location (city / branch) an academy name is listed under
+  const locationsByAcademy = useMemo(() => {
+    const map = {};
+    Object.entries(ACADEMIES_BY_LOCATION).forEach(([loc, names]) => {
+      (names || []).forEach((n) => {
+        const k = normName(n);
+        if (!k) return;
+        if (!map[k]) map[k] = [];
+        if (!map[k].includes(loc)) map[k].push(loc);
+      });
+    });
+    return map;
+  }, []);
+  const locationsForAcademyName = (name) => locationsByAcademy[normName(name)] || [];
+
   const filteredLocations = useMemo(() => {
     const q = locationSearch.trim().toLowerCase();
+    // An academy name is already chosen and it runs in several places: offer only those places.
+    const ownLocs = academyName ? (locationsByAcademy[normName(academyName)] || []) : [];
+    if (ownLocs.length > 1) {
+      const own = ownLocs.map((name) => ({ name, count: (ACADEMY_LOCATIONS.find((l) => l.name === name)?.count) || 0 }));
+      return q ? own.filter((l) => l.name.toLowerCase().includes(q)) : own;
+    }
     // No region picked yet (Location is now chosen before Region): offer every directory location.
     if (!academyRegion) {
       const all = ACADEMY_LOCATIONS.map((l) => ({ name: l.name, count: l.count || 0 }));
@@ -424,7 +452,8 @@ export default function Stage2Training({ stage, existingData = {}, candidate = {
     });
     if (!q) return list;
     return list.filter((l) => l.name.toLowerCase().includes(q));
-  }, [locationsForRegion, locationSearch, academyRegion, registeredAcademies]);
+  }, [locationsForRegion, locationSearch, academyRegion, registeredAcademies, academyName, locationsByAcademy]);
+
 
   // Academies available for the selected location (real directory + any backend-registered academies)
   const academiesForLocation = useMemo(() => {
@@ -440,14 +469,14 @@ export default function Stage2Training({ stage, existingData = {}, candidate = {
       base = [...base, ...stateLevel.filter((n) => !base.some((b) => b.toLowerCase() === n.toLowerCase()))];
     }
     const registeredNames = registeredAcademies.map((a) => a.name).filter((n) => n && !base.includes(n));
-    return [...base, ...registeredNames];
+    return dedupeNames([...base, ...registeredNames]);
   }, [academyLocation, academyRegion, registeredAcademies]);
 
   // Academy Name now comes first: with no location chosen yet, search every academy in the directory.
   const allAcademyNames = useMemo(() => {
     const names = Object.values(ACADEMIES_BY_LOCATION).flat();
     const registered = registeredAcademies.map((a) => a.name).filter(Boolean);
-    return [...new Set([...names, ...registered])].sort((a, b) => a.localeCompare(b));
+    return dedupeNames([...names, ...registered].sort((a, b) => a.localeCompare(b)));
   }, [registeredAcademies]);
 
   const filteredAcademyNames = useMemo(() => {
@@ -553,19 +582,25 @@ export default function Stage2Training({ stage, existingData = {}, candidate = {
     // Picking a location fills in its state / region, and keeps the academy name only if it belongs there
     const st = ACADEMY_STATE_BY_LOCATION[value];
     if (st) setAcademyRegion(st);
-    const list = ACADEMIES_BY_LOCATION[value] || [];
-    if (!list.some((n) => n.toLowerCase() === String(academyName).toLowerCase())) setAcademyName("");
+    // The academy name is picked first and is kept: choosing its location never wipes it.
   }
 
-  // Picking an academy name first auto-fills its location / branch and region / state
+  // Picking an academy name first: if it runs in one place, location and state fill in; if it runs in several,
+  // the location list narrows to those places so the right branch can be chosen.
   function handleAcademyNameSelect(name) {
     setAcademyName(name);
-    if (academyLocation) return;
-    const key = Object.keys(ACADEMIES_BY_LOCATION).find((k) => (ACADEMIES_BY_LOCATION[k] || []).some((n) => n.toLowerCase() === name.toLowerCase()));
-    if (key) {
-      setLocationOtherMode(false);
-      setAcademyLocation(key);
-      setAcademyRegion(ACADEMY_STATE_BY_LOCATION[key] || academyRegion || "");
+    const locs = locationsForAcademyName(name);
+    if (!locs.length) return; // registered / hand-typed academy: leave the location as it is
+    if (academyLocation && locs.some((k) => normName(k) === normName(academyLocation))) return;
+    setLocationOtherMode(false);
+    setLocationManual(false);
+    if (locs.length === 1) {
+      setAcademyLocation(locs[0]);
+      setAcademyRegion(ACADEMY_STATE_BY_LOCATION[locs[0]] || academyRegion || "");
+    } else {
+      setAcademyLocation("");
+      const states = [...new Set(locs.map((k) => ACADEMY_STATE_BY_LOCATION[k]).filter(Boolean))];
+      setAcademyRegion(states.length === 1 ? states[0] : "");
     }
   }
 
@@ -2378,7 +2413,7 @@ export default function Stage2Training({ stage, existingData = {}, candidate = {
                         {locationManual && !locationOtherMode && (
                           <button
                             type="button"
-                            onClick={() => { setLocationManual(false); setAcademyLocation(""); setAcademyName(""); }}
+                            onClick={() => { setLocationManual(false); setAcademyLocation(""); }}
                             style={{ fontSize: 12, color: "var(--gold)", background: "none", border: "none", cursor: "pointer", padding: "4px 0 0", fontWeight: 700 }}
                           >
                             ← Back to location list
@@ -2416,7 +2451,6 @@ export default function Stage2Training({ stage, existingData = {}, candidate = {
                               <div
                                 onMouseDown={() => {
                                   setAcademyLocation(locationSearch.trim());
-                                  setAcademyName("");
                                   setLocationManual(true);
                                   setLocationDropdownOpen(false);
                                   setLocationSearch("");
@@ -2444,7 +2478,6 @@ export default function Stage2Training({ stage, existingData = {}, candidate = {
                               onMouseDown={() => {
                                 setLocationManual(true);
                                 setAcademyLocation("");
-                                setAcademyName("");
                                 setLocationDropdownOpen(false);
                                 setLocationSearch("");
                               }}
@@ -2459,7 +2492,9 @@ export default function Stage2Training({ stage, existingData = {}, candidate = {
                     <div className="s2-helper">
                       {locationOtherMode || locationManual
                         ? "Type your academy's branch / location (e.g. city, state)."
-                        : "Filled automatically from your academy; change it if your branch differs."}
+                        : (academyName && locationsForAcademyName(academyName).length > 1 && !academyLocation)
+                          ? `${academyName} runs in ${locationsForAcademyName(academyName).length} places. Pick your branch.`
+                          : "Filled automatically from your academy; change it if your branch differs."}
                     </div>
                   </div>
 
@@ -2515,6 +2550,19 @@ export default function Stage2Training({ stage, existingData = {}, candidate = {
                                 {`No academies match "${academyNameSearch}"`}
                               </div>
                             )}
+                            {academyNameSearch.trim().length > 1 && !filteredAcademyNames.some((n) => normName(n) === normName(academyNameSearch)) && (
+                              <div
+                                onMouseDown={() => {
+                                  setAcademyName(academyNameSearch.trim().replace(/\s+/g, " "));
+                                  if (formErrors.academyName) setFormErrors((prev) => ({ ...prev, academyName: "" }));
+                                  setAcademyNameDropdownOpen(false);
+                                  setAcademyNameSearch("");
+                                }}
+                                style={{ padding: "10px 14px", cursor: "pointer", background: "#EFF6FF", color: "#1D4ED8", fontWeight: 700, fontSize: 13, borderBottom: "1px solid #DBEAFE" }}
+                              >
+                                {`Use "${academyNameSearch.trim()}" as my academy name (not in list)`}
+                              </div>
+                            )}
                             {filteredAcademyNames.map((name) => (
                               <div
                                 key={name}
@@ -2524,9 +2572,10 @@ export default function Stage2Training({ stage, existingData = {}, candidate = {
                                   setAcademyNameDropdownOpen(false);
                                   setAcademyNameSearch("");
                                 }}
-                                style={{ padding: "10px 14px", cursor: "pointer", background: academyName === name ? "#FDF6E4" : "transparent", fontWeight: academyName === name ? 700 : 400 }}
+                                style={{ padding: "10px 14px", cursor: "pointer", display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, background: normName(academyName) === normName(name) ? "#FDF6E4" : "transparent", fontWeight: normName(academyName) === normName(name) ? 700 : 400 }}
                               >
-                                {name}
+                                <span>{name}</span>
+                                {(() => { const l = locationsForAcademyName(name); return l.length ? <span style={{ fontSize: 11, color: "#94A3B8", whiteSpace: "nowrap" }}>{l.length === 1 ? l[0] : `${l.length} locations`}</span> : null; })()}
                               </div>
                             ))}
                           </div>
@@ -3199,9 +3248,9 @@ export default function Stage2Training({ stage, existingData = {}, candidate = {
           <div className="s2-sticky-bar">
             <div className="s2-sticky-progress">
               <div className="s2-stick-bar-inner">
-                <div className="s2-stick-bar-fill"></div>
+                <div className="s2-stick-bar-fill" style={{ width: `${Math.round(([1, 2, 3].filter((n) => (candidate?.completedStages || []).includes(n)).length / 3) * 100)}%` }}></div>
               </div>
-              <div><b>25 / 100</b> · Stage 02 in progress</div>
+              <div>{(() => { const d = [1, 2, 3].filter((n) => (candidate?.completedStages || []).includes(n)).length; return <><b>{d} / 3 stages</b> · Stage 02 in progress</>; })()}</div>
             </div>
             <div className="s2-sticky-actions" style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
               <button

@@ -643,7 +643,7 @@ router.post("/register", authLimiter, async (req, res) => {
   }
 
   try {
-    await verifyWidgetAccessToken(accessToken);
+    await verifyWidgetAccessToken(accessToken, { email });
   } catch (err) {
     if (["OTP_TOKEN_MISSING", "OTP_VERIFY_FAILED"].includes(err.code)) {
       return res.status(400).json({ message: err.message });
@@ -792,7 +792,7 @@ router.post("/login", authLimiter, async (req, res) => {
   }
 
   try {
-    await verifyWidgetAccessToken(accessToken);
+    await verifyWidgetAccessToken(accessToken, { email });
   } catch (err) {
     if (["OTP_TOKEN_MISSING", "OTP_VERIFY_FAILED"].includes(err.code)) {
       return res.status(400).json({ message: err.message });

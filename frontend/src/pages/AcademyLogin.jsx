@@ -6,6 +6,7 @@ import { safeJson } from "../utils/safeJson.js";
 
 import Icon from "../components/Icon.jsx";
 import PasswordField from "../components/PasswordField.jsx";
+import AuthAside from "../components/AuthAside.jsx";
 export default function AcademyLogin() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
@@ -139,10 +140,10 @@ export default function AcademyLogin() {
   };
 
   return (
-    <div
+    <div className="tl-auth"
       style={{
         minHeight: "100vh",
-        background: "linear-gradient(135deg, #06152A 0%, #0A1F3D 60%, #152A4A 100%)",
+        background: "linear-gradient(135deg, #16103B 0%, #24195E 58%, #31217B 100%)",
         display: "flex",
         alignItems: "center",
         justifyContent: "center",
@@ -183,7 +184,7 @@ export default function AcademyLogin() {
           width: 380,
           height: 380,
           borderRadius: "50%",
-          background: "radial-gradient(circle, rgba(229,168,46,0.2) 0%, transparent 60%)",
+          background: "radial-gradient(circle, rgba(167,139,250,0.26) 0%, transparent 60%)",
           pointerEvents: "none",
         }}
       />
@@ -195,21 +196,23 @@ export default function AcademyLogin() {
           width: 460,
           height: 460,
           borderRadius: "50%",
-          background: "radial-gradient(circle, rgba(14,165,233,0.15) 0%, transparent 60%)",
+          background: "radial-gradient(circle, rgba(16,185,129,0.16) 0%, transparent 60%)",
           pointerEvents: "none",
         }}
       />
 
+      <AuthAside />
+
       {/* Main Centered Auth Modal Card */}
-      <div
+      <div className="tl-auth-card"
         style={{
-          background: "linear-gradient(135deg, #0A1F3D 0%, #1A2F4D 100%)",
-          border: "1px solid rgba(255,255,255,0.12)",
+          background: "linear-gradient(135deg, #1E1552 0%, #2B1E6E 100%)",
+          border: "1px solid rgba(196,181,253,0.22)",
           borderRadius: 20,
           padding: "40px 36px",
           maxWidth: 440,
           width: "100%",
-          boxShadow: "0 20px 60px rgba(0,0,0,0.5)",
+          boxShadow: "0 20px 60px rgba(22,16,59,0.55)",
           position: "relative",
           zIndex: 5,
           textAlign: "left",
@@ -219,7 +222,7 @@ export default function AcademyLogin() {
         <div style={{ textAlign: "center", marginBottom: 20 }}>
           <div
             style={{
-              color: "#E5A82E",
+              color: "#C4B5FD",
               fontSize: 18,
               fontWeight: 800,
               letterSpacing: "0.06em",
@@ -277,7 +280,7 @@ export default function AcademyLogin() {
               fontWeight: 700,
               fontSize: 14,
               color: authMode === "login" ? "#FAF7F0" : "rgba(255,255,255,0.55)",
-              background: authMode === "login" ? "#1A2F4D" : "transparent",
+              background: authMode === "login" ? "#4338CA" : "transparent",
               transition: "all 0.2s",
             }}
           >
@@ -297,7 +300,7 @@ export default function AcademyLogin() {
               fontWeight: 700,
               fontSize: 14,
               color: authMode === "signup" ? "#FAF7F0" : "rgba(255,255,255,0.55)",
-              background: authMode === "signup" ? "#1A2F4D" : "transparent",
+              background: authMode === "signup" ? "#4338CA" : "transparent",
               transition: "all 0.2s",
             }}
           >
@@ -476,8 +479,8 @@ export default function AcademyLogin() {
             style={{
               width: "100%",
               padding: 14,
-              background: "#E5A82E",
-              color: "#0A1F3D",
+              background: "linear-gradient(135deg, #C4B5FD 0%, #8B5CF6 100%)",
+              color: "#16103B",
               border: "none",
               borderRadius: 10,
               fontWeight: 800,
@@ -514,9 +517,9 @@ export default function AcademyLogin() {
           style={{
             width: "100%",
             padding: "13px",
-            background: "rgba(229,168,46,0.12)",
-            color: "#E5A82E",
-            border: "1.5px dashed #E5A82E",
+            background: "rgba(167,139,250,0.14)",
+            color: "#C4B5FD",
+            border: "1.5px dashed #A78BFA",
             borderRadius: 10,
             fontWeight: 800,
             fontSize: 13,

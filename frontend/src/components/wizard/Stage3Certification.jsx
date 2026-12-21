@@ -2838,9 +2838,9 @@ export default function Stage3Certification({ stage, existingData = {}, candidat
           <div className="s3-sticky-bar">
             <div className="s3-sticky-progress">
               <div className="s3-stick-bar-inner">
-                <div className="s3-stick-bar-fill"></div>
+                <div className="s3-stick-bar-fill" style={{ width: `${Math.round(([1, 2, 3].filter((n) => (candidate?.completedStages || []).includes(n)).length / 3) * 100)}%` }}></div>
               </div>
-              <div><b>50 / 100</b> · Stage 03 in progress</div>
+              <div>{(() => { const d = [1, 2, 3].filter((n) => (candidate?.completedStages || []).includes(n)).length; return <><b>{d} / 3 stages</b> · Stage 03 in progress</>; })()}</div>
             </div>
             <div className="s3-sticky-actions" style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
               <button

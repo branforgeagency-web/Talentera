@@ -83,7 +83,7 @@ export default function AllCandidates() {
   useEffect(() => { const t = setTimeout(load, 250); return () => clearTimeout(t); }, [load]);
   const set = (k) => (e) => setF((x) => ({ ...x, [k]: e.target.value }));
   const sel = (k, name, opts) => <select value={f[k]} onChange={set(k)} style={inputStyle}><option value="">{name}</option>{(opts || []).map((o) => <option key={o} value={o}>{o}</option>)}</select>;
-  const list = d?.candidates || [];
+  const list = Array.isArray(d?.candidates) ? d.candidates : [];
   const stats = [
     ["Total candidates", d?.total ?? 0, "#0A1F3D"],
     ["Showing now", list.length, "#1D4ED8"],
@@ -99,11 +99,11 @@ export default function AllCandidates() {
       <div className="ac-bar">
         <div className="ac-search"><Icon name="search" size={17} style={{ color: "#94A3B8" }} /><input value={f.q} onChange={set("q")} placeholder="Search by name, Candidate ID, mobile or email" /></div>
         <div className="ac-filters">
-          {sel("academy", "All academies", d?.facets.academy)}
-          {sel("branch", "All branches", d?.facets.branch)}
-          {sel("experience", "Any experience", d?.facets.experience)}
+          {sel("academy", "All academies", d?.facets?.academy)}
+          {sel("branch", "All branches", d?.facets?.branch)}
+          {sel("experience", "Any experience", d?.facets?.experience)}
           <select value={f.verified} onChange={set("verified")} style={inputStyle}><option value="">Any verification</option><option value="yes">Verified</option><option value="no">Not verified</option></select>
-          {sel("city", "All locations", d?.facets.city)}
+          {sel("city", "All locations", d?.facets?.city)}
           {filtered && <button type="button" className="ac-clear" onClick={() => setF({ q: "", academy: "", branch: "", experience: "", verified: "", city: "" })}><Icon name="x" size={13} /> Clear filters</button>}
         </div>
       </div>

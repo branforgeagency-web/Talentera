@@ -602,7 +602,7 @@ export default function CandidateHiringSection({ triggerToast, onChanged, profil
                 <div style={{ fontSize: 13, color: "#14532D", marginTop: 4 }}>{it.offer.role} · <strong>{it.offer.ctc} LPA</strong> · joining {fmtDay(it.offer.joinDate)} · probation {it.offer.probationMonths} month{it.offer.probationMonths === 1 ? "" : "s"}</div>
                 {it.offer.status === "sent" ? (
                   <div style={{ display: "flex", gap: 8, marginTop: 10 }}><Btn kind="navy" onClick={() => viewLetter(it.id)}>View offer letter</Btn><Btn kind="green" onClick={() => respond(it.id, true)}>Accept offer</Btn><Btn kind="red" onClick={() => respond(it.id, false)}>Decline</Btn></div>
-                ) : <div style={{ marginTop: 8, display: "flex", gap: 8, alignItems: "center" }}><Btn small kind="navy" onClick={() => viewLetter(it.id)}>View offer letter</Btn><Pill bg={it.offer.status === "accepted" ? "#DCFCE7" : "#FEE2E2"} color={it.offer.status === "accepted" ? "#166534" : "#B91C1C"}>You {it.offer.status} this offer</Pill></div>}
+                ) : <div style={{ marginTop: 8, display: "flex", gap: 8, alignItems: "center" }}><Btn small kind="navy" onClick={() => viewLetter(it.id)}>View offer letter</Btn><Pill bg={it.offer.status === "accepted" ? "#DCFCE7" : "#FEE2E2"} color={it.offer.status === "accepted" ? "#166534" : "#B91C1C"}>{it.offer.status === "expired" ? "This offer has expired" : `You ${it.offer.status} this offer`}</Pill></div>}
               </div>
             )}
 

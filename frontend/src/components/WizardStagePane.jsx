@@ -25,6 +25,7 @@ export default function WizardStagePane({ stage, isDone, children, onPrev, prevN
           <div style={{ marginBottom: 14 }}>
             <button
               type="button"
+              className="wiz-back-dash-btn"
               onClick={onBackToDashboard}
               style={{
                 background: "#0A1F3D",
