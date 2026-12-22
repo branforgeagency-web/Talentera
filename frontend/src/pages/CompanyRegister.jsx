@@ -1,4 +1,4 @@
-import DemoOnly from "../components/DemoOnly.jsx";
+import DemoOnly, { demoOn } from "../components/DemoOnly.jsx";
 import React, { useState, useEffect } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { useCompanyAuth } from "../context/CompanyAuthContext.jsx";
@@ -74,6 +74,12 @@ export default function CompanyRegister() {
   const [regCompany, setRegCompany] = useState("");
   const [regEmail, setRegEmail] = useState("");
   const [otpToken, setOtpToken] = useState(null);
+  const [testingBypass, setTestingBypass] = useState(false);
+  useEffect(() => {
+    let live = true;
+    demoOn().then((v) => live && setTestingBypass(v));
+    return () => { live = false; };
+  }, []);
 
   // Step 2: Password
   const [password, setPassword] = useState("");
@@ -198,6 +204,12 @@ export default function CompanyRegister() {
 
     if (!regEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(regEmail)) {
       setError("Please enter a valid work email address.");
+      return;
+    }
+
+    if (testingBypass) {
+      setOtpToken(null);
+      setStep(2);
       return;
     }
 
@@ -498,7 +510,7 @@ export default function CompanyRegister() {
                   </div>
 
                   <button type="submit" className="cauth-btn" disabled={submitting}>
-                    {submitting ? "Sending OTP…" : "Send OTP →"}
+                    {submitting ? "Sending OTP…" : testingBypass ? "Continue →" : "Send OTP →"}
                   </button>
 
                   <div style={{ textAlign: "center", marginTop: 18, fontSize: 13, color: "#64748B" }}>
@@ -519,7 +531,7 @@ export default function CompanyRegister() {
                   <div className="cauth-step-eyebrow">STEP 2 OF 3 · SECURITY</div>
                   <h2 className="cauth-form-title">Set account password</h2>
                   <p className="cauth-form-sub">
-                    Work email verified! Create a secure password for{" "}
+                    {otpToken ? "Work email verified!" : "Testing mode — email OTP bypassed."} Create a secure password for{" "}
                     <strong style={{ color: "var(--navy)" }}>{regCompany}</strong>.
                   </p>
 
@@ -556,13 +568,13 @@ export default function CompanyRegister() {
                       <span style={{ color: "#16A34A", fontSize: 16, fontWeight: 800 }}>✓</span>
                       <div>
                         <div style={{ fontSize: 11, fontWeight: 700, color: "#166534", textTransform: "uppercase" }}>
-                          Verified Work Email
+                          {otpToken ? "Verified Work Email" : "Work Email"}
                         </div>
                         <div style={{ fontSize: 13, color: "#15803D", fontWeight: 700 }}>{regEmail}</div>
                       </div>
                     </div>
                     <span style={{ fontSize: 11, background: "#DCFCE7", color: "#15803D", padding: "3px 8px", borderRadius: 6, fontWeight: 700 }}>
-                      OTP Verified
+                      {otpToken ? "OTP Verified" : "Testing Mode"}
                     </span>
                   </div>
 

@@ -1,8 +1,9 @@
 import TimeEstimate from "../components/TimeEstimate.jsx";
 import { REGISTRATION_TIMINGS } from "../data/registrationTimings.js";
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useToast } from "../components/Toast.jsx";
+import { demoOn } from "../components/DemoOnly.jsx";
 import CollegePicker from "../components/CollegePicker.jsx";
 
 const COLLEGE_TYPES = [
@@ -60,6 +61,12 @@ export default function CollegeRegister() {
   });
   const [otpSent, setOtpSent] = useState(false);
   const [sendingOtp, setSendingOtp] = useState(false);
+  const [testingBypass, setTestingBypass] = useState(false);
+  useEffect(() => {
+    let live = true;
+    demoOn().then((v) => live && setTestingBypass(v));
+    return () => { live = false; };
+  }, []);
 
   async function handleSendOtp() {
     setError("");
@@ -93,7 +100,7 @@ export default function CollegeRegister() {
     if (!formData.name.trim()) return setError("Enter your college name.");
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(formData.placementOfficerEmail.trim())) return setError("Enter a valid placement email.");
     if (formData.placementOfficerMobile.replace(/\D/g, "").length !== 10) return setError("Enter your 10-digit mobile number.");
-    if (!otpSent || !/^\d{6}$/.test(formData.otp.trim())) return setError("Click Send OTP and enter the 6-digit code sent to your email.");
+    if (!testingBypass && (!otpSent || !/^\d{6}$/.test(formData.otp.trim()))) return setError("Click Send OTP and enter the 6-digit code sent to your email.");
     if (formData.password.length < 6) return setError("Password must be at least 6 characters.");
 
     setLoading(true);
@@ -360,19 +367,21 @@ export default function CollegeRegister() {
                 />
               </div>
               <div>
-                <label style={labelStyle}>Email OTP <span style={{ color: "#F87171" }}>*</span></label>
+                <label style={labelStyle}>
+                  Email OTP {testingBypass ? <span style={{ color: "#93C5FD", fontWeight: 600, fontSize: 10 }}>(Optional · Testing)</span> : <span style={{ color: "#F87171" }}>*</span>}
+                </label>
                 <input
                   type="text"
                   name="college-email-otp"
                   inputMode="numeric"
                   autoComplete="one-time-code"
                   maxLength={6}
-                  required
-                  disabled={!otpSent}
+                  required={!testingBypass}
+                  disabled={!testingBypass && !otpSent}
                   value={formData.otp}
                   onChange={(e) => updateField("otp", e.target.value.replace(/\D/g, "").slice(0, 6))}
-                  placeholder={otpSent ? "6-digit code" : "Click Send OTP first"}
-                  style={{ ...inputStyle, opacity: otpSent ? 1 : 0.6 }}
+                  placeholder={testingBypass ? "Optional in testing" : otpSent ? "6-digit code" : "Click Send OTP first"}
+                  style={{ ...inputStyle, opacity: testingBypass || otpSent ? 1 : 0.6 }}
                 />
               </div>
             </div>

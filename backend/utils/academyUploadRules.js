@@ -1,8 +1,10 @@
-// TEMPORARY (testing): an academy can add students without an Aadhaar number or an email address.
-// To make both mandatory again, set ACADEMY_STRICT_UPLOAD=true on the backend and restart it. Read on every request.
+// TEMPORARY (testing): an academy can add students without an Aadhaar number or an email address,
+// and a college can enroll students without an email address.
+// To make them mandatory again, set ACADEMY_STRICT_UPLOAD=true / COLLEGE_STRICT_UPLOAD=true and restart. Read on every request.
 const crypto = require("crypto");
 
 const strictUpload = () => process.env.ACADEMY_STRICT_UPLOAD === "true";
+const strictCollegeUpload = () => process.env.COLLEGE_STRICT_UPLOAD === "true";
 
 // Accounts need a unique email, so a student added without one gets a placeholder. ".invalid" can never be a real
 // domain (RFC 2606), so nobody else can receive mail for it, and utils/email.js refuses to send to it.
@@ -17,4 +19,18 @@ const noEmailStudentQuery = ({ academyId, batch, name }) => ({
   "stage2.academyId": String(academyId), "stage2.batch": batch, "stage1.fullName": name,
 });
 
-module.exports = { strictUpload, placeholderEmail, isPlaceholderEmail, isSampleEmail, noEmailStudentQuery };
+/** Finds the student this college already enrolled without an email, so re-uploading does not duplicate them. */
+const noEmailCollegeStudentQuery = ({ collegeId, name, dob }) => ({
+  email: { $regex: `@${PLACEHOLDER_DOMAIN.replace(/\./g, "\\.")}$` },
+  collegeId, "stage1.fullName": name, "stage1.dob": dob,
+});
+
+module.exports = {
+  strictUpload,
+  strictCollegeUpload,
+  placeholderEmail,
+  isPlaceholderEmail,
+  isSampleEmail,
+  noEmailStudentQuery,
+  noEmailCollegeStudentQuery,
+};

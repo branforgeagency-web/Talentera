@@ -14,6 +14,7 @@ const Job = require("../models/Job");
 const logger = require("./logger");
 const intl = require("./internationalAlerts");
 const intern = require("./internshipAlerts");
+const jobFit = require("./jobFit");
 const { sendTransactionalEmail, wrapEmailTemplate, isBrevoConfigured } = require("./email");
 
 const APP_URL = require("./appUrl").appUrl();
@@ -44,6 +45,7 @@ function describeJob(fields = {}, company = {}) {
     urgency: f.urgency || "",
     // used only to decide who gets the email (see candidateCanSeeJob), not shown in it
     level: String(f.level || ""),
+    department: f.department || f.project || "",
     expMinNum: hasExp(f.expmin) ? Number(f.expmin) : 0,
   };
 }
@@ -52,7 +54,8 @@ function describeJob(fields = {}, company = {}) {
  * Same hiring-level rule Browse Jobs applies (routes/candidate.js GET /jobs and
  * BrowseJobsSection.jsx), so we never email someone about a job that won't be in their list:
  *  - Experienced candidates only see "Experienced only" roles (or level-less roles asking for 1+ yrs).
- *  - Freshers don't see "Experienced only" roles, nor level-less roles asking for 1+ yrs.
+ *  - Freshers don't see "Experienced only" roles, nor level-less roles asking for 1+ yrs,
+ *    nor roles outside their own domain (a Medical Billing fresher gets no coding jobs).
  */
 function candidateCanSeeJob(candidate, job) {
   const experienced =
@@ -62,6 +65,7 @@ function candidateCanSeeJob(candidate, job) {
   if (experienced) {
     return lvl.includes("experienced only") || (!lvl && job.expMinNum > 0);
   }
+  if (!jobFit.roleFits(candidate, { roletitle: job.title, department: job.department, specialty: job.specialty })) return false;
   if (lvl.includes("experienced only")) return false;
   if (lvl.includes("fresher") || lvl.includes("both")) return true;
   return !(job.expMinNum > 0);
@@ -112,7 +116,7 @@ async function sendToCandidates(jobInfo, label) {
       return;
     }
     let candidates = await Candidate.find({ jobAlertEmails: { $ne: false }, email: { $exists: true, $ne: "" } })
-      .select("email candidateType stage1.fullName stage1.preferredCities stage1.experience")
+      .select("email candidateType stage1.fullName stage1.preferredCities stage1.experience stage2.domain")
       .lean();
     const allCount = candidates.length;
     candidates = candidates.filter((c) => candidateCanSeeJob(c, jobInfo));
@@ -202,4 +206,4 @@ async function announceOnboardingJd(companyOrId) {
   }
 }
 
-module.exports = { announcePostedJob, announceOnboardingJd, describeJob, buildEmail };
+module.exports = { announcePostedJob, announceOnboardingJd, describeJob, buildEmail, candidateCanSeeJob };

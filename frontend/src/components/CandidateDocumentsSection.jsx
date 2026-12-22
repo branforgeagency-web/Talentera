@@ -115,35 +115,20 @@ export default function CandidateDocumentsSection({ candidate, onVaultUpdated, o
       });
     }
 
-    // 2. Stage 2 Training Foundation
-    if ((profile?.stage2?.docUrl || profile?.stage2?.certificateUrl) && !list.some(d => d.docUrl === (profile.stage2.docUrl || profile.stage2.certificateUrl) || d.id === 's2_training_doc')) {
+    // 2. Stage 2 Training Foundation - only when a certificate file really was uploaded
+    const trainingDocUrl = profile?.stage2?.docUrl || profile?.stage2?.certificateUrl || profile?.stage2?.certDocUrl;
+    if (trainingDocUrl && !list.some(d => d.docUrl === trainingDocUrl || d.id === 's2_training_doc')) {
       list.push({
         id: 's2_training_doc',
         title: profile.stage2.course ? `${profile.stage2.course} — Training Certificate` : 'Academy Training Certificate',
         docType: 'Training Institute Completion Certificate',
-        docUrl: profile.stage2.docUrl || profile.stage2.certificateUrl,
-        docName: profile.stage2.docName || 'Training_Completion_Certificate.pdf',
+        docUrl: trainingDocUrl,
+        docName: profile.stage2.docName || profile.stage2.certDocName || 'Training_Completion_Certificate.pdf',
         institute: profile.stage2.academyName || 'Healthcare Academy',
         uploadedAt: profile.stage2.completionDate || profile.updatedAt || new Date().toISOString(),
         status: 'verified',
         verified: true,
         stage: 'Stage 02 · Training Foundation',
-      });
-    } else if (profile?.stage2?.academyName && profile?.stage2?.course && !list.some(d => d.id === 's2_training_cred')) {
-      list.push({
-        id: 's2_training_cred',
-        title: `${profile.stage2.course} — ${profile.stage2.academyName}`,
-        docType: 'Training Institute Completion Certificate',
-        docUrl: profile.stage2.docUrl || null,
-        docName: `${profile.stage2.course}_Certification.pdf`,
-        institute: profile.stage2.academyName,
-        trainer: profile.stage2.trainerName || '',
-        batch: profile.stage2.batch || '',
-        uploadedAt: profile.stage2.completionDate || profile.updatedAt || new Date().toISOString(),
-        status: 'verified',
-        verified: true,
-        stage: 'Stage 02 · Training Foundation',
-        isRegisteredCert: true,
       });
     }
 

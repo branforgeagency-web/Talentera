@@ -18,6 +18,7 @@ import SupportEnquiries from '../components/SupportEnquiries.jsx';
 import CandidateNotificationModal from '../components/CandidateNotificationModal.jsx';
 import CandidateDocumentsSection from '../components/CandidateDocumentsSection.jsx';
 import BrowseJobsSection from '../components/BrowseJobsSection.jsx';
+import { jobFitsCandidate } from '../utils/jobFit.js';
 import CandidateHiringSection from '../components/CandidateHiringSection.jsx';
 import CandidateReferAndEarnSection from '../components/CandidateReferAndEarnSection.jsx';
 import CandidateReferralPortalSection from '../components/CandidateReferralPortalSection.jsx';
@@ -258,29 +259,7 @@ export function getScoreBreakdown(profile) {
     }
   }
 
-  // Stage 7
-  {
-    const done = completedStages.includes(7) || profile.stage7?.objective || profile.stage7?.skills || profile.manualResume || profile.resumeUrl;
-    rows.push({
-      num: 7,
-      name: 'Resume Studio',
-      max: 0,
-      earned: 0,
-      tip: done ? 'Fully earned — your verified resume is built and ready.' : 'Build your resume in Stage 7 Resume Studio (Output Stage).',
-    });
-  }
-
-  // Stage 8
-  {
-    const done = completedStages.includes(8) || profile.stage8?.liveForHiring !== undefined || profile.stage8?.employmentStatus;
-    rows.push({
-      num: 8,
-      name: 'Placement & Live For Hiring',
-      max: 0,
-      earned: 0,
-      tip: done ? 'Fully earned — your placement preferences are configured and live.' : 'Set your placement preferences and go live for hiring in Stage 8 (Output Stage).',
-    });
-  }
+  // Stages 7 (Resume Studio) and 8 (Placement) carry no points, so they are not part of the score breakdown.
 
   // The server is the source of truth for points earned per stage - use its numbers so the
   // breakdown always adds up to the score shown on the profile.
@@ -1142,7 +1121,7 @@ export default function ExperiencedDashboard({ profile: propProfile, onEditStage
               <div data-tab="jobs" className={'sb-item ' + (activeTab === 'jobs' ? 'active' : '')} onClick={() => setActiveTab('jobs')}>
                 <span className="ico"><i className="fa-solid fa-magnifying-glass" /></span>
                 <span>Browse Jobs</span>
-                <span className="badge blue">{jobs.length}</span>
+                <span className="badge blue">{jobs.filter((j) => jobFitsCandidate(j, { experienced: true })).length}</span>
               </div>
               <div data-tab="hiring" className={'sb-item ' + (activeTab === 'hiring' ? 'active' : '')} onClick={() => setActiveTab('hiring')}>
                 <span className="ico"><i className="fa-solid fa-list-check" /></span>
@@ -2207,7 +2186,7 @@ export default function ExperiencedDashboard({ profile: propProfile, onEditStage
             </div>
 
             <div className="modal-body">
-              <p style={{ fontSize: '12.5px', color: 'var(--gray-txt)', lineHeight: '1.6', margin: '0 0 20px' }}>Your Passport Score is calculated live across all 8 verification stages. Complete a stage — or upgrade a partially-scored one — and this number updates instantly.</p>
+              <p style={{ fontSize: '12.5px', color: 'var(--gray-txt)', lineHeight: '1.6', margin: '0 0 20px' }}>Your Passport Score is calculated live across your {getScoreBreakdown(profile).length} scored stages. Complete a stage — or upgrade a partially-scored one — and this number updates instantly.</p>
 
               {getScoreBreakdown(profile).map((row) => {
                 const pct = row.max > 0 ? Math.round((row.earned / row.max) * 100) : 0;

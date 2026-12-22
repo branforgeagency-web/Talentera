@@ -21,7 +21,7 @@ const bcrypt = require("bcryptjs");
 const crypto = require("crypto");
 const AcademyCoordinator = require("../models/AcademyCoordinator");
 const { verifyWidgetAccessToken } = require("../utils/msg91Widget");
-const { requireAcademyAuth, signToken, signAcademyCoordinatorToken } = require("../middleware/auth");
+const { requireAcademyAuth, signToken, signAcademyCoordinatorToken, demoLoginOn } = require("../middleware/auth");
 const { upload, handleUpload } = require("../middleware/upload");
 const { authLimiter, otpLimiter } = require("../middleware/rateLimit");
 const { mountResetRoutes } = require("../utils/accountReset");
@@ -642,18 +642,18 @@ router.post("/register", authLimiter, async (req, res) => {
     return res.status(400).json({ message: "Valid 10-digit mobile number is required." });
   }
 
-  if (!accessToken) {
-    return res.status(400).json({ message: "OTP verification is required before creating your academy account." });
-  }
-
-  try {
-    await verifyWidgetAccessToken(accessToken, { email });
-  } catch (err) {
-    if (["OTP_TOKEN_MISSING", "OTP_VERIFY_FAILED"].includes(err.code)) {
-      return res.status(400).json({ message: err.message });
+  if (accessToken) {
+    try {
+      await verifyWidgetAccessToken(accessToken, { email });
+    } catch (err) {
+      if (["OTP_TOKEN_MISSING", "OTP_VERIFY_FAILED"].includes(err.code)) {
+        return res.status(400).json({ message: err.message });
+      }
+      logger.error(`Academy register OTP verify error: ${err.message}`);
+      return res.status(500).json({ message: err.message || "Server error verifying OTP." });
     }
-    logger.error(`Academy register OTP verify error: ${err.message}`);
-    return res.status(500).json({ message: err.message || "Server error verifying OTP." });
+  } else if (!demoLoginOn()) {
+    return res.status(400).json({ message: "OTP verification is required before creating your academy account." });
   }
 
   try {

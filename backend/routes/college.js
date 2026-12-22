@@ -8,7 +8,8 @@ const Job = require("../models/Job");
 const Company = require("../models/Company");
 const Notification = require("../models/Notification");
 const Application = require("../models/Application");
-const { requireCollegeAuth, signToken } = require("../middleware/auth");
+const { requireCollegeAuth, signToken, demoLoginOn } = require("../middleware/auth");
+const UR = require("../utils/academyUploadRules");
 const { upload, handleUpload } = require("../middleware/upload");
 const { authLimiter, otpLimiter } = require("../middleware/rateLimit");
 const { mountResetRoutes } = require("../utils/accountReset");
@@ -71,9 +72,12 @@ router.post("/register", authLimiter, async (req, res) => {
     }
 
     // Registration is gated by an email OTP (sent via /api/otp/send) - verified here server-side.
-    const otpCheck = await otpRouter.verifyEmailOtp(placementOfficerEmail, req.body.otp);
-    if (!otpCheck.ok) {
-      return res.status(400).json({ message: otpCheck.message });
+    // While testing (demoLoginOn() is true), email OTP can be omitted; in production it is mandatory.
+    if (!demoLoginOn() || (req.body.otp !== undefined && String(req.body.otp).trim() !== "")) {
+      const otpCheck = await otpRouter.verifyEmailOtp(placementOfficerEmail, req.body.otp);
+      if (!otpCheck.ok) {
+        return res.status(400).json({ message: otpCheck.message });
+      }
     }
 
     // Landline is optional, but if the college provided one it must be a
@@ -654,6 +658,11 @@ async function sendStudentWelcomeEmail({ student, college, tempPassword }) {
   }
 }
 
+// GET /api/college/students/upload-rules - which student details are mandatory right now
+router.get("/students/upload-rules", requireCollegeAuth, (_req, res) => {
+  res.json({ emailRequired: UR.strictCollegeUpload() });
+});
+
 // POST /api/college/students/add - Enroll an individual student
 router.post("/students/add", requireCollegeAuth, async (req, res) => {
   try {
@@ -683,8 +692,13 @@ router.post("/students/add", requireCollegeAuth, async (req, res) => {
       secondaryDomain,
     } = req.body;
 
-    if (!name || !email || !mobile) {
-      return res.status(400).json({ message: "Student Name, Email, and Mobile number are required." });
+    const strict = UR.strictCollegeUpload();
+    if (!name || !mobile || (strict && !email)) {
+      return res.status(400).json({
+        message: strict
+          ? "Student Name, Email, and Mobile number are required."
+          : "Student Name and Mobile number are required.",
+      });
     }
 
     const VALID_RCM_DOMAINS = ["Medical Coding", "Medical Billing", "AR Calling"];
@@ -701,11 +715,18 @@ router.post("/students/add", requireCollegeAuth, async (req, res) => {
       return res.status(400).json({ message: "Date of Birth is required." });
     }
 
-    const normalizedEmail = email.toLowerCase().trim();
-    const existing = await Candidate.findOne({ email: normalizedEmail });
-    if (existing) {
-      return res.status(400).json({ message: `A student with email ${normalizedEmail} already exists in the Talentera platform.` });
+    const rawInputEmail = String(email || "").toLowerCase().trim();
+    if (rawInputEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(rawInputEmail)) {
+      return res.status(400).json({ message: "Please enter a valid student email address." });
     }
+    const hasRealEmail = Boolean(rawInputEmail);
+    if (hasRealEmail) {
+      const existing = await Candidate.findOne({ email: rawInputEmail });
+      if (existing) {
+        return res.status(400).json({ message: `A student with email ${rawInputEmail} already exists in the Talentera platform.` });
+      }
+    }
+    const candidateEmail = rawInputEmail || UR.placeholderEmail();
 
     // Default temporary password: Welcome@<last4ofMobile> or Welcome@2026
     const cleanMobile = mobile.replace(/[^\d]/g, "");
@@ -733,7 +754,7 @@ router.post("/students/add", requireCollegeAuth, async (req, res) => {
     // a realistic-looking made-up default. dob, gender, yearOfStudy and
     // consentGiven are validated above and always real by this point.
     const newCandidate = await Candidate.create({
-      email: normalizedEmail,
+      email: candidateEmail,
       mobile: cleanMobile,
       passwordHash,
       collegeId,
@@ -741,7 +762,7 @@ router.post("/students/add", requireCollegeAuth, async (req, res) => {
       stage1: {
         fullName: name.trim(),
         mobile: cleanMobile,
-        email: normalizedEmail,
+        email: hasRealEmail ? rawInputEmail : "",
         dob,
         gender,
         city: city || "",
@@ -780,7 +801,7 @@ router.post("/students/add", requireCollegeAuth, async (req, res) => {
       verificationReadiness: {
         checklist: {
           mobile: false,
-          email: true,
+          email: hasRealEmail,
           college: true,
           academics: Boolean(cgpa || percentage),
           resume: false,
@@ -793,19 +814,23 @@ router.post("/students/add", requireCollegeAuth, async (req, res) => {
       },
     });
 
-    // Send candidate login credentials and dashboard link via email
-    await sendStudentWelcomeEmail({
-      student: newCandidate,
-      college,
-      tempPassword,
-    });
+    if (hasRealEmail) {
+      // Send candidate login credentials and dashboard link via email
+      await sendStudentWelcomeEmail({
+        student: newCandidate,
+        college,
+        tempPassword,
+      });
+    }
 
     return res.status(201).json({
       success: true,
-      message: `Student ${name} successfully enrolled! Login details have been sent to ${normalizedEmail}.`,
+      message: hasRealEmail
+        ? `Student ${name} successfully enrolled! Login details have been sent to ${rawInputEmail}.`
+        : `Student ${name} enrolled without an email address (no welcome email sent).`,
       student: newCandidate,
       credentials: {
-        email: normalizedEmail,
+        email: hasRealEmail ? rawInputEmail : "",
         tempPassword,
       },
     });
@@ -923,6 +948,9 @@ router.post("/students/bulk-upload", requireCollegeAuth, async (req, res) => {
     let duplicateCount = 0;
     let errorCount = 0;
     const errorsSummary = [];
+    const strict = UR.strictCollegeUpload();
+    const seenEmails = new Set();
+    const seenNoEmail = new Set();
 
     const defaultSalt = await bcrypt.genSalt(10);
     const defaultPasswordHash = await bcrypt.hash("Talentera@2026", defaultSalt);
@@ -933,9 +961,19 @@ router.post("/students/bulk-upload", requireCollegeAuth, async (req, res) => {
       const rawName = (row.name || row.Name || row.fullName || row.fullname || row.studentName || row["student name"] || "").trim();
       const rawMobile = String(row.mobile || row.Mobile || row.phone || row.Phone || row["mobile number"] || row["mobile_number"] || "").replace(/[^\d]/g, "");
 
-      if (!rawEmail || !rawName) {
+      if (!rawName || (strict && !rawEmail)) {
         errorCount++;
-        errorsSummary.push({ row: i + 1, email: rawEmail || "No Email", error: "Missing Name or Email" });
+        errorsSummary.push({ row: i + 1, email: rawEmail || "No Email", error: strict ? "Missing Name or Email" : "Missing Name" });
+        continue;
+      }
+      if (rawEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(rawEmail)) {
+        errorCount++;
+        errorsSummary.push({ row: i + 1, email: rawEmail, error: "Invalid email format" });
+        continue;
+      }
+      if (rawEmail && seenEmails.has(rawEmail)) {
+        duplicateCount++;
+        errorsSummary.push({ row: i + 1, email: rawEmail, error: `Skipped - duplicate email '${rawEmail}' within this upload` });
         continue;
       }
 
@@ -946,15 +984,27 @@ router.post("/students/bulk-upload", requireCollegeAuth, async (req, res) => {
       const rawGender = inputGender ? inputGender.charAt(0).toUpperCase() + inputGender.slice(1).toLowerCase() : "";
       if (!VALID_GENDERS.includes(rawGender)) {
         errorCount++;
-        errorsSummary.push({ row: i + 1, email: rawEmail, error: "Missing or invalid Gender (must be Male, Female, or Other)" });
+        errorsSummary.push({ row: i + 1, email: rawEmail || "No Email", error: "Missing or invalid Gender (must be Male, Female, or Other)" });
         continue;
       }
 
       const rawDob = (row.dob || row.DOB || row.dateOfBirth || row.DateOfBirth || row.dateofbirth || row["date of birth"] || row["date_of_birth"] || "").trim();
       if (!rawDob) {
         errorCount++;
-        errorsSummary.push({ row: i + 1, email: rawEmail, error: "Missing Date of Birth" });
+        errorsSummary.push({ row: i + 1, email: rawEmail || "No Email", error: "Missing Date of Birth" });
         continue;
+      }
+
+      const noEmailKey = `${rawName.toLowerCase()}|${rawDob}`;
+      if (!rawEmail) {
+        if (seenNoEmail.has(noEmailKey)) {
+          duplicateCount++;
+          errorsSummary.push({ row: i + 1, email: "No Email", error: `Skipped - duplicate student '${rawName}' without email in this upload` });
+          continue;
+        }
+        seenNoEmail.add(noEmailKey);
+      } else {
+        seenEmails.add(rawEmail);
       }
 
       const rawYearOfStudy = (
@@ -971,16 +1021,20 @@ router.post("/students/bulk-upload", requireCollegeAuth, async (req, res) => {
       ).trim();
 
 
-      // Duplicate Check (by email OR 10-digit mobile)
-      const existingQuery = [{ email: rawEmail }];
+      // Duplicate Check (by email, 10-digit mobile, or blank-email name+dob)
+      const existingQuery = [];
+      if (rawEmail) existingQuery.push({ email: rawEmail });
       if (rawMobile && rawMobile.length === 10) {
         existingQuery.push({ mobile: { $regex: `${rawMobile}$` } });
         existingQuery.push({ "stage1.mobile": { $regex: `${rawMobile}$` } });
       }
-      const existing = await Candidate.findOne({ $or: existingQuery });
+      if (!rawEmail && (!rawMobile || rawMobile.length !== 10)) {
+        existingQuery.push(UR.noEmailCollegeStudentQuery({ collegeId, name: rawName, dob: rawDob }));
+      }
+      const existing = existingQuery.length > 0 ? await Candidate.findOne({ $or: existingQuery }) : null;
       if (existing) {
         duplicateCount++;
-        const matchedBy = existing.email === rawEmail ? "email" : "mobile number";
+        const matchedBy = rawEmail && existing.email === rawEmail ? "email" : rawMobile && rawMobile.length === 10 ? "mobile number" : "name & DOB";
         let reason;
         if (existing.collegeId && String(existing.collegeId) === String(collegeId)) {
           reason = `Skipped - already enrolled in your college (same ${matchedBy})`;
@@ -989,7 +1043,7 @@ router.post("/students/bulk-upload", requireCollegeAuth, async (req, res) => {
         } else {
           reason = `Skipped - this ${matchedBy} already has a Talentera candidate account`;
         }
-        errorsSummary.push({ row: i + 1, email: rawEmail, error: reason });
+        errorsSummary.push({ row: i + 1, email: rawEmail || "No Email", error: reason });
         continue;
       }
 
@@ -1052,8 +1106,11 @@ router.post("/students/bulk-upload", requireCollegeAuth, async (req, res) => {
       const city = (row.city || row.City || college.city || "").trim();
       const state = (row.state || row.State || college.state || "").trim();
 
+      const hasRealEmail = Boolean(rawEmail);
+      const candidateEmail = rawEmail || UR.placeholderEmail();
+
       await Candidate.create({
-        email: rawEmail,
+        email: candidateEmail,
         mobile: rawMobile,
         passwordHash: defaultPasswordHash,
         collegeId,
@@ -1061,7 +1118,7 @@ router.post("/students/bulk-upload", requireCollegeAuth, async (req, res) => {
         stage1: {
           fullName: rawName,
           mobile: rawMobile,
-          email: rawEmail,
+          email: rawEmail || "",
           dob: rawDob,
           gender: rawGender,
           city,
@@ -1097,7 +1154,7 @@ router.post("/students/bulk-upload", requireCollegeAuth, async (req, res) => {
         verificationReadiness: {
           checklist: {
             mobile: Boolean(rawMobile),
-            email: true,
+            email: hasRealEmail,
             college: true,
             academics: Boolean(cgpa || percentage),
             resume: false,

@@ -1,4 +1,4 @@
-import DemoOnly from "../components/DemoOnly.jsx";
+import DemoOnly, { demoOn } from "../components/DemoOnly.jsx";
 import React, { useState, useEffect } from "react";
 import ForgotPasswordModal from "../components/ForgotPasswordModal.jsx";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
@@ -22,6 +22,13 @@ export default function AcademyLogin() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [successMsg, setSuccessMsg] = useState("");
+  const [testingBypass, setTestingBypass] = useState(false);
+
+  useEffect(() => {
+    let live = true;
+    demoOn().then((v) => live && setTestingBypass(v));
+    return () => { live = false; };
+  }, []);
 
   useEffect(() => {
     document.title = authMode === "signup" ? "Academy Sign Up | Talentera" : "Academy Login | Talentera";
@@ -67,11 +74,13 @@ export default function AcademyLogin() {
           throw new Error("Please enter a valid 10-digit Indian mobile number starting with 6, 7, 8, or 9.");
         }
 
-        const accessToken = await startOtpWidget(cleanEmail, {
-          email: cleanEmail,
-          title: "Academy Account Verification",
-          submitLabel: "Verify & Create Account →",
-        });
+        const accessToken = testingBypass
+          ? null
+          : await startOtpWidget(cleanEmail, {
+              email: cleanEmail,
+              title: "Academy Account Verification",
+              submitLabel: "Verify & Create Account →",
+            });
 
         const res = await fetch("/api/academy/register", {
           method: "POST",
@@ -500,7 +509,9 @@ export default function AcademyLogin() {
             {loading
               ? "Processing..."
               : authMode === "signup"
-              ? "Verify Email & Create Account →"
+              ? testingBypass
+                ? "Create Account →"
+                : "Verify Email & Create Account →"
               : "Log In"}
           </button>
         </form>
