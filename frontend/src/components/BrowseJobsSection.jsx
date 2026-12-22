@@ -1,18 +1,13 @@
 import Icon from "./Icon.jsx";
 import ApplyJobModal from "./ApplyJobModal.jsx";
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef, lazy, Suspense } from 'react';
 import api from '../api/client';
 import { isExperiencedCandidate } from '../data/wizardStages';
+import { jobFitsCandidate } from '../utils/jobFit.js';
+import CompanyDirectoryModal from './CompanyDirectoryModal.jsx';
 
-// Role families used to show experienced candidates only jobs in their own line of work
-// (e.g. an Experienced Medical Biller should not be shown Medical Coder openings).
-const ROLE_FAMILIES = {
-  billing: /billing|biller|charge (entry|capture)|payment posting|claims? (submission|processing)|denial/i,
-  ar: /\bar\b|a\/r|accounts? receivable|ar calling|ar follow/i,
-  coding: /\bcod(er|ers|ing)\b|hcc|cpc|ccs|icd|cpt|drg|risk adjustment|auditor|e\/m|surgery coding/i,
-  eligibility: /eligibility|verification|prior auth|benefits/i,
-};
-const familiesOf = (text) => Object.keys(ROLE_FAMILIES).filter((k) => ROLE_FAMILIES[k].test(String(text || '')));
+// Loaded on demand: it carries the India outline, which most visits never open
+const HiringMapModal = lazy(() => import('./HiringMapModal.jsx'));
 
 const getCityIcon = (city = '') => {
   const c = (city || '').toLowerCase();
@@ -28,6 +23,10 @@ const getCityIcon = (city = '') => {
 export default function BrowseJobsSection({ candidate, applications = [], onApplied, showAll = false, locked = false, onUnlock, lockedMessage = null, lockedCta = 'Open Career Readiness' }) {
   const [allJobs, setJobs] = useState([]);
   const [showAllRoles, setShowAllRoles] = useState(Boolean(showAll));
+  const [showAllCities, setShowAllCities] = useState(Boolean(showAll)); // false = only my preferred cities
+  const [mapOpen, setMapOpen] = useState(false);
+  const [directoryOpen, setDirectoryOpen] = useState(false);
+  const postingsRef = useRef(null);
   const [candExp, setCandExp] = useState(null); // { years, months, unlocked, profileType } from the server
   const [showAllExp, setShowAllExp] = useState(false); // false = only jobs that fit my years of experience
   const [includeStretch, setIncludeStretch] = useState(false); // also jobs asking up to +1 year
@@ -47,31 +46,19 @@ export default function BrowseJobsSection({ candidate, applications = [], onAppl
   const [applyTarget, setApplyTarget] = useState(null);
   const [applyError, setApplyError] = useState("");
 
-  // Experienced candidates: only roles in their own domain (billing / AR / coding / eligibility).
-  const candidateFamilies = familiesOf(`${candidate?.stage2?.domain || ''} ${candidate?.stage2?.jobTitle || ''} ${candidate?.stage1?.currentRole || ''}`);
-  const roleFilterOn = isExperiencedCandidate(candidate) && candidateFamilies.length > 0 && !showAllRoles;
-  // Freshers only see roles that hire freshers: drop "Experienced only" postings
-  // (or any role that asks for 1+ years with no fresher / "open to both" level).
-  const isExperiencedOnlyJob = (j) => {
-    const lvl = String(j.hiringLevel || '').toLowerCase();
-    if (lvl.includes('experienced only')) return true;
-    if (lvl.includes('fresher') || lvl.includes('both')) return false;
-    return Number(j.expMin || 0) > 0;
-  };
+  // Which jobs this candidate should see at all (own line of work, right level, preferred cities) - see utils/jobFit.js
   const candidateIsExperienced = isExperiencedCandidate(candidate);
-  const visibleJobs = candidateIsExperienced ? allJobs : allJobs.filter((j) => !isExperiencedOnlyJob(j));
+  const fits = (j, opts) => jobFitsCandidate(j, { experienced: candidateIsExperienced, anyRole: showAllRoles, anyCity: showAllCities, ...opts });
   // Experienced candidates: keep jobs whose experience range fits their years (optionally +1 year stretch roles)
   const expFilterOn = candidateIsExperienced && Number(candExp?.years || 0) >= 0.5 && !showAllExp;
-  const expScoped = expFilterOn
-    ? visibleJobs.filter((j) => !j.expFit || j.expFit === 'match' || (includeStretch && j.expFit === 'stretch'))
-    : visibleJobs;
-  const jobs = roleFilterOn
-    ? expScoped.filter((j) => {
-        const fams = familiesOf(`${j.title || ''} ${j.specialty || ''} ${j.projectClient || ''}`);
-        return fams.length === 0 || fams.some((f) => candidateFamilies.includes(f));
-      })
-    : expScoped;
-  const canToggleRoles = isExperiencedCandidate(candidate) && candidateFamilies.length > 0;
+  const expFits = (j) => !expFilterOn || !j.expFit || j.expFit === 'match' || (includeStretch && j.expFit === 'stretch');
+  const jobs = allJobs.filter((j) => fits(j) && expFits(j));
+  // What each "show more" choice would add, so its button only appears when it leads somewhere
+  const canToggleRoles = candidateIsExperienced && allJobs.some((j) => j.roleFit === false);
+  const roleFilterOn = canToggleRoles && !showAllRoles;
+  const myDomain = candidate?.stage2?.domain ? `${candidate.stage2.domain} ` : '';
+  const otherRoleCount = roleFilterOn ? allJobs.filter((j) => fits(j, { anyRole: true }) && expFits(j)).length - jobs.length : 0;
+  const otherCityCount = allJobs.filter((j) => fits(j, { anyCity: true }) && expFits(j) && j.cityFit === false).length;
   const [appliedJobIds, setAppliedJobIds] = useState(new Set());
   const [toastMsg, setToastMsg] = useState(null);
   const [toastTone, setToastTone] = useState('success');
@@ -224,6 +211,14 @@ export default function BrowseJobsSection({ candidate, applications = [], onAppl
     setShowAllRoles(true); // "reset" must really show everything, including other role families
   };
 
+  // Picked in the map or the company directory: filter to it and bring the matching postings into view
+  const pickFromPopup = (setFilter, value) => {
+    setFilter(value);
+    setMapOpen(false);
+    setDirectoryOpen(false);
+    setTimeout(() => postingsRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 0);
+  };
+
   const toggleExpandJD = (jId) => {
     setExpandedJDs(prev => ({ ...prev, [jId]: !prev[jId] }));
   };
@@ -298,7 +293,7 @@ export default function BrowseJobsSection({ candidate, applications = [], onAppl
   });
 
   const anyFilterActive = Boolean(
-    roleFilterOn || visibleJobs.length !== allJobs.length || selectedLocation || selectedSpecialty || selectedCompany || selectedProject || selectedSalaryBand || selectedWorkMode ||
+    jobs.length !== allJobs.length || selectedLocation || selectedSpecialty || selectedCompany || selectedProject || selectedSalaryBand || selectedWorkMode ||
     filterMatchProfile || filterSilverPlus || filterFeatured || filterWalkIn || filterOpenToGlobal
   );
   const sumOpenings = (list) => list.reduce((sum, j) => sum + (j.openings || 1), 0);
@@ -873,12 +868,13 @@ export default function BrowseJobsSection({ candidate, applications = [], onAppl
               </span>
             </div>
 
-            <div
-              onClick={() => setSelectedLocation('')}
-              style={{ fontSize: 12.5, fontWeight: 700, color: '#0F1B3D', cursor: 'pointer' }}
+            <button
+              type="button"
+              onClick={() => (selectedLocation ? setSelectedLocation('') : setMapOpen(true))}
+              style={{ background: 'none', border: 'none', padding: '6px 0', fontSize: 12.5, fontWeight: 700, color: '#0F1B3D', cursor: 'pointer' }}
             >
               {selectedLocation ? <>{`Filtering: ${selectedLocation} (Clear `}<Icon n="x" />{`)`}</> : 'View interactive map →'}
-            </div>
+            </button>
           </div>
 
           {/* City Cards Grid */}
@@ -954,12 +950,13 @@ export default function BrowseJobsSection({ candidate, applications = [], onAppl
               </span>
             </div>
 
-            <div
-              onClick={() => setSelectedCompany('')}
-              style={{ fontSize: 12.5, fontWeight: 700, color: '#0F1B3D', cursor: 'pointer' }}
+            <button
+              type="button"
+              onClick={() => (selectedCompany ? setSelectedCompany('') : setDirectoryOpen(true))}
+              style={{ background: 'none', border: 'none', padding: '6px 0', fontSize: 12.5, fontWeight: 700, color: '#0F1B3D', cursor: 'pointer' }}
             >
               {selectedCompany ? <>{`Filtering: ${selectedCompany} (Show all `}<Icon n="x" />{`)`}</> : `View all ${companiesList.length} →`}
-            </div>
+            </button>
           </div>
 
           {/* Company Quick-Filter Chips */}
@@ -995,7 +992,7 @@ export default function BrowseJobsSection({ candidate, applications = [], onAppl
       )}
 
       {/* Section 4: Live Job Postings List */}
-      <div style={{ marginTop: 30 }}>
+      <div ref={postingsRef} style={{ marginTop: 30, scrollMarginTop: 90 }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
             <div style={{
@@ -1043,6 +1040,16 @@ export default function BrowseJobsSection({ candidate, applications = [], onAppl
               )}
             </span>
           ) : null}
+
+          {otherCityCount > 0 && (
+            <button
+              type="button"
+              onClick={() => { setShowAllCities((v) => !v); setSelectedLocation(''); }}
+              style={{ background: 'transparent', border: 'none', color: '#2563EB', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}
+            >
+              {showAllCities ? 'Show only my preferred cities' : `Showing your preferred cities · Show ${otherCityCount} in other cities`}
+            </button>
+          )}
 
           {canToggleRoles && (
             <button
@@ -1321,29 +1328,31 @@ export default function BrowseJobsSection({ candidate, applications = [], onAppl
           }}>
             <div style={{ fontSize: 36, marginBottom: 8 }}><i className="fa-solid fa-magnifying-glass" /></div>
             <h3 style={{ fontSize: 16, fontWeight: 800, color: '#0F1B3D', margin: '0 0 6px' }}>
-              No open jobs match your filters
+              {jobs.length > 0 ? 'No open jobs match your filters' : 'No jobs for your profile yet'}
             </h3>
             <p style={{ fontSize: 12.5, color: '#64748B', margin: '0 0 16px' }}>
-              {jobs.length === 0 && roleFilterOn && visibleJobs.length > 0
-                ? `No ${candidate?.stage2?.domain || 'matching'} jobs right now, but ${visibleJobs.length} opening${visibleJobs.length === 1 ? ' is' : 's are'} live in other roles.`
-                : jobs.length === 0
-                ? 'There are currently no active job postings published in the database.'
-                : 'Try adjusting your specialty, location, or reset the filters to browse all openings.'}
+              {jobs.length > 0
+                ? 'Try adjusting your specialty, location, or reset the filters to browse all openings.'
+                : otherCityCount > 0 && !showAllCities
+                ? `No ${myDomain}jobs are open in your preferred cities right now, but ${otherCityCount} ${otherCityCount === 1 ? 'is' : 'are'} open in other cities.`
+                : otherRoleCount > 0
+                ? `No ${myDomain}jobs are open right now, but ${otherRoleCount} ${otherRoleCount === 1 ? 'opening is' : 'openings are'} live in other roles.`
+                : `No ${myDomain}jobs are open right now. New openings will appear here as soon as companies post them.`}
             </p>
-            {jobs.length === 0 && roleFilterOn && visibleJobs.length > 0 && (
+            {jobs.length === 0 && otherCityCount > 0 && !showAllCities && (
               <button
+                type="button"
+                onClick={() => setShowAllCities(true)}
+                style={{ background: '#F5B41A', color: '#0F1B3D', border: 'none', borderRadius: 8, padding: '8px 18px', fontSize: 12.5, fontWeight: 800, cursor: 'pointer', margin: '0 4px' }}
+              >
+                Show other cities
+              </button>
+            )}
+            {jobs.length === 0 && otherRoleCount > 0 && (
+              <button
+                type="button"
                 onClick={() => setShowAllRoles(true)}
-                style={{
-                  background: '#F5B41A',
-                  color: '#0F1B3D',
-                  border: 'none',
-                  borderRadius: 8,
-                  padding: '8px 18px',
-                  fontSize: 12.5,
-                  fontWeight: 800,
-                  cursor: 'pointer',
-                  marginRight: 8,
-                }}
+                style={{ background: '#F5B41A', color: '#0F1B3D', border: 'none', borderRadius: 8, padding: '8px 18px', fontSize: 12.5, fontWeight: 800, cursor: 'pointer', margin: '0 4px' }}
               >
                 Show all jobs
               </button>
@@ -1368,6 +1377,14 @@ export default function BrowseJobsSection({ candidate, applications = [], onAppl
           </div>
         )}
       </div>
+      {mapOpen && (
+        <Suspense fallback={null}>
+          <HiringMapModal cities={displayCities} selected={selectedLocation} onPick={(city) => pickFromPopup(setSelectedLocation, city)} onClose={() => setMapOpen(false)} />
+        </Suspense>
+      )}
+      {directoryOpen && (
+        <CompanyDirectoryModal jobs={companyJobs} onPick={(name) => pickFromPopup(setSelectedCompany, name)} onClose={() => setDirectoryOpen(false)} />
+      )}
       <ApplyJobModal
         job={applyTarget}
         open={Boolean(applyTarget)}

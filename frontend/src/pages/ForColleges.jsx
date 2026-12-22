@@ -1,5 +1,5 @@
-import DemoOnly from "../components/DemoOnly.jsx";
-import React, { useState, useRef } from "react";
+import DemoOnly, { demoOn } from "../components/DemoOnly.jsx";
+import React, { useState, useEffect, useRef } from "react";
 import { useNavigate } from "react-router-dom";
 import Footer from "../components/Footer.jsx";
 import { Ic, useReveal, Head, Faq } from "../components/landing/lpKit.jsx";
@@ -66,6 +66,12 @@ export default function ForColleges() {
   });
   const [otpSent, setOtpSent] = useState(false);
   const [sendingOtp, setSendingOtp] = useState(false);
+  const [testingBypass, setTestingBypass] = useState(false);
+  useEffect(() => {
+    let live = true;
+    demoOn().then((v) => live && setTestingBypass(v));
+    return () => { live = false; };
+  }, []);
 
   async function handleSendOtp() {
     setError("");
@@ -177,7 +183,7 @@ export default function ForColleges() {
       return;
     }
 
-    if (!otpSent || !/^\d{6}$/.test(regData.otp.trim())) {
+    if (!testingBypass && (!otpSent || !/^\d{6}$/.test(regData.otp.trim()))) {
       setError("Click Send OTP and enter the 6-digit code sent to your email.");
       return;
     }
@@ -602,7 +608,7 @@ export default function ForColleges() {
                   </div>
                   <div>
                     <label style={REGLABEL}>
-                      EMAIL OTP <span style={{ color: "#F87171" }}>*</span>
+                      EMAIL OTP {testingBypass ? <span style={{ color: "#93C5FD", fontWeight: 600, fontSize: 10 }}>(Optional · Testing)</span> : <span style={{ color: "#F87171" }}>*</span>}
                     </label>
                     <input
                       type="text"
@@ -610,12 +616,12 @@ export default function ForColleges() {
                       inputMode="numeric"
                       autoComplete="one-time-code"
                       maxLength={6}
-                      required
-                      disabled={!otpSent}
+                      required={!testingBypass}
+                      disabled={!testingBypass && !otpSent}
                       value={regData.otp}
                       onChange={(e) => updateRegField("otp", e.target.value.replace(/\D/g, "").slice(0, 6))}
-                      placeholder={otpSent ? "6-digit code" : "Click Send OTP first"}
-                      style={{ ...REGINPUT, opacity: otpSent ? 1 : 0.6 }}
+                      placeholder={testingBypass ? "Optional in testing" : otpSent ? "6-digit code" : "Click Send OTP first"}
+                      style={{ ...REGINPUT, opacity: testingBypass || otpSent ? 1 : 0.6 }}
                     />
                   </div>
                 </div>

@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from "react";
 
 let asked = null; // one request per page load, shared by every login page
-const demoOn = () => {
+export const demoOn = () => {
   if (!asked) asked = fetch("/api/public/features").then((r) => (r.ok ? r.json() : {})).then((d) => d.demoLogin === true).catch(() => { asked = null; return false; });
   return asked;
 };

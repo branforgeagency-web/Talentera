@@ -531,6 +531,7 @@ export default function CollegePortal() {
   const [bulkParsing, setBulkParsing] = useState(false);
   const [bulkPreviewRows, setBulkPreviewRows] = useState(null);
   const [bulkExcludedRows, setBulkExcludedRows] = useState(new Set());
+  const [collegeUploadRules, setCollegeUploadRules] = useState({ emailRequired: false });
 
   // Single Student state
   const [singleStudent, setSingleStudent] = useState({
@@ -687,9 +688,10 @@ export default function CollegePortal() {
     const headers = { Authorization: `Bearer ${token}` };
 
     try {
-      const [resMe, resKpis] = await Promise.all([
+      const [resMe, resKpis, resRules] = await Promise.all([
         fetch("/api/college/me", { headers }),
         fetch("/api/college/dashboard-kpis", { headers }),
+        fetch("/api/college/students/upload-rules", { headers }),
       ]);
 
       if (resMe.ok) {
@@ -699,6 +701,10 @@ export default function CollegePortal() {
       if (resKpis.ok) {
         const d = await resKpis.json();
         if (d.kpis) setKpis(d.kpis);
+      }
+      if (resRules.ok) {
+        const d = await resRules.json();
+        setCollegeUploadRules({ emailRequired: Boolean(d.emailRequired) });
       }
     } catch (err) {
       console.warn("College data fetch fallback:", err);
@@ -1115,7 +1121,12 @@ export default function CollegePortal() {
       const data = await res.json();
       if (!res.ok) throw new Error(data.message || "Failed to enroll student.");
 
-      toast(`Student ${singleStudent.name} enrolled! Login email dispatched to ${singleStudent.email}.`, "✓");
+      toast(
+        singleStudent.email.trim()
+          ? `Student ${singleStudent.name} enrolled! Login email dispatched to ${singleStudent.email.trim()}.`
+          : `Student ${singleStudent.name} enrolled!`,
+        "✓"
+      );
       setSingleStudent({
         name: "",
         email: "",
@@ -1310,8 +1321,8 @@ export default function CollegePortal() {
     if (!name) return { isValid: false, reason: "Missing student name" };
     const email = (row.email || row["email address"] || "").trim();
     const mobile = String(row.mobile || row.phone || "").replace(/\D/g, "");
-    if (!email) return { isValid: false, reason: "Missing email" };
-    if (!/^\S+@\S+\.\S+$/.test(email)) return { isValid: false, reason: "Invalid email address" };
+    if (collegeUploadRules.emailRequired && !email) return { isValid: false, reason: "Missing email" };
+    if (email && !/^\S+@\S+\.\S+$/.test(email)) return { isValid: false, reason: "Invalid email address" };
     if (mobile && mobile.length !== 10) return { isValid: false, reason: "Mobile must be 10 digits (or leave it blank)" };
     const VALID_GENDERS = ["male", "female", "other"];
     const gender = (row.gender || "").trim().toLowerCase();
@@ -2640,10 +2651,12 @@ export default function CollegePortal() {
                     />
                   </div>
                   <div>
-                    <label style={{ display: "block", fontSize: 12, fontWeight: 700, color: "#0A1F3D", marginBottom: 4 }}>Official College Email *</label>
+                    <label style={{ display: "block", fontSize: 12, fontWeight: 700, color: "#0A1F3D", marginBottom: 4 }}>
+                      Official College Email {collegeUploadRules.emailRequired ? "*" : "(Optional)"}
+                    </label>
                     <input
                       type="email"
-                      required
+                      required={collegeUploadRules.emailRequired}
                       value={singleStudent.email}
                       onChange={(e) => setSingleStudent({ ...singleStudent, email: e.target.value })}
                       placeholder="student@college.edu.in"
@@ -2902,6 +2915,7 @@ export default function CollegePortal() {
 
               <div style={{ background: "#F8FAFC", border: "1px solid #E2E8F0", borderRadius: 8, padding: "10px 14px", fontSize: 12, color: "#475569", marginBottom: 14 }}>
                 <strong>Supported Columns:</strong> <code>name, email, mobile, gender, dob, rollNumber, department, degree, graduationYear, cgpa, backlogs, primaryDomain</code>
+                {!collegeUploadRules.emailRequired && <span style={{ color: "#64748B", marginLeft: 8 }}>(Email is optional for now.)</span>}
               </div>
 
               {!bulkPreviewRows ? (

@@ -23,6 +23,7 @@ const { calculateVerificationScore, isExperiencedCandidate } = require("../utils
 const passport = require("../utils/experiencedPassport");
 const profileUtil = require("../utils/fresherToExperienced");
 const { careerReadiness } = require("../utils/careerReadiness");
+const jobFit = require("../utils/jobFit");
 
 // Experienced candidates don't take the Stage 4 Assessment (their score comes from certifications),
 // so Stage 4 is marked as not-required/complete for them. Returns true when the document changed.
@@ -2605,39 +2606,22 @@ router.get("/vault", async (req, res) => {
       });
     }
 
-    // 2. Stage 2: Training / Academy Certificate
-    if ((candidate.stage2?.docUrl || candidate.stage2?.certificateUrl) && !vault.some(d => d.docUrl === (candidate.stage2.docUrl || candidate.stage2.certificateUrl) || d.id === 's2_training_doc')) {
+    // 2. Stage 2: Training / Academy Certificate - listed only when a file really was uploaded.
+    // (Naming a course in Stage 2, or choosing Non-Trained, is not a certificate.)
+    const trainingDocUrl = candidate.stage2?.docUrl || candidate.stage2?.certificateUrl || candidate.stage2?.certDocUrl;
+    if (trainingDocUrl && !vault.some(d => d.docUrl === trainingDocUrl || d.id === 's2_training_doc')) {
       vault.push({
         id: "s2_training_doc",
         title: candidate.stage2.course ? `${candidate.stage2.course} — Training Certificate` : "Academy Training Certificate",
         docType: "Training Institute Completion Certificate",
-        docUrl: candidate.stage2.docUrl || candidate.stage2.certificateUrl,
-        docName: candidate.stage2.docName || "Training_Completion_Certificate.pdf",
+        docUrl: trainingDocUrl,
+        docName: candidate.stage2.docName || candidate.stage2.certDocName || "Training_Completion_Certificate.pdf",
         institute: candidate.stage2.academyName || "Healthcare Academy",
         uploadedAt: candidate.stage2.completionDate || candidate.updatedAt || new Date().toISOString(),
-        status: candidate.stage2.status === "completed" || candidate.stage2.verified ? "verified" : "verified",
+        status: "verified",
         verified: true,
         stage: "Stage 02 · Training Foundation",
       });
-    } else if (candidate.stage2?.academyName && candidate.stage2?.course) {
-      // Training verification credential
-      if (!vault.some(d => d.id === 's2_training_cred')) {
-        vault.push({
-          id: "s2_training_cred",
-          title: `${candidate.stage2.course} — ${candidate.stage2.academyName}`,
-          docType: "Training Institute Completion Certificate",
-          docUrl: candidate.stage2.docUrl || null,
-          docName: `${candidate.stage2.course}_Certification.pdf`,
-          institute: candidate.stage2.academyName,
-          trainer: candidate.stage2.trainerName || "",
-          batch: candidate.stage2.batch || "",
-          uploadedAt: candidate.stage2.completionDate || candidate.updatedAt || new Date().toISOString(),
-          status: "verified",
-          verified: true,
-          stage: "Stage 02 · Training Foundation",
-          isRegisteredCert: true,
-        });
-      }
     }
 
     // 3. Stage 3: Professional Certifications (AAPC / AHIMA)
@@ -3127,15 +3111,18 @@ router.post("/apply/:jobId", async (req, res) => {
   // it's the one companies use once they're fully onboarded.
   let companyId = null;
   let roleTitle = "the role";
+  let jobFields = {};
   const postedJob = await Job.findOne({ jobId, published: true });
   if (postedJob) {
     companyId = postedJob.companyId;
     roleTitle = postedJob.fields?.roletitle || roleTitle;
+    jobFields = postedJob.fields || {};
   } else {
     const company = await Company.findOne({ jobId, jdPublished: true });
     if (company) {
       companyId = company._id;
       roleTitle = company.stage9?.roletitle || roleTitle;
+      jobFields = company.stage9 || {};
     }
   }
   if (!companyId) {
@@ -3147,6 +3134,10 @@ router.post("/apply/:jobId", async (req, res) => {
     if (existing) {
       return res.status(400).json({ message: "You have already applied for this job." });
     }
+
+    // Freshers may only apply inside their own domain and level (same rule Browse Jobs uses to list jobs).
+    const blocked = jobFit.fresherApplyBlock(candidate, jobFields);
+    if (blocked) return res.status(403).json({ code: "JOB_NOT_FOR_PROFILE", message: blocked });
 
     const refInput = normalizeReferralInput(req.body);
     if (refInput.error) {
@@ -4523,17 +4514,9 @@ router.get("/jobs", async (req, res) => {
     if (candidate?.stage3?.certCode) candidateCerts.push(candidate.stage3.certCode.toUpperCase());
     const candidateCity = candidate?.stage1?.city || candidate?.city || "";
     // Ordered "Willing to Work In" list: index 0 = 1st priority city
-    const preferredCityList = (Array.isArray(candidate?.stage1?.preferredCities) ? candidate.stage1.preferredCities : [])
-      .map((c) => String(c || "").trim().toLowerCase())
-      .filter(Boolean)
-      .slice(0, 5);
+    const preferredCityList = jobFit.preferredCitiesOf(candidate);
     // 1-based priority of a job location (null when it is not one of the preferred cities)
-    const cityPriorityOf = (loc) => {
-      const l = String(loc || "").toLowerCase();
-      if (!l) return null;
-      const idx = preferredCityList.findIndex((c) => l.includes(c));
-      return idx >= 0 ? idx + 1 : null;
-    };
+    const cityPriorityOf = (loc) => jobFit.cityPriority(preferredCityList, loc);
 
     // 1. Fetch all published jobs from Job collection
     const postedJobs = await Job.find({ published: true, approvalStatus: { $ne: "rejected" } })
@@ -4630,6 +4613,16 @@ router.get("/jobs", async (req, res) => {
       return Boolean(specMatch || locMatch);
     };
 
+    // roleFit / levelFit / cityFit drive what Browse Jobs lists. The jobs themselves are still returned,
+    // because the referral page also uses this list (a friend may work in another domain or city).
+    const fitFlags = (fd, title, location, workMode) => ({
+      roleFit: jobFit.roleFits(candidate, fd, title),
+      levelFit: candExperienced || jobFit.levelFitsFresher(fd),
+      cityFit:
+        !preferredCityList.length || !location || Boolean(cityPriorityOf(location)) ||
+        isRemoteJob(location, workMode) || /^international/i.test(String(fd.intl || "")),
+    });
+
     // Process posted jobs
     for (const j of postedJobs) {
       if (!j.jobId || seenJobIds.has(j.jobId)) continue;
@@ -4637,7 +4630,7 @@ router.get("/jobs", async (req, res) => {
       const f = j.fields || {};
       const company = j.companyId || {};
       const compName = company.companyName || (company.stage1a && company.stage1a.legalname) || "Talentera Partner Employer";
-      const location = f.location || company.city || "";
+      const location = jobFit.cleanLocation(f.location || company.city);
       const specialty = f.specialty || "";
       const openings = Number(f.openings) || 1;
       const minSalary = hasVal(f.compmin) ? f.compmin : null;
@@ -4657,6 +4650,7 @@ router.get("/jobs", async (req, res) => {
         id: j._id,
         jobId: j.jobId,
         title: f.roletitle || "Medical Coding Specialist",
+        ...fitFlags(f, f.roletitle || "Medical Coding Specialist", location, workMode),
         company: compName,
         companyLogo: getCompLogo(company),
         verifiedEmployer: company.kycStatus === "verified" || true,
@@ -4704,7 +4698,7 @@ router.get("/jobs", async (req, res) => {
       seenJobIds.add(c.jobId);
       const s9 = c.stage9 || {};
       const compName = c.companyName || (c.stage1a && c.stage1a.legalname) || "Talentera Partner Employer";
-      const location = s9.location || c.city || "";
+      const location = jobFit.cleanLocation(s9.location || c.city);
       const specialty = s9.specialty || "";
       const openings = Number(s9.openings) || 1;
       const minSalary = hasVal(s9.compmin) ? s9.compmin : null;
@@ -4723,6 +4717,7 @@ router.get("/jobs", async (req, res) => {
         id: c._id,
         jobId: c.jobId,
         title: s9.roletitle || "Senior Medical Coder & Auditor",
+        ...fitFlags(s9, s9.roletitle || "Senior Medical Coder & Auditor", location, workMode),
         company: compName,
         companyLogo: getCompLogo(c),
         verifiedEmployer: c.kycStatus === "verified" || true,

@@ -1,5 +1,5 @@
-import DemoOnly from "../components/DemoOnly.jsx";
-import React, { useState, useRef } from "react";
+import DemoOnly, { demoOn } from "../components/DemoOnly.jsx";
+import React, { useState, useEffect, useRef } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import Footer from "../components/Footer.jsx";
 import { startOtpWidget } from "../utils/msg91Widget.js";
@@ -22,6 +22,13 @@ export default function ForAcademies() {
   const [mobile, setMobile] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  const [testingBypass, setTestingBypass] = useState(false);
+
+  useEffect(() => {
+    let live = true;
+    demoOn().then((v) => live && setTestingBypass(v));
+    return () => { live = false; };
+  }, []);
 
   const handlePartnerAuth = async (e) => {
     e.preventDefault();
@@ -45,11 +52,13 @@ export default function ForAcademies() {
           throw new Error("Please enter a valid 10-digit Indian mobile number starting with 6, 7, 8, or 9.");
         }
 
-        const accessToken = await startOtpWidget(cleanEmailStr, {
-          email: cleanEmailStr,
-          title: "Academy Account Verification",
-          submitLabel: "Verify & Create Account →",
-        });
+        const accessToken = testingBypass
+          ? null
+          : await startOtpWidget(cleanEmailStr, {
+              email: cleanEmailStr,
+              title: "Academy Account Verification",
+              submitLabel: "Verify & Create Account →",
+            });
 
         const res = await fetch("/api/academy/register", {
           method: "POST",
@@ -324,7 +333,7 @@ export default function ForAcademies() {
                 </label>
               )}
               <button type="submit" disabled={loading} className="lp-btn lp-btn-gold" style={{ opacity: loading ? 0.6 : 1 }}>
-                {loading ? "Processing..." : authMode === "signup" ? "Verify email & create account" : "Log in"}
+                {loading ? "Processing..." : authMode === "signup" ? (testingBypass ? "Create account" : "Verify email & create account") : "Log in"}
                 {!loading && <Ic n="arrow" size={18} />}
               </button>
             </form>
