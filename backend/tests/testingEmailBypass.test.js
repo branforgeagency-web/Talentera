@@ -1,6 +1,6 @@
 // Testing-mode email verification bypass:
 // - College student add / bulk upload can omit email by default (COLLEGE_STRICT_UPLOAD=true restores it).
-// - College / Company / Academy registration can omit email OTP only while demoLoginOn() is true (off in production unless DEMO_LOGIN=true).
+// - College / Company / Academy registration can omit email OTP only while otpOptional() is true (off in production unless DEMO_LOGIN=true).
 process.env.JWT_SECRET = "test_jwt_secret_key_1234567890123456";
 const request = require("supertest");
 const express = require("express");

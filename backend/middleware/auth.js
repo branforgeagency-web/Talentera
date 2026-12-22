@@ -16,9 +16,11 @@ const jwt = require("jsonwebtoken");
 // (never set it on a production server: anyone could otherwise sign in as a demo candidate, company, academy, college or staff user).
 const demoAuthOn = () => process.env.ALLOW_DEMO_AUTH === "true" && process.env.NODE_ENV !== "production";
 
-// One-click demo logins (candidate, company, academy, college, staff): on while testing, OFF on a production server.
-// DEMO_LOGIN=true / false overrides that. Never set it to true where real people's data is stored.
-const demoLoginOn = () => (process.env.DEMO_LOGIN === "true" ? true : process.env.DEMO_LOGIN === "false" ? false : process.env.NODE_ENV !== "production");
+// One-click demo logins (candidate, company, academy, college, staff): on everywhere while the portal is being tested, live site included.
+// BEFORE REAL PEOPLE JOIN set DEMO_LOGIN=false on the live server: until then anyone can enter every dashboard without a password.
+const demoLoginOn = () => process.env.DEMO_LOGIN !== "false";
+// Registering without the email OTP is a separate matter: allowed while developing, never in production unless DEMO_LOGIN=true is set there.
+const otpOptional = () => (process.env.DEMO_LOGIN === "true" ? true : process.env.DEMO_LOGIN === "false" ? false : process.env.NODE_ENV !== "production");
 const demoLoginGate = (req, res, next) => (demoLoginOn() ? next() : res.status(403).json({ message: "Demo login is switched off." }));
 
 const JWT_SECRET = process.env.JWT_SECRET;
@@ -379,4 +381,4 @@ function signAcademyCoordinatorToken(academyId, coordinatorId, branchName, branc
   );
 }
 
-module.exports = { demoLoginOn, demoLoginGate, requireCompanyHead, signCompanyUserToken, signAcademyCoordinatorToken, requireAuth, requireCompanyAuth, requireAcademyAuth, requireStaffAuth, requireCollegeAuth, signToken, JWT_SECRET };
+module.exports = { demoLoginOn, otpOptional, demoLoginGate, requireCompanyHead, signCompanyUserToken, signAcademyCoordinatorToken, requireAuth, requireCompanyAuth, requireAcademyAuth, requireStaffAuth, requireCollegeAuth, signToken, JWT_SECRET };

@@ -964,15 +964,11 @@ export default function StaffHub() {
   };
 
   useEffect(() => {
+    // Load only what the initial Overview screen and sidebar badges need immediately.
+    // Heavy directories (candidates, companies, academies, colleges, employees, interview bank, audit log)
+    // load on demand when their tab is opened (via the activeNav effect below).
     fetchDashboard();
     fetchStaffNotifications();
-    fetchInterviewQuestions();
-    fetchActivityLog(1);
-    fetchCandidates();
-    fetchCompanies();
-    fetchAcademies();
-    fetchColleges();
-    fetchEmployees();
     fetchRetakeRequests();
     fetch("/api/staff/enquiries", { headers: { ...getAuthHeader() } })
       .then((r) => (r.ok ? r.json() : null))
@@ -987,7 +983,11 @@ export default function StaffHub() {
     if (activeNav === "retakes") {
       fetchRetakeRequests(retakeStatusFilter);
     }
+    if (activeNav === "questions" && !interviewQuestions.length) {
+      fetchInterviewQuestions();
+    }
     if (activeNav === "dept_crm_data") {
+      if (!activityLoaded) fetchActivityLog(1);
       if (!candidatesList.length) fetchCandidates(candidateSearch, candidateStatusFilter);
       if (!companiesList.length) fetchCompanies(companySearch, companyKycFilter);
     }
@@ -996,21 +996,22 @@ export default function StaffHub() {
       if (!companiesList.length) fetchCompanies(companySearch, companyKycFilter);
     }
     if (activeNav === "candidates" || activeNav === "dept_candidate_acquisition") {
-      fetchCandidates(candidateSearch, candidateStatusFilter);
+      if (!candidatesList.length) fetchCandidates(candidateSearch, candidateStatusFilter);
     }
     if (activeNav === "companies" || activeNav === "dept_company_relations") {
-      fetchCompanies(companySearch, companyKycFilter);
+      if (!companiesList.length) fetchCompanies(companySearch, companyKycFilter);
     }
-    if (activeNav === "academies") {
+    if (activeNav === "academies" && !academiesList.length) {
       fetchAcademies(academySearch);
     }
-    if (activeNav === "colleges") {
+    if (activeNav === "colleges" && !collegesList.length) {
       fetchColleges(collegeSearch, collegeStatusFilter);
     }
     if (activeNav === "kyc") {
-      fetchColleges();
+      if (!collegesList.length) fetchColleges();
+      if (!academiesList.length) fetchAcademies();
     }
-    if (activeNav === "employees") {
+    if (activeNav === "employees" && !employeesList.length) {
       fetchEmployees(employeeSearch, employeeStatusFilter);
     }
   }, [activeNav]);
@@ -2512,10 +2513,7 @@ export default function StaffHub() {
               <button
                 type="button"
                 className={`staff-nav-item${activeNav === "employees" ? " active" : ""}`}
-                onClick={() => {
-                  setActiveNav("employees");
-                  fetchEmployees(employeeSearch, employeeStatusFilter);
-                }}
+                onClick={() => setActiveNav("employees")}
               >
                 <Icon name="userPlus" size={18} style={{ color: "inherit" }} />
                 <span style={{ flex: 1 }}>All Employees</span>
@@ -2524,10 +2522,7 @@ export default function StaffHub() {
               <button
                 type="button"
                 className={`staff-nav-item${activeNav === "academies" ? " active" : ""}`}
-                onClick={() => {
-                  setActiveNav("academies");
-                  fetchAcademies(academySearch);
-                }}
+                onClick={() => setActiveNav("academies")}
               >
                 <Icon name="graduation" size={18} style={{ color: "inherit" }} />
                 <span style={{ flex: 1 }}>All Academies</span>
@@ -2536,10 +2531,7 @@ export default function StaffHub() {
               <button
                 type="button"
                 className={`staff-nav-item${activeNav === "colleges" ? " active" : ""}`}
-                onClick={() => {
-                  setActiveNav("colleges");
-                  fetchColleges(collegeSearch, collegeStatusFilter);
-                }}
+                onClick={() => setActiveNav("colleges")}
               >
                 <Icon name="graduation" size={18} style={{ color: "inherit" }} />
                 <span style={{ flex: 1 }}>All Colleges</span>
@@ -2582,20 +2574,7 @@ export default function StaffHub() {
                   key={d.id}
                   type="button"
                   className={`staff-nav-item dept${activeNav === d.id ? " active" : ""}`}
-                  onClick={() => {
-                    setActiveNav(d.id);
-                    if (d.id === "dept_candidate_acquisition") fetchCandidates(candidateSearch, candidateStatusFilter);
-                    if (d.id === "dept_company_relations") fetchCompanies(companySearch, companyKycFilter);
-                    if (d.id === "dept_crm_data") {
-                      fetchActivityLog(1);
-                      fetchCandidates(candidateSearch, candidateStatusFilter);
-                      fetchCompanies(companySearch, companyKycFilter);
-                    }
-                    if (d.id === "dept_success_revenue") {
-                      fetchCandidates(candidateSearch, candidateStatusFilter);
-                      fetchCompanies(companySearch, companyKycFilter);
-                    }
-                  }}
+                  onClick={() => setActiveNav(d.id)}
                 >
                   <Icon name={d.icon} size={16} style={{ color: "inherit" }} />
                   <span style={{ flex: 1 }}>{d.label}</span>

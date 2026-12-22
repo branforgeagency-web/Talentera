@@ -1,4 +1,4 @@
-import DemoOnly, { demoOn } from "../components/DemoOnly.jsx";
+import DemoOnly, { otpOptional } from "../components/DemoOnly.jsx";
 import React, { useState, useEffect, useRef } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import Footer from "../components/Footer.jsx";
@@ -26,7 +26,7 @@ export default function ForAcademies() {
 
   useEffect(() => {
     let live = true;
-    demoOn().then((v) => live && setTestingBypass(v));
+    otpOptional().then((v) => live && setTestingBypass(v));
     return () => { live = false; };
   }, []);
 

@@ -1,4 +1,4 @@
-import DemoOnly, { demoOn } from "../components/DemoOnly.jsx";
+import DemoOnly, { otpOptional } from "../components/DemoOnly.jsx";
 import React, { useState, useEffect } from "react";
 import ForgotPasswordModal from "../components/ForgotPasswordModal.jsx";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
@@ -26,7 +26,7 @@ export default function AcademyLogin() {
 
   useEffect(() => {
     let live = true;
-    demoOn().then((v) => live && setTestingBypass(v));
+    otpOptional().then((v) => live && setTestingBypass(v));
     return () => { live = false; };
   }, []);
 

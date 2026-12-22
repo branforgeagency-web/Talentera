@@ -21,7 +21,7 @@ const bcrypt = require("bcryptjs");
 const crypto = require("crypto");
 const AcademyCoordinator = require("../models/AcademyCoordinator");
 const { verifyWidgetAccessToken } = require("../utils/msg91Widget");
-const { requireAcademyAuth, signToken, signAcademyCoordinatorToken, demoLoginOn } = require("../middleware/auth");
+const { requireAcademyAuth, signToken, signAcademyCoordinatorToken, otpOptional } = require("../middleware/auth");
 const { upload, handleUpload } = require("../middleware/upload");
 const { authLimiter, otpLimiter } = require("../middleware/rateLimit");
 const { mountResetRoutes } = require("../utils/accountReset");
@@ -652,7 +652,7 @@ router.post("/register", authLimiter, async (req, res) => {
       logger.error(`Academy register OTP verify error: ${err.message}`);
       return res.status(500).json({ message: err.message || "Server error verifying OTP." });
     }
-  } else if (!demoLoginOn()) {
+  } else if (!otpOptional()) {
     return res.status(400).json({ message: "OTP verification is required before creating your academy account." });
   }
 

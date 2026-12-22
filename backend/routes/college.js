@@ -8,7 +8,7 @@ const Job = require("../models/Job");
 const Company = require("../models/Company");
 const Notification = require("../models/Notification");
 const Application = require("../models/Application");
-const { requireCollegeAuth, signToken, demoLoginOn } = require("../middleware/auth");
+const { requireCollegeAuth, signToken, otpOptional } = require("../middleware/auth");
 const UR = require("../utils/academyUploadRules");
 const { upload, handleUpload } = require("../middleware/upload");
 const { authLimiter, otpLimiter } = require("../middleware/rateLimit");
@@ -72,8 +72,8 @@ router.post("/register", authLimiter, async (req, res) => {
     }
 
     // Registration is gated by an email OTP (sent via /api/otp/send) - verified here server-side.
-    // While testing (demoLoginOn() is true), email OTP can be omitted; in production it is mandatory.
-    if (!demoLoginOn() || (req.body.otp !== undefined && String(req.body.otp).trim() !== "")) {
+    // While testing (otpOptional() is true), email OTP can be omitted; in production it is mandatory.
+    if (!otpOptional() || (req.body.otp !== undefined && String(req.body.otp).trim() !== "")) {
       const otpCheck = await otpRouter.verifyEmailOtp(placementOfficerEmail, req.body.otp);
       if (!otpCheck.ok) {
         return res.status(400).json({ message: otpCheck.message });

@@ -71,7 +71,7 @@ function previewOriginsAllowed() {
 function startupChecks(log = console.warn) {
   const prod = process.env.NODE_ENV === "production";
   if (!prod) log("[security] NODE_ENV is not 'production': OTPs are returned in API responses and dev shortcuts are active. Set NODE_ENV=production on the live server.");
-  if (prod && process.env.DEMO_LOGIN === "true") log("[security] DEMO_LOGIN is on in production: anyone can enter every dashboard, including staff, without a password.");
+  if (prod && process.env.DEMO_LOGIN !== "false") log("[security] Demo logins are on in production: anyone can enter every dashboard, including staff, without a password. Set DEMO_LOGIN=false before real people use the site.");
   if (prod && process.env.ACADEMY_STRICT_UPLOAD !== "true") log("[config] ACADEMY_STRICT_UPLOAD is not set: academies can add students without an Aadhaar number or email.");
   if (process.env.ALLOW_DEMO_AUTH === "true") log("[security] ALLOW_DEMO_AUTH is on: demo_* tokens are accepted. Never enable this on a production server.");
   if (String(process.env.JWT_SECRET || "").length < 32) log("[security] JWT_SECRET is shorter than 32 characters. Use a long random value.");
