@@ -47,7 +47,8 @@ const defaultOrigins = [
   "https://talentera.in",
   "https://www.talentera.in",
 ];
-const envOrigins = (process.env.CLIENT_ORIGINS || "").split(",").map((o) => o.trim()).filter(Boolean);
+// APP_URL / FRONTEND_URL are listed as configured: appUrl() skips a retired address for links, but that site may still call the API
+const envOrigins = [...(process.env.CLIENT_ORIGINS || "").split(","), process.env.APP_URL || "", process.env.FRONTEND_URL || ""].map((o) => o.trim().replace(/\/+$/, "")).filter(Boolean);
 const appOrigin = require("./utils/appUrl").appUrl();
 const allowedOrigins = Array.from(new Set([...defaultOrigins, ...envOrigins, appOrigin]));
 
