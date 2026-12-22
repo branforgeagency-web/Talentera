@@ -1,4 +1,4 @@
-import DemoOnly, { demoOn } from "../components/DemoOnly.jsx";
+import DemoOnly, { otpOptional } from "../components/DemoOnly.jsx";
 import React, { useState, useEffect } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { useCompanyAuth } from "../context/CompanyAuthContext.jsx";
@@ -77,7 +77,7 @@ export default function CompanyRegister() {
   const [testingBypass, setTestingBypass] = useState(false);
   useEffect(() => {
     let live = true;
-    demoOn().then((v) => live && setTestingBypass(v));
+    otpOptional().then((v) => live && setTestingBypass(v));
     return () => { live = false; };
   }, []);
 

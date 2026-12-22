@@ -3,7 +3,7 @@ import { REGISTRATION_TIMINGS } from "../data/registrationTimings.js";
 import React, { useState, useEffect } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useToast } from "../components/Toast.jsx";
-import { demoOn } from "../components/DemoOnly.jsx";
+import { otpOptional } from "../components/DemoOnly.jsx";
 import CollegePicker from "../components/CollegePicker.jsx";
 
 const COLLEGE_TYPES = [
@@ -64,7 +64,7 @@ export default function CollegeRegister() {
   const [testingBypass, setTestingBypass] = useState(false);
   useEffect(() => {
     let live = true;
-    demoOn().then((v) => live && setTestingBypass(v));
+    otpOptional().then((v) => live && setTestingBypass(v));
     return () => { live = false; };
   }, []);
 

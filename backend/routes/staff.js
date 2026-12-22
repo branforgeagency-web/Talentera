@@ -156,25 +156,8 @@ router.post("/login", authLimiter, async (req, res) => {
   }
 });
 
-// Where one-click demo logins are off (production), the developer login needs the access code set on the server
-// in STAFF_DEV_LOGIN_CODE. No code set, or one under 16 characters, means it stays closed.
-function staffDevLoginGate(req, res, next) {
-  if (require("../middleware/auth").demoLoginOn()) return next();
-  return authLimiter(req, res, () => {
-    const expected = String(process.env.STAFF_DEV_LOGIN_CODE || "").trim();
-    if (expected.length < 16) {
-      return res.status(403).json({ message: "Developer login is not set up on this server yet." });
-    }
-    const hash = (v) => crypto.createHash("sha256").update(String(v)).digest();
-    if (!crypto.timingSafeEqual(hash(req.body?.code || ""), hash(expected))) {
-      return res.status(403).json({ message: "That access code is not correct." });
-    }
-    return next();
-  });
-}
-
-// POST /api/staff/demo-login - Sandbox Staff/Auditor Login (one click while testing, access code in production)
-router.post("/demo-login", staffDevLoginGate, async (req, res) => {
+// POST /api/staff/demo-login - 1-Click Sandbox Staff/Auditor Login
+router.post("/demo-login", (req, res, next) => require("../middleware/auth").demoLoginGate(req, res, next), async (req, res) => {
   try {
     let staff = await Staff.findOne({
       $or: [{ username: DEMO_STAFF_EMAIL }, { email: DEMO_STAFF_EMAIL }],
@@ -235,9 +218,78 @@ router.get("/dashboard", requireStaffAuth, async (req, res) => {
     // turns the previously fully-unbounded `.find()` into a bounded one -
     // see IMPROVEMENT_ROADMAP.md "No pagination on list endpoints."
     const DASHBOARD_FETCH_CAP = 1000;
-    const candidates = await Candidate.find().sort({ createdAt: -1 }).limit(DASHBOARD_FETCH_CAP).lean();
-    const companies = await Company.find().limit(DASHBOARD_FETCH_CAP).lean();
-    const totalStaff = await Staff.countDocuments();
+    const now = new Date();
+    const todayStart = new Date();
+    todayStart.setHours(0, 0, 0, 0);
+    const thisMonthStart = new Date(now.getFullYear(), now.getMonth(), 1);
+    const verifyActions = ["verify_candidate", "verify_video_intro", "verify_certification"];
+
+    const [
+      candidates,
+      companies,
+      totalStaff,
+      postedJobsForQueue,
+      monthlyVerifyLogs,
+      recentLeadDocs,
+      realTotalCandidates,
+      realTotalCompanies,
+      realTotalAcademies,
+      realTotalColleges,
+      realVerifiedColleges,
+      realPendingColleges,
+      realFullyVerified,
+      realAwaitingAudit,
+      realActiveCandidates,
+      realCompanyKycReview,
+      verifiedTodayIds,
+      placedThisMonthIds,
+      ...stageCounts
+    ] = await Promise.all([
+      Candidate.find()
+        .select("email mobile createdAt updatedAt completedStages staffVerification.pushedAt stage1.fullName stage1.mobile stage1.city stage1.currentRole stage2.academyName stage2.batch stage2.domain stage2.courseName stage3 stage4 stage5 stage8.aiInterview.videoUrl videoUrl documentVault")
+        .sort({ createdAt: -1 })
+        .limit(DASHBOARD_FETCH_CAP)
+        .lean(),
+      Company.find()
+        .select("companyName contactName email mobile kycStatus kycSubmittedAt kycRejectionReason plan docVerifications jdPublished jobId jdPublishedAt jdApprovalStatus jdRejectionReason stage1a stage1b.pocname stage1b.pocmobile stage2.logosquare stage9.roletitle stage9.specialty stage9.location stage9.workmode stage9.openings")
+        .limit(DASHBOARD_FETCH_CAP)
+        .lean(),
+      Staff.countDocuments(),
+      Job.find()
+        .select("companyId jobId publishedAt createdAt approvalStatus rejectionReason fields.roletitle fields.specialty fields.location fields.workmode fields.openings")
+        .limit(DASHBOARD_FETCH_CAP)
+        .lean(),
+      AuditLog.find({
+        action: { $in: verifyActions },
+        createdAt: { $gte: new Date(now.getFullYear(), now.getMonth() - 4, 1) },
+      }).select("createdAt").lean(),
+      StaffLead.find().sort({ createdAt: -1 }).limit(50).lean(),
+      Candidate.countDocuments({}),
+      Company.countDocuments({}),
+      Academy.countDocuments({}),
+      College.countDocuments({}),
+      College.countDocuments({ verificationStatus: "VERIFIED" }),
+      College.countDocuments({ verificationStatus: { $in: ["PENDING", "UNDER_REVIEW"] } }),
+      Candidate.countDocuments({ "completedStages.7": { $exists: true } }),
+      Candidate.countDocuments({
+        "completedStages.7": { $exists: false },
+        $or: [
+          { "completedStages.5": { $exists: true } },
+          { "stage1.aadhaarVerified": true },
+          { aadhaarVerified: true },
+          { isSubmitted: true },
+          { "staffVerification.pushedAt": { $ne: null } },
+        ],
+      }),
+      Candidate.countDocuments({
+        "stage8.liveForHiring": { $ne: false },
+        $or: [{ isSubmitted: true }, { "stage8.liveForHiring": true }, { "stage8.isLive": true }],
+      }),
+      Company.countDocuments({ kycStatus: "under_review" }),
+      AuditLog.distinct("targetId", { action: "verify_candidate", createdAt: { $gte: todayStart } }),
+      Application.distinct("candidateId", { status: "hired", updatedAt: { $gte: thisMonthStart } }),
+      ...[1, 2, 3, 4, 5, 6].map((n) => Candidate.countDocuments({ completedStages: n })),
+    ]);
 
     const incomingBucket = candidates.map((c) => {
       const s1 = c.stage1 || {};
@@ -520,7 +572,6 @@ router.get("/dashboard", requireStaffAuth, async (req, res) => {
         });
       }
     }
-    const postedJobsForQueue = await Job.find().limit(DASHBOARD_FETCH_CAP).lean();
     if (postedJobsForQueue.length > 0) {
       const companiesById = new Map(companies.map((c) => [String(c._id), c]));
       for (const job of postedJobsForQueue) {
@@ -545,16 +596,7 @@ router.get("/dashboard", requireStaffAuth, async (req, res) => {
     }
     jobApprovalQueue.sort((a, b) => new Date(b.submittedAt || 0) - new Date(a.submittedAt || 0));
 
-    // Performance & Audit Metrics Report Data. monthlyVerifications comes
-    // from AuditLog - the real record of every verify action staff have
-    // taken - grouped by calendar month, rather than a fabricated trend.
-    const verifyActions = ["verify_candidate", "verify_video_intro", "verify_certification"];
-    const monthlyVerifyLogs = await AuditLog.find({
-      action: { $in: verifyActions },
-      createdAt: { $gte: new Date(new Date().getFullYear(), new Date().getMonth() - 4, 1) },
-    }).select("createdAt").lean();
     const monthLabels = [];
-    const now = new Date();
     for (let i = 4; i >= 0; i--) {
       const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
       monthLabels.push({ key: `${d.getFullYear()}-${d.getMonth()}`, month: d.toLocaleString("en-US", { month: "short" }) });
@@ -567,62 +609,6 @@ router.get("/dashboard", requireStaffAuth, async (req, res) => {
       return { month, count };
     });
 
-
-
-    const todayStart = new Date();
-    todayStart.setHours(0, 0, 0, 0);
-    const thisMonthStart = new Date(now.getFullYear(), now.getMonth(), 1);
-
-    // Exact counts straight from the database (the in-memory lists above are capped at
-    // DASHBOARD_FETCH_CAP, and incomingBucket is every candidate, so neither can be counted).
-    const [
-      realTotalCandidates,
-      realTotalCompanies,
-      realTotalAcademies,
-      realTotalColleges,
-      realVerifiedColleges,
-      realPendingColleges,
-      realFullyVerified,
-      realAwaitingAudit,
-      realActiveCandidates,
-      realCompanyKycReview,
-      verifiedTodayIds,
-      placedThisMonthIds,
-    ] = await Promise.all([
-      Candidate.countDocuments({}),
-      Company.countDocuments({}),
-      Academy.countDocuments({}),
-      College.countDocuments({}),
-      College.countDocuments({ verificationStatus: "VERIFIED" }),
-      College.countDocuments({ verificationStatus: { $in: ["PENDING", "UNDER_REVIEW"] } }),
-      // 8+ completed stages == fully verified
-      Candidate.countDocuments({ "completedStages.7": { $exists: true } }),
-      // awaiting staff audit: not fully verified, but stages 1-6 done / Aadhaar verified / submitted
-      Candidate.countDocuments({
-        "completedStages.7": { $exists: false },
-        $or: [
-          { "completedStages.5": { $exists: true } },
-          { "stage1.aadhaarVerified": true },
-          { aadhaarVerified: true },
-          { isSubmitted: true },
-          { "staffVerification.pushedAt": { $ne: null } },
-        ],
-      }),
-      // active = live for hiring (went live and has not switched visibility off)
-      Candidate.countDocuments({
-        "stage8.liveForHiring": { $ne: false },
-        $or: [{ isSubmitted: true }, { "stage8.liveForHiring": true }, { "stage8.isLive": true }],
-      }),
-      Company.countDocuments({ kycStatus: "under_review" }),
-      // distinct candidates verified by staff today
-      AuditLog.distinct("targetId", { action: "verify_candidate", createdAt: { $gte: todayStart } }),
-      // distinct candidates hired (offer accepted/extended as "hired") this month
-      Application.distinct("candidateId", { status: "hired", updatedAt: { $gte: thisMonthStart } }),
-    ]);
-    // Pipeline: exact number of candidates (platform-wide) who have completed each stage.
-    // Counts are cumulative per stage, not "currently sitting in" a stage, so they don't
-    // have to decrease left to right (Stage 6 can be skipped for some roles, etc.).
-    const stageCounts = await Promise.all([1, 2, 3, 4, 5, 6].map((n) => Candidate.countDocuments({ completedStages: n })));
     const pipeline = [
       { stage: "Basic Info", count: stageCounts[0], hint: "Completed Stage 1 · Identity & basics" },
       { stage: "Training Claim", count: stageCounts[1], hint: "Completed Stage 2 · Training / experience" },
@@ -652,7 +638,6 @@ router.get("/dashboard", requireStaffAuth, async (req, res) => {
       monthlyVerifications,
     };
 
-    const recentLeadDocs = await StaffLead.find().sort({ createdAt: -1 }).limit(50).lean();
     const recentLeads = recentLeadDocs.map((l) => ({
       id: String(l._id),
       name: l.name,
@@ -2128,16 +2113,19 @@ router.get("/candidates", requireStaffAuth, async (req, res) => {
     const maxLimit = Math.min(1000, Math.max(1, Number(limit) || 100));
     const skip = (Math.max(1, Number(page)) - 1) * maxLimit;
 
-    const [rawCandidates, total, applications] = await Promise.all([
+    const [rawCandidates, total] = await Promise.all([
       Candidate.find(query)
-        .select("-passwordHash")
+        .select("-passwordHash -stage1.aadhaarLockedData")
         .sort({ updatedAt: -1, createdAt: -1 })
         .skip(skip)
         .limit(maxLimit)
         .lean(),
       Candidate.countDocuments(query),
-      Application.find().select("candidateId jobId status createdAt").lean(),
     ]);
+    const candidateIds = rawCandidates.map((c) => c._id);
+    const applications = candidateIds.length > 0
+      ? await Application.find({ candidateId: { $in: candidateIds } }).select("candidateId jobId status createdAt").lean()
+      : [];
 
     const appsByCand = new Map();
     for (const app of applications) {
@@ -3418,13 +3406,12 @@ router.get("/retake-requests", requireStaffAuth, async (req, res) => {
       filter.status = status.toUpperCase();
     }
 
-    const requests = await RetakeRequest.find(filter)
-      .sort({ createdAt: -1 })
-      .lean();
-
-    const pendingCount = await RetakeRequest.countDocuments({ status: "PENDING" });
-    const approvedCount = await RetakeRequest.countDocuments({ status: "APPROVED" });
-    const rejectedCount = await RetakeRequest.countDocuments({ status: "REJECTED" });
+    const [requests, pendingCount, approvedCount, rejectedCount] = await Promise.all([
+      RetakeRequest.find(filter).sort({ createdAt: -1 }).lean(),
+      RetakeRequest.countDocuments({ status: "PENDING" }),
+      RetakeRequest.countDocuments({ status: "APPROVED" }),
+      RetakeRequest.countDocuments({ status: "REJECTED" }),
+    ]);
 
     res.json({
       requests,

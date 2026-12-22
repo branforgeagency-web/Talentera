@@ -2,7 +2,7 @@ const express = require("express");
 const bcrypt = require("bcryptjs");
 const { body, validationResult } = require("express-validator");
 const Company = require("../models/Company");
-const { signToken, signCompanyUserToken, requireCompanyAuth, demoLoginOn } = require("../middleware/auth");
+const { signToken, signCompanyUserToken, requireCompanyAuth, otpOptional } = require("../middleware/auth");
 const CompanyUser = require("../models/CompanyUser");
 const { verifyWidgetAccessToken } = require("../utils/msg91Widget");
 const { authLimiter, otpLimiter } = require("../middleware/rateLimit");
@@ -68,7 +68,7 @@ router.post(
     try {
       if (accessToken) {
         await verifyWidgetAccessToken(accessToken, { email });
-      } else if (!demoLoginOn()) {
+      } else if (!otpOptional()) {
         return res.status(400).json({ message: "OTP verification is required before registering your company." });
       }
 
