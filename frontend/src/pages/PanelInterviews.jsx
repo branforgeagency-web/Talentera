@@ -8,13 +8,14 @@ import RatingSelect from "../components/hiring/RatingSelect.jsx";
 import PanelAddRound, { blankExtraRound, extraRoundProblem, extraRoundPayload } from "../components/hiring/PanelAddRound.jsx";
 import { ratingGuide } from "../utils/hrRating";
 import { isOverdue, waLink } from "../utils/panelOverdue";
+import { INTERVIEW_TYPES, fmtMinutes, scheduleProblem, typeOfInterview } from "../utils/interviewType";
 import { openProtectedFile } from "../components/hiring/openProtectedFile.js";
 import "../styles/panelDashboard.css";
 
 const REC = { advance: "Recommend for next round", hold: "Hold", reject: "Reject" };
 const STATUS = { selected: "Selected", rejected: "Rejected", hold: "On hold", pending: "Pending" };
 const STATUS_COLOR = { selected: "#16a34a", hold: "#d97706", rejected: "#dc2626", pending: "#0284c7" };
-const MODE = { virtual: "Virtual", offline: "Walk-in", telephonic: "Telephonic" };
+const MODE = { virtual: "Virtual", online: "Virtual", offline: "Direct Walk-in", telephonic: "Telephonic", phone: "Telephonic" };
 const TABS = [
   ["dashboard", "My Dashboard"], ["candidates", "My Candidates"], ["schedule", "Interview Schedule"], ["assessment", "Assessment"],
   ["technical", "Technical Round"], ["hr", "HR Round"], ["extra", "Extra Rounds"], ["evaluation", "Candidate Evaluation"], ["status", "Candidate Status"],
@@ -107,7 +108,7 @@ function defaultBankFor(it) {
   return "Medical Coding";
 }
 
-function InterviewCard({ it, criteria, checklistQs = [], qaBank = [], questionBankPresets = {}, hrCats = [], hrPass = 60, canAddRound = true, reload }) {
+function InterviewCard({ it, criteria, checklistQs = [], qaBank = [], questionBankPresets = {}, hrCats = [], hrPass = 60, canAddRound = true, officeAddress = "", reload }) {
   const fb = it.myFeedback;
   const [open, setOpen] = useState(false);
   const [scores, setScores] = useState(() => Object.fromEntries(criteria.map((c) => [c, fb?.scores?.[c] ?? 5])));
@@ -233,30 +234,36 @@ function InterviewCard({ it, criteria, checklistQs = [], qaBank = [], questionBa
     if (it.schedule?.meetingLink && !linkVal) setLinkVal(it.schedule.meetingLink);
     if (it.schedule?.scheduledAt && !whenVal) setWhenVal(toLocalDt(it.schedule.scheduledAt));
   }, [it.schedule?.meetingLink, it.schedule?.scheduledAt]); // eslint-disable-line react-hooks/exhaustive-deps
-  const saveMeetingLink = async () => {
-    const trimmed = linkVal.trim();
-    if (!/^https?:\/\/\S+$/i.test(trimmed)) {
-      setLinkMsg("Paste a valid Zoom / Meet / Teams URL starting with https://");
-      return;
-    }
-    if (whenVal && new Date(whenVal) <= new Date()) {
-      setLinkMsg("The interview date and time must be in the future.");
-      return;
-    }
+  const [typeVal, setTypeVal] = useState(typeOfInterview(it.schedule));
+  const [addrVal, setAddrVal] = useState(it.schedule?.office || officeAddress);
+  const openSchedule = () => {
+    // always start from what is saved, so an abandoned edit does not linger
+    setTypeVal(typeOfInterview(it.schedule)); setAddrVal(it.schedule?.office || officeAddress);
+    setLinkVal(it.schedule?.meetingLink || ""); setWhenVal(toLocalDt(it.schedule?.scheduledAt));
+    setLinkMsg(""); setLinkOpen((v) => !v);
+  };
+  const saveSchedule = async () => {
+    const problem = scheduleProblem({ type: typeVal, address: addrVal, link: linkVal, when: whenVal }, toLocalDt(it.schedule?.scheduledAt));
+    if (problem) { setLinkMsg(problem); return; }
     setLinkBusy(true); setLinkMsg("");
     try {
-      await companyApi.put(`/company/hiring/panel/${it.id}/meeting-link`, {
-        meetingLink: trimmed,
-        ...(whenVal ? { scheduledAt: new Date(whenVal).toISOString() } : {}),
-      });
-      setLinkMsg("Meeting link saved — reflected in Admin Dashboard & student notified.");
+      await companyApi.put(`/company/hiring/panel/${it.id}/schedule`, { mode: typeVal, scheduledAt: new Date(whenVal).toISOString(), ...(typeVal === "offline" ? { address: addrVal.trim() } : { meetingLink: linkVal.trim() }) });
+      setLinkMsg(`${typeVal === "offline" ? "Direct Walk-in" : "Virtual"} interview saved. The student has been notified and the admin dashboard is updated.`);
       setLinkOpen(false);
       reload();
     } catch (e) {
-      setLinkMsg(e.response?.data?.message || "Could not save meeting link.");
+      setLinkMsg(e.response?.data?.message || "Could not save the interview schedule.");
     } finally {
       setLinkBusy(false);
     }
+  };
+  const [timeBusy, setTimeBusy] = useState(false);
+  const time = it.myTime;
+  const timer = async (action) => {
+    if (action === "end" && !window.confirm(`End the interview with ${it.candidate.name}? This records its duration.`)) return;
+    setTimeBusy(true); setLinkMsg("");
+    try { await companyApi.post(`/company/hiring/panel/${it.id}/${action}`); await reload(); } catch (e) { setLinkMsg(e.response?.data?.message || "Could not save the interview time."); }
+    setTimeBusy(false);
   };
   const [final, setFinal] = useState(!!fb?.recommendFinal);
   const [nextZoom, setNextZoom] = useState("");
@@ -365,8 +372,8 @@ function InterviewCard({ it, criteria, checklistQs = [], qaBank = [], questionBa
               {overdue ? <span className="pd-muted" title="The scheduled time has passed">Scheduled time passed</span> : s.joinOpen ? <a className="pd-link" href={s.meetingLink} target="_blank" rel="noreferrer" onClick={() => companyApi.post(`/company/hiring/panel/${it.id}/join`).catch(() => {})}>Join meeting →</a> : <span className="pd-muted" title="This round is over for this candidate">Meeting closed</span>}
               <span style={{ fontSize: 11, color: "#475569", maxWidth: 260, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }} title={s.meetingLink}>{s.meetingLink}</span>
             </div>
-          ) : (it.active ? <span className="pd-muted">No Zoom link set yet</span> : null)}
-          {s.office && <div>{s.office}</div>}
+          ) : (it.active && !s.office ? <div className="pd-muted">Interview type not set yet</div> : null)}
+          {s.office && <div style={{ maxWidth: 260, overflowWrap: "anywhere" }}>{s.office}</div>}
           {it.examPct != null && <div>Exam score: <b>{it.examPct}</b></div>}
         </div>
       </div>
@@ -420,19 +427,27 @@ function InterviewCard({ it, criteria, checklistQs = [], qaBank = [], questionBa
           : overdue ? <span className="pd-pill rejected">Interview not completed</span> : <span className="pd-pill hold">Feedback pending</span>}
         {it.active && <button type="button" className="pd-btn ghost sm" onClick={() => setOpen((v) => !v)}>{open ? "Close" : fb ? "Edit feedback" : "Give feedback"}</button>}
         {it.active && it.round === "technical" && fb?.recommendation === "advance" && <button type="button" className="pd-btn gold sm" disabled={busy} onClick={moveToHrDirect}>{busy ? "Moving…" : "Move to HR round →"}</button>}
-        {it.active && <button type="button" className="pd-btn ghost sm" onClick={() => { setLinkOpen((v) => !v); setLinkMsg(""); }}>{linkOpen ? "Hide Zoom link" : s.meetingLink ? "Edit Zoom link" : "+ Add Zoom link"}</button>}
+        {it.active && <button type="button" className="pd-btn ghost sm" onClick={openSchedule}>{linkOpen ? "Hide interview type" : s.meetingLink || s.office ? "Edit interview type" : "+ Set interview type"}</button>}
+        {it.active && !fb && !time?.endedAt && <button type="button" className="pd-btn ghost sm" disabled={timeBusy} onClick={() => timer(time ? "end" : "start")}>{time ? "End interview" : "Start interview"}</button>}
+        {time?.minutes != null ? <span className="pd-muted">Duration: <b>{fmtMinutes(time.minutes)}</b></span> : time && !time.endedAt ? <span className="pd-muted">Started {timeOf(time.startedAt)}</span> : null}
         {!it.active && <span className="pd-muted">Round closed by admin</span>}
       </div>
-      {linkMsg && <div className={`pd-msg ${linkMsg.startsWith("Meeting link saved") ? "ok" : "bad"}`} style={{ marginTop: 8 }}>{linkMsg}</div>}
+      {linkMsg && <div className={`pd-msg ${linkMsg.includes("interview saved") ? "ok" : "bad"}`} style={{ marginTop: 8 }}>{linkMsg}</div>}
       {linkOpen && it.active && (
         <div style={{ background: "#F8FAFC", border: "1px solid #E2E8F0", borderRadius: 10, padding: 12, marginTop: 10 }}>
-          <div style={{ fontSize: 12, fontWeight: 800, color: "#0A1F3D", marginBottom: 8 }}>ZOOM / VIDEO MEETING LINK (SHOWN TO ADMIN &amp; NOTIFIES STUDENT)</div>
-          <div style={{ display: "grid", gridTemplateColumns: "1fr 220px", gap: 8 }}>
-            <label className="pd-fld"><span>MEETING LINK * (ZOOM / MEET / TEAMS)</span><input className="pd-input" value={linkVal} onChange={(e) => setLinkVal(e.target.value)} placeholder="https://us04web.zoom.us/j/..." /></label>
-            <label className="pd-fld"><span>DATE &amp; TIME (OPTIONAL)</span><input className="pd-input" type="datetime-local" value={whenVal} onChange={(e) => setWhenVal(e.target.value)} /></label>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: 8 }}>
+            <label className="pd-fld"><span>INTERVIEW TYPE *</span>
+              <select className="pd-input" value={typeVal} onChange={(e) => { setTypeVal(e.target.value); setLinkMsg(""); }}>
+                <option value="">Select interview type</option>
+                {INTERVIEW_TYPES.map(([k, l]) => <option key={k} value={k}>{l}</option>)}
+              </select>
+            </label>
+            {typeVal && <label className="pd-fld"><span>INTERVIEW DATE &amp; TIME *</span><input className="pd-input" type="datetime-local" value={whenVal} onChange={(e) => setWhenVal(e.target.value)} /></label>}
           </div>
+          {typeVal === "offline" && <label className="pd-fld" style={{ display: "block", marginTop: 8 }}><span>ADDRESS *</span><textarea className="pd-input" rows={2} maxLength={300} value={addrVal} onChange={(e) => setAddrVal(e.target.value)} placeholder="Building, street, area, city and PIN code" /></label>}
+          {typeVal === "virtual" && <label className="pd-fld" style={{ display: "block", marginTop: 8 }}><span>ZOOM LINK *</span><input className="pd-input" value={linkVal} onChange={(e) => setLinkVal(e.target.value)} placeholder="https://us04web.zoom.us/j/..." /></label>}
           <div style={{ display: "flex", gap: 8, marginTop: 10 }}>
-            <button type="button" className="pd-btn gold sm" disabled={linkBusy || !linkVal.trim()} onClick={saveMeetingLink}>{linkBusy ? "Saving…" : "Save link & notify student"}</button>
+            <button type="button" className="pd-btn gold sm" disabled={linkBusy || !typeVal} onClick={saveSchedule}>{linkBusy ? "Saving…" : "Save & notify student"}</button>
             <button type="button" className="pd-btn ghost sm" disabled={linkBusy} onClick={() => setLinkOpen(false)}>Cancel</button>
           </div>
         </div>
@@ -708,10 +723,11 @@ export default function PanelInterviews() {
   const [fq, setFq] = useState("");
   const [fRole, setFRole] = useState("");
   const [fStatus, setFStatus] = useState("");
+  const [fType, setFType] = useState("");
   const loadNotes = useCallback(() => { companyApi.get("/company/hiring/panel/notifications").then((r) => setNotes(r.data)).catch(() => {}); }, []);
   const load = useCallback(() => {
-    companyApi.get("/company/hiring/panel/my-interviews").then((r) => setData(r.data)).catch((e) => setErr(e.response?.data?.message || "Could not load your interviews."));
     loadNotes();
+    return companyApi.get("/company/hiring/panel/my-interviews").then((r) => setData(r.data)).catch((e) => setErr(e.response?.data?.message || "Could not load your interviews."));
   }, [loadNotes]);
   useEffect(() => { load(); }, [load]);
 
@@ -736,6 +752,7 @@ export default function PanelInterviews() {
   const fneedle = fq.trim().toLowerCase();
   const passFilter = (i) => (!fneedle || `${i.candidate.name} ${i.candidate.code || ""} ${i.candidate.email || ""} ${i.candidate.mobile || ""}`.toLowerCase().includes(fneedle))
     && (!fRole || i.jobId === fRole)
+    && (!fType || typeOfInterview(i.schedule) === fType)
     && (!fStatus || (fStatus === "pending" ? needsMine(i) : fStatus === "done" ? !!i.myFeedback : i.status === fStatus));
   const roles = [...new Map(items.filter((i) => i.jobId).map((i) => [i.jobId, i.jobTitle || i.jobId])).entries()];
   const byRound = (r) => items.filter((i) => i.round === r).filter(passFilter);
@@ -744,6 +761,7 @@ export default function PanelInterviews() {
       <input value={fq} onChange={(e) => setFq(e.target.value)} placeholder="Search name, Candidate ID, email or mobile" style={{ padding: "8px 10px", borderRadius: 8, border: "1px solid #CBD5E1", fontSize: 13, minWidth: 240 }} />
       <select value={fRole} onChange={(e) => setFRole(e.target.value)} style={{ padding: "8px 10px", borderRadius: 8, border: "1px solid #CBD5E1", fontSize: 13 }}><option value="">All job roles</option>{roles.map(([id, t]) => <option key={id} value={id}>{t}</option>)}</select>
       <select value={fStatus} onChange={(e) => setFStatus(e.target.value)} style={{ padding: "8px 10px", borderRadius: 8, border: "1px solid #CBD5E1", fontSize: 13 }}><option value="">All statuses</option><option value="pending">Feedback pending</option><option value="done">Feedback submitted</option><option value="selected">Selected</option><option value="hold">On hold</option><option value="rejected">Rejected</option></select>
+      <select aria-label="Interview type" value={fType} onChange={(e) => setFType(e.target.value)} style={{ padding: "8px 10px", borderRadius: 8, border: "1px solid #CBD5E1", fontSize: 13 }}><option value="">All interview types</option>{INTERVIEW_TYPES.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
     </div>
   );
   const progress = counts.assigned ? Math.round((counts.done / counts.assigned) * 100) : 0;
@@ -753,7 +771,7 @@ export default function PanelInterviews() {
     try { await companyApi.post(`/company/hiring/panel/${i.id}/start`); load(); } catch (e) { setErr(e.response?.data?.message || "Could not start the interview."); return; }
     goTab(i.round);
   };
-  const cards = (list) => (list.length ? list.map((it) => <InterviewCard key={key(it)} it={it} criteria={crit} checklistQs={data?.checklistQuestions || []} qaBank={data?.qaQuestions || []} questionBankPresets={data?.questionBankPresets || {}} hrCats={data?.hrCategories || []} hrPass={data?.hrPassMark || 60} canAddRound={data?.canAddRounds !== false} reload={load} />) : noneYet);
+  const cards = (list) => (list.length ? list.map((it) => <InterviewCard key={key(it)} it={it} criteria={crit} checklistQs={data?.checklistQuestions || []} qaBank={data?.qaQuestions || []} questionBankPresets={data?.questionBankPresets || {}} hrCats={data?.hrCategories || []} hrPass={data?.hrPassMark || 60} canAddRound={data?.canAddRounds !== false} officeAddress={data?.officeAddress || ""} reload={load} />) : noneYet);
   const feedbacks = items.flatMap((i) => (i.allFeedback || []).map((f) => ({ ...f, name: i.candidate.name, id: i.id })));
   const shortlist = items.filter((i) => (i.allFeedback || []).some((f) => f.final) || ["approval", "offered"].includes(i.stage));
   const upcoming = items.filter((i) => i.active && i.schedule.scheduledAt).sort((a, b) => String(a.schedule.scheduledAt).localeCompare(String(b.schedule.scheduledAt))).slice(0, 5);

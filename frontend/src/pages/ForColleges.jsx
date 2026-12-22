@@ -1,3 +1,4 @@
+import DemoOnly from "../components/DemoOnly.jsx";
 import React, { useState, useRef } from "react";
 import { useNavigate } from "react-router-dom";
 import Footer from "../components/Footer.jsx";
@@ -534,35 +535,6 @@ export default function ForColleges() {
                 )}
               </button>
 
-              {/* Quick Demo Access */}
-              <div style={{ display: "flex", alignItems: "center", gap: 10, margin: "18px 0 12px" }}>
-                <div style={{ flex: 1, height: 1, background: "rgba(255,255,255,0.12)" }} />
-                <span style={{ fontSize: 10, fontWeight: 800, color: "rgba(255,255,255,0.4)", letterSpacing: "0.08em" }}>OR</span>
-                <div style={{ flex: 1, height: 1, background: "rgba(255,255,255,0.12)" }} />
-              </div>
-
-              <button
-                type="button"
-                onClick={handleDemoLogin}
-                style={{
-                  width: "100%",
-                  padding: "11px",
-                  background: "rgba(229,168,46,0.12)",
-                  color: "#E5A82E",
-                  border: "1.5px dashed #E5A82E",
-                  borderRadius: 10,
-                  fontWeight: 800,
-                  fontSize: 13,
-                  cursor: "pointer",
-                  fontFamily: "inherit",
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "center",
-                  gap: 8,
-                }}
-              >
-                <i className="fa-solid fa-bolt"></i> Instant Demo College Access (1-Click)
-              </button>
             </form>
           ) : (
             /* TAB 2: REGISTER FORM */
@@ -717,6 +689,37 @@ export default function ForColleges() {
               </button>
             </form>
           )}
+              {/* Quick Demo Access */}
+              <DemoOnly>
+<div style={{ display: "flex", alignItems: "center", gap: 10, margin: "18px 0 12px" }}>
+                <div style={{ flex: 1, height: 1, background: "rgba(255,255,255,0.12)" }} />
+                <span style={{ fontSize: 10, fontWeight: 800, color: "rgba(255,255,255,0.4)", letterSpacing: "0.08em" }}>OR</span>
+                <div style={{ flex: 1, height: 1, background: "rgba(255,255,255,0.12)" }} />
+              </div>
+
+              <button
+                type="button"
+                onClick={handleDemoLogin}
+                style={{
+                  width: "100%",
+                  padding: "11px",
+                  background: "rgba(229,168,46,0.12)",
+                  color: "#E5A82E",
+                  border: "1.5px dashed #E5A82E",
+                  borderRadius: 10,
+                  fontWeight: 800,
+                  fontSize: 13,
+                  cursor: "pointer",
+                  fontFamily: "inherit",
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  gap: 8,
+                }}
+              >
+                <i className="fa-solid fa-bolt"></i> Instant Demo College Access (1-Click)
+              </button>
+</DemoOnly>
         </div>
         </div>
       </section>

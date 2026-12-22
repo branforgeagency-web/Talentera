@@ -1,6 +1,7 @@
 import { describe, it, expect, vi } from "vitest";
 import { headPose, classifyFrame, createFlagTracker, FLAG_RULES, GRACE_MS, COOLDOWN_MS } from "../src/utils/examProctor";
 import { summarizeFlags, flagLabel } from "../src/utils/proctorFlags";
+import { attachExamLockdown, isProctoredKeyBlocked, MAX_MALPRACTICE_STRIKES } from "../src/utils/examLockdown";
 
 // A face looking straight at the camera: nose centred between the cheeks and between forehead and chin.
 const lm = ({ noseX = 0.5, noseY = 0.5 } = {}) => {
@@ -115,5 +116,89 @@ describe("summarizeFlags", () => {
   });
   it("falls back to the raw type for unknown labels", () => {
     expect(flagLabel("brand_new")).toBe("brand_new");
+  });
+  it("formats strict lockdown malpractice flags", () => {
+    expect(flagLabel("window_blur")).toBe("Switched to another app or window");
+    expect(flagLabel("multi_monitor")).toBe("Multiple monitors / external display detected");
+    expect(flagLabel("shortcut_or_capture")).toBe("Blocked shortcut / screen-capture key pressed");
+    expect(flagLabel("malpractice_terminated")).toBe("Auto-submitted due to malpractice violations");
+  });
+});
+
+describe("examLockdown helpers", () => {
+  it("caps malpractice warnings at 3 strikes", () => {
+    expect(MAX_MALPRACTICE_STRIKES).toBe(3);
+  });
+  it("blocks screen capture, DevTools, and clipboard shortcuts", () => {
+    expect(isProctoredKeyBlocked({ key: "PrintScreen" })).toEqual({ blocked: true, type: "shortcut_or_capture" });
+    expect(isProctoredKeyBlocked({ key: "F12" })).toEqual({ blocked: true, type: "shortcut_or_capture" });
+    expect(isProctoredKeyBlocked({ key: "I", ctrlKey: true, shiftKey: true })).toEqual({ blocked: true, type: "shortcut_or_capture" });
+    expect(isProctoredKeyBlocked({ key: "c", ctrlKey: true })).toEqual({ blocked: true, type: "copy" });
+    expect(isProctoredKeyBlocked({ key: "v", metaKey: true })).toEqual({ blocked: true, type: "paste" });
+    expect(isProctoredKeyBlocked({ key: "a" })).toEqual({ blocked: false, type: null });
+  });
+
+  it("detects tab switches, window focus loss, fullscreen exits, multi-monitor, duplicate tabs, and getDisplayMedia", async () => {
+    const winHandlers = {};
+    const docHandlers = {};
+
+    const fakeBcInstances = [];
+    class FakeBC {
+      constructor() {
+        fakeBcInstances.push(this);
+      }
+      postMessage() {}
+      close() {}
+    }
+
+    vi.stubGlobal("BroadcastChannel", FakeBC);
+    vi.stubGlobal("navigator", { mediaDevices: { getDisplayMedia: vi.fn() } });
+    vi.stubGlobal("window", {
+      screen: { isExtended: false },
+      addEventListener: (ev, fn) => { winHandlers[ev] = fn; },
+      removeEventListener: (ev) => { delete winHandlers[ev]; },
+      localStorage: { getItem: () => null, setItem: () => {}, removeItem: () => {} },
+    });
+    vi.stubGlobal("document", {
+      visibilityState: "visible",
+      hidden: false,
+      fullscreenElement: {},
+      hasFocus: () => true,
+      addEventListener: (ev, fn) => { docHandlers[ev] = fn; },
+      removeEventListener: (ev) => { delete docHandlers[ev]; },
+    });
+
+    try {
+      const onViolation = vi.fn();
+      const onKeyBlocked = vi.fn();
+      const stop = attachExamLockdown({ active: true, onViolation, onKeyBlocked, checkFocusIntervalMs: 60000 });
+
+      // 1. Focus lost (e.g. Zoom floating toolbar or external app clicked)
+      winHandlers.blur();
+      expect(onViolation).toHaveBeenLastCalledWith({ kind: "focus", flagType: "window_blur", countsAsStrike: true });
+
+      // 2. Simultaneous fullscreen_exit within 900ms does not double-count a strike
+      globalThis.document.fullscreenElement = null;
+      docHandlers.fullscreenchange();
+      expect(onViolation).toHaveBeenLastCalledWith({ kind: "fullscreen", flagType: "fullscreen_exit", countsAsStrike: false });
+
+      // 3. Duplicate tab message
+      fakeBcInstances[0].onmessage({ data: { type: "exam_ping", tabId: "other-tab" } });
+      expect(onViolation).toHaveBeenLastCalledWith({ kind: "duplicate_tab", flagType: "duplicate_tab", countsAsStrike: false });
+
+      // 4. getDisplayMedia trap
+      await expect(globalThis.navigator.mediaDevices.getDisplayMedia()).rejects.toThrow();
+      expect(onViolation).toHaveBeenLastCalledWith({ kind: "screen_share_attempt", flagType: "screen_share_attempt", countsAsStrike: false });
+
+      // 5. Key blocking calls preventDefault + onKeyBlocked
+      const prev = vi.fn();
+      winHandlers.keydown({ key: "PrintScreen", preventDefault: prev });
+      expect(prev).toHaveBeenCalled();
+      expect(onKeyBlocked).toHaveBeenCalledWith("shortcut_or_capture");
+
+      stop();
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });

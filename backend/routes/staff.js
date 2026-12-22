@@ -105,6 +105,10 @@ router.post("/login", authLimiter, async (req, res) => {
 
   try {
     const cleanUser = username.trim().toLowerCase();
+    // The demo account has a publicly known password, so it cannot sign in where demo logins are off.
+    if (cleanUser === DEMO_STAFF_EMAIL && password === DEMO_STAFF_PASSWORD && !require("../middleware/auth").demoLoginOn()) {
+      return res.status(401).json({ message: "Invalid username or password." });
+    }
     let staff = await Staff.findOne({
       $or: [{ username: cleanUser }, { email: cleanUser }],
     });
@@ -153,7 +157,7 @@ router.post("/login", authLimiter, async (req, res) => {
 });
 
 // POST /api/staff/demo-login - 1-Click Sandbox Staff/Auditor Login
-router.post("/demo-login", async (req, res) => {
+router.post("/demo-login", (req, res, next) => require("../middleware/auth").demoLoginGate(req, res, next), async (req, res) => {
   try {
     let staff = await Staff.findOne({
       $or: [{ username: DEMO_STAFF_EMAIL }, { email: DEMO_STAFF_EMAIL }],

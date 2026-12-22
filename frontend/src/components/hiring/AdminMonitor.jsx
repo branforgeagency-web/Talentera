@@ -4,6 +4,7 @@ import { Card, Pill, Btn, Modal, inputStyle, fmtDate, fmtDay } from "./hiringUi.
 import ReferrerBadge from "./ReferrerBadge.jsx";
 import { openProtectedFile } from "./openProtectedFile.js";
 import { downloadDocx } from "./ExtraRounds.jsx";
+import InterviewDurations, { DurationText } from "./InterviewDurations.jsx";
 
 const OUT = { "Rejected": ["#FEE2E2", "#B91C1C"], "On hold": ["#FEF3C7", "#92400E"], "Offer released": ["#DCFCE7", "#166534"], "Selected - offer pending": ["#DBEAFE", "#1D4ED8"], "Awaiting final approval": ["#EDE9FE", "#6D28D9"], "In progress": ["#F1F5F9", "#334155"] };
 const REC = { advance: "Next round", hold: "Hold", reject: "Reject" };
@@ -72,6 +73,9 @@ function CandidateDetails({ id, onClose, onChanged }) {
               {(r.panelScores || []).map((x, i) => <div key={i} style={{ color: "#475569", marginTop: 2 }}>· {x.member}: {x.pct != null ? `${x.pct}%` : "—"}{x.recommendation ? ` (${REC[x.recommendation] || x.recommendation})` : ""}{x.notes ? ` - ${x.notes}` : ""}</div>)}
             </div>
           ))}
+          <div style={sec}>INTERVIEW DURATION</div>
+          {(d.interviewTimes || []).length === 0 ? <div style={{ color: "#94A3B8" }}>No interviews yet.</div> : d.interviewTimes.map((x, i) => <div key={i} style={{ marginBottom: 3 }}>{x.roundName} · {x.member}: <DurationText x={x} /></div>)}
+          {(d.jobHistory || []).length > 0 && <><div style={sec}>JOB CHANGES</div>{d.jobHistory.map((x, i) => <div key={i} style={{ marginBottom: 3 }}>{x.fromTitle} → <b>{x.toTitle}</b> · {fmtDate(x.at)} · {x.by}{x.exam?.completedAt ? ` · old assessment: ${x.exam.score}% (${x.exam.passed ? "passed" : "below cutoff"})` : ""}</div>)}</>}
           <div style={sec}>PANEL RECOMMENDATIONS</div>
           {d.feedback.length === 0 ? <div style={{ color: "#94A3B8" }}>None yet.</div> : d.feedback.map((f, i) => (
             <div key={i} style={{ marginBottom: 4 }}><b>{f.member}</b> ({f.round}): {REC[f.recommendation]}{f.pct != null ? ` · ${f.pct}%` : ""}{f.belowPassMark ? " · BELOW PASS MARK" : ""}{f.final ? " · final selection" : ""} - {f.reason} <span style={{ color: "#94A3B8" }}>{f.at ? fmtDate(f.at) : ""}</span></div>
@@ -190,6 +194,8 @@ export default function AdminMonitor() {
           </div>
         )}
       </Card>
+
+      <InterviewDurations rows={d.interviewTimes} summary={d.interviewTimeSummary} />
 
       <Card title={`Candidate-wise results (${rows.length})`} right={
         <select value={filter} onChange={(e) => setFilter(e.target.value)} style={{ padding: "5px 8px", borderRadius: 8, border: "1px solid #CBD5E1", fontSize: 12.5 }}>

@@ -247,7 +247,7 @@ function escapeHtml(val) {
     .replace(/'/g, "&#39;");
 }
 
-function buildExamInviteEmail({ candidateName, companyName, examTitle, durationMin, cutoffPct, deadlineText, external = false, isRetake = false }) {
+function buildExamInviteEmail({ candidateName, companyName, examTitle, durationMin, cutoffPct, deadlineText, external = false, isRetake = false, roleTitle = "", detailsHtml = "" }) {
   const safeCo = companyName || "the employer";
   const safeName = candidateName || "Candidate";
   const safeTitle = examTitle || "Assessment";
@@ -255,6 +255,8 @@ function buildExamInviteEmail({ candidateName, companyName, examTitle, durationM
   const hName = escapeHtml(safeName);
   const hTitle = escapeHtml(safeTitle);
   const hDeadline = escapeHtml(deadlineText || "");
+  const forRole = roleTitle ? ` for the ${roleTitle} role` : "";
+  const hForRole = roleTitle ? ` for the <strong>${escapeHtml(roleTitle)}</strong> role` : "";
 
   const title = isRetake
     ? `Assessment Retake Approved — ${safeCo}`
@@ -263,10 +265,11 @@ function buildExamInviteEmail({ candidateName, companyName, examTitle, durationM
   if (external) {
     const message = isRetake
       ? `Your retake request for "${safeTitle}" with ${safeCo} has been approved${deadlineText ? ` (complete before ${deadlineText})` : ""}. ${safeCo} will share how to access the assessment. Click here to get ready for the assessment.`
-      : `Congratulations! You have been shortlisted by ${safeCo} for "${safeTitle}"${deadlineText ? ` (complete before ${deadlineText})` : ""}. ${safeCo} will share how to take the assessment, and your result will appear here.`;
+      : `Congratulations! You have been shortlisted by ${safeCo}${forRole}. Your assessment is "${safeTitle}"${deadlineText ? ` (complete before ${deadlineText})` : ""}. ${safeCo} will share how to take the assessment, and your result will appear here.`;
     const emailHtml = `
       <p style="margin:0 0 12px;">Dear ${hName},</p>
-      <p style="margin:0 0 14px;"><strong>Congratulations!</strong> You have been shortlisted by <strong>${hCo}</strong> for the <strong>${hTitle}</strong> assessment.</p>
+      <p style="margin:0 0 14px;"><strong>Congratulations!</strong> You have been shortlisted by <strong>${hCo}</strong>${hForRole}. Your next step is the <strong>${hTitle}</strong> assessment.</p>
+      ${detailsHtml}
       <div style="background:#F8FAFC;border:1px solid #E2E8F0;border-radius:10px;padding:14px 16px;margin:0 0 14px;">
         <div style="font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:0.05em;color:#475569;margin-bottom:8px;">Assessment Details</div>
         <table role="presentation" cellpadding="0" cellspacing="0" style="width:100%;font-size:13.5px;color:#0F172A;">
@@ -282,16 +285,17 @@ function buildExamInviteEmail({ candidateName, companyName, examTitle, durationM
 
   const message = isRetake
     ? `Your retake for "${safeTitle}" with ${safeCo} is ready (${durationMin} min, deadline ${deadlineText}). Use a laptop/desktop, keep your camera on, and ensure a quiet, noise-free space. Click here to get ready for the assessment.`
-    : `Congratulations! You have been shortlisted by ${safeCo} for "${safeTitle}" (${durationMin} min, deadline ${deadlineText}). Use a laptop/desktop, keep your camera on, and ensure a quiet, noise-free space. Click here to get ready for the assessment.`;
+    : `Congratulations! You have been shortlisted by ${safeCo}${forRole}. Your assessment is "${safeTitle}" (${durationMin} min, deadline ${deadlineText}). Use a laptop/desktop, keep your camera on, and ensure a quiet, noise-free space. Click here to get ready for the assessment.`;
 
   const emailHtml = `
     <p style="margin:0 0 12px;">Dear ${hName},</p>
     <p style="margin:0 0 14px;">
       ${isRetake
         ? `Good news — <strong>${hCo}</strong> has approved your assessment retake request.`
-        : `<strong>Congratulations!</strong> You have been shortlisted by <strong>${hCo}</strong> for the online assessment round.`
+        : `<strong>Congratulations!</strong> You have been shortlisted by <strong>${hCo}</strong>${hForRole}. The online assessment round is next.`
       } Please review the details and instructions below before starting.
     </p>
+    ${detailsHtml}
     <div style="background:#EFF6FF;border:1px solid #BFDBFE;border-radius:10px;padding:14px 16px;margin:0 0 14px;">
       <div style="font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:0.05em;color:#1E40AF;margin-bottom:8px;">Assessment Overview</div>
       <table role="presentation" cellpadding="0" cellspacing="0" style="width:100%;font-size:13.5px;color:#0F172A;">

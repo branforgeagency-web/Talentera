@@ -4,6 +4,7 @@ import api from "../../api/client";
 import { useToast } from "../Toast.jsx";
 import DocumentVaultModal from "../DocumentVaultModal.jsx";
 import AiProctoringScreen, { preloadProctoringModel } from "../AiProctoringScreen.jsx";
+import { isMultiMonitor, requestExamFullscreen } from "../../utils/examLockdown";
 import { getDomainSections, getDomainQuestions, DOMAIN_ASSESSMENT_SECTIONS } from "../../data/domainAssessmentBanks";
 
 import Icon from "../Icon.jsx";
@@ -1170,6 +1171,14 @@ export default function Stage4Assessment({ stage, existingData, candidate, onSav
       }
       return;
     }
+
+    // 3. HARD BLOCK if secondary/extended display is connected
+    if (isMultiMonitor()) {
+      toast("External / Extended Monitor Detected: Disconnect all secondary displays and close screen-sharing apps before starting.", "!");
+      return;
+    }
+
+    requestExamFullscreen();
 
     // Turn off live preview if it was left open
     if (setupStream) {

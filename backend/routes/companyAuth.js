@@ -274,7 +274,7 @@ router.post("/reset-password", otpLimiter, async (req, res) => {
 });
 
 // POST /api/company/auth/demo-login - 1-Click Sandbox Employer Login
-router.post("/demo-login", async (req, res) => {
+router.post("/demo-login", (req, res, next) => require("../middleware/auth").demoLoginGate(req, res, next), async (req, res) => {
   try {
     const demoEmail = "demo.employer@talentera.in";
     let company = await Company.findOne({ email: demoEmail });

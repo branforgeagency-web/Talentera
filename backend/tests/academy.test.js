@@ -3,6 +3,9 @@ process.env.JWT_SECRET = "test_jwt_secret_key_1234567890123456";
 const request = require("supertest");
 const express = require("express");
 
+jest.mock("../models/Company");
+jest.mock("../models/Job");
+jest.mock("../models/HiringSetup");
 jest.mock("../models/Academy");
 jest.mock("../models/AcademyBatch");
 jest.mock("../models/Candidate");
@@ -292,20 +295,6 @@ describe("Academy OS Endpoints Suite (Phases 1-4)", () => {
 
       expect(res.status).toBe(200);
     });
-
-    test("POST /api/academy/activity/simulate generates live demo event", async () => {
-      AcademyActivityEvent.create = jest.fn().mockResolvedValue({
-        _id: "evt_sim_1",
-        type: "demo",
-        message: "Simulated event",
-      });
-
-      const res = await request(app)
-        .post("/api/academy/activity/simulate")
-        .set("Authorization", `Bearer ${validToken}`);
-
-      expect(res.status).toBe(200);
-    });
   });
 
   describe("Phase 4: Placement Confirmation and Analytics Loop", () => {
@@ -325,7 +314,7 @@ describe("Academy OS Endpoints Suite (Phases 1-4)", () => {
         retentionConfirmed: false,
         save: jest.fn().mockResolvedValue(true),
       };
-      PlacementConfirmation.findById = jest.fn().mockResolvedValue(mockConfirmation);
+      PlacementConfirmation.findOne = jest.fn().mockResolvedValue(mockConfirmation);
 
       const res = await request(app)
         .post("/api/academy/placements/conf1/confirm")

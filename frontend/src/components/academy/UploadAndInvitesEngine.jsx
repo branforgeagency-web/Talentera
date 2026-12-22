@@ -95,6 +95,12 @@ export default function UploadAndInvitesEngine({
   const [singleAadhaar, setSingleAadhaar] = useState("");
   const [singleSaving, setSingleSaving] = useState(false);
 
+  // Which details are mandatory is decided by the backend (utils/academyUploadRules.js), so the form always matches it.
+  const [rules, setRules] = useState({ aadhaarRequired: false, emailRequired: false });
+  useEffect(() => {
+    fetch("/api/academy/students/upload-rules", { headers: { ...getAuthHeader() } }).then((r) => (r.ok ? r.json() : null)).then((d) => { if (d) setRules(d); }).catch(() => {});
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
   // Invites Tracker State
   const [invites, setInvites] = useState([]);
   const [inviteFilter, setInviteFilter] = useState("All");
@@ -254,7 +260,8 @@ export default function UploadAndInvitesEngine({
       alert("Please enter the Academy batch unique ID (e.g. VH0102).");
       return;
     }
-    if (singleAadhaar.replace(/\D/g, "").length < 4) {
+    const aadhaarDigits = singleAadhaar.replace(/\D/g, "").length;
+    if (aadhaarDigits < 4 && (rules.aadhaarRequired || aadhaarDigits > 0)) {
       alert("Please enter the Aadhaar last 4 digits.");
       return;
     }
@@ -553,6 +560,7 @@ export default function UploadAndInvitesEngine({
             <div style={{ fontSize: 11, color: "#94A3B8" }}>
               Columns: <code>Academy batch unique id</code>, <code>Aadhaar_last4</code>, <code>Name</code>, <code>Email</code>, <code>Month &amp; Year of admission</code>
             </div>
+            {!rules.aadhaarRequired && <div style={{ fontSize: 11, color: "#94A3B8", marginTop: 4 }}>Aadhaar and email are optional for now.</div>}
           </div>
 
           {/* LIVE ROW-BY-ROW PREVIEW TABLE */}
@@ -630,13 +638,13 @@ export default function UploadAndInvitesEngine({
                           </td>
                           <td style={{ padding: "10px 12px", fontWeight: 700 }}>#{row.rowIndex}</td>
                           <td style={{ padding: "10px 12px", fontWeight: 600 }}>{row.data.name}</td>
-                          <td style={{ padding: "10px 12px" }}>{row.data.email}</td>
+                          <td style={{ padding: "10px 12px" }}>{row.data.email || "—"}</td>
                           <td style={{ padding: "10px 12px" }}>{row.data.aadhaarLast4 ? `•••• ${row.data.aadhaarLast4}` : "—"}</td>
                           <td style={{ padding: "10px 12px" }}>{row.data.admissionMonthYear || "—"}</td>
                           <td style={{ padding: "10px 12px", fontWeight: 700 }}>{row.data.batchCode}</td>
                           <td style={{ padding: "10px 12px" }}>
                             {row.isValid ? (
-                              <span style={{ color: "#15803D", fontWeight: 700 }}>✓ Valid · Ready to invite</span>
+                              <span style={{ color: "#15803D", fontWeight: 700 }}>✓ Valid · {row.data.email && !/@example\.com$/i.test(row.data.email) ? "Ready to invite" : "Will be added, no invite email"}</span>
                             ) : (
                               <div>
                                 <span style={{ color: "#DC2626", fontWeight: 800 }}><Icon name="alert" gap />Needs Fix</span>
@@ -690,11 +698,11 @@ export default function UploadAndInvitesEngine({
 
             <div style={{ marginBottom: 14 }}>
               <label style={{ fontSize: 11, fontWeight: 800, color: "#475569", display: "block", marginBottom: 6 }}>
-                AADHAAR LAST 4 DIGITS *
+                AADHAAR LAST 4 DIGITS {rules.aadhaarRequired ? "*" : "(OPTIONAL)"}
               </label>
               <input
                 type="text"
-                required
+                required={rules.aadhaarRequired}
                 inputMode="numeric"
                 maxLength={12}
                 value={singleAadhaar}
@@ -723,16 +731,17 @@ export default function UploadAndInvitesEngine({
 
             <div style={{ marginBottom: 14 }}>
               <label style={{ fontSize: 11, fontWeight: 800, color: "#475569", display: "block", marginBottom: 6 }}>
-                EMAIL *
+                EMAIL {rules.emailRequired ? "*" : "(OPTIONAL)"}
               </label>
               <input
                 type="email"
-                required
+                required={rules.emailRequired}
                 value={singleEmail}
                 onChange={(e) => setSingleEmail(e.target.value)}
                 placeholder="e.g. priya.s@gmail.com"
                 style={{ width: "100%", padding: "9px 12px", borderRadius: 8, border: "1px solid #CBD5E1", fontSize: 13 }}
               />
+              {!rules.emailRequired && <div style={{ fontSize: 11, color: "#94A3B8", marginTop: 4 }}>Without an email the student is added, but gets no invite and cannot log in.</div>}
             </div>
 
             <div style={{ marginBottom: 20 }}>
@@ -848,7 +857,7 @@ export default function UploadAndInvitesEngine({
                           </div>
                         </td>
                         <td style={{ padding: "10px 14px", color: "#475569" }}>
-                          <div style={{ fontWeight: 500 }}>{inv.email}</div>
+                          <div style={{ fontWeight: 500 }}>{/\.invalid$/i.test(inv.email || "") ? "No email" : inv.email}</div>
                           <div style={{ fontSize: 11, color: "#94A3B8" }}>{inv.mobile || "—"}</div>
                         </td>
                         <td style={{ padding: "10px 14px" }}>

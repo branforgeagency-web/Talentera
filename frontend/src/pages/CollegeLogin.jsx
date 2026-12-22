@@ -1,3 +1,4 @@
+import DemoOnly from "../components/DemoOnly.jsx";
 import React, { useState } from "react";
 import ForgotPasswordModal from "../components/ForgotPasswordModal.jsx";
 import { Link, useNavigate } from "react-router-dom";
@@ -91,13 +92,23 @@ export default function CollegeLogin() {
     <div className="tl-auth"
       style={{
         minHeight: "100vh",
-        background: "linear-gradient(135deg, #240815 0%, #441227 58%, #5E1B37 100%)",
+        background: "linear-gradient(135deg, #0A1F3D 0%, #12305C 100%)",
         display: "flex",
         flexDirection: "column",
         position: "relative",
         overflow: "hidden",
       }}
     >
+      {/* Blueprint 44px grid matching ForColleges (.t-coll) */}
+      <div
+        style={{
+          position: "absolute",
+          inset: 0,
+          backgroundImage: "linear-gradient(rgba(255,255,255,0.05) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,0.05) 1px, transparent 1px)",
+          backgroundSize: "44px 44px",
+          pointerEvents: "none",
+        }}
+      />
       {/* Ambient background glow orbs */}
       <div
         style={{
@@ -107,7 +118,7 @@ export default function CollegeLogin() {
           width: 450,
           height: 450,
           borderRadius: "50%",
-          background: "radial-gradient(circle, rgba(251,191,36,0.16) 0%, transparent 70%)",
+          background: "radial-gradient(circle, rgba(253,185,19,0.16) 0%, transparent 70%)",
           pointerEvents: "none",
         }}
       />
@@ -119,7 +130,7 @@ export default function CollegeLogin() {
           width: 450,
           height: 450,
           borderRadius: "50%",
-          background: "radial-gradient(circle, rgba(244,63,94,0.14) 0%, transparent 70%)",
+          background: "radial-gradient(circle, rgba(59,130,246,0.16) 0%, transparent 70%)",
           pointerEvents: "none",
         }}
       />
@@ -131,8 +142,8 @@ export default function CollegeLogin() {
           display: "flex",
           justifyContent: "space-between",
           alignItems: "center",
-          borderBottom: "1px solid rgba(251,191,36,0.16)",
-          background: "rgba(36,8,21,0.72)",
+          borderBottom: "1px solid rgba(255,255,255,0.12)",
+          background: "rgba(6,21,42,0.68)",
           backdropFilter: "blur(12px)",
           zIndex: 20,
         }}
@@ -154,9 +165,9 @@ export default function CollegeLogin() {
             />
             <span
               style={{
-                background: "rgba(251,191,36,0.16)",
-                color: "#FBBF24",
-                border: "1px solid rgba(251,191,36,0.38)",
+                background: "rgba(253,185,19,0.16)",
+                color: "#FDB913",
+                border: "1px solid rgba(253,185,19,0.38)",
                 padding: "3px 9px",
                 borderRadius: 6,
                 fontSize: 11,
@@ -194,14 +205,14 @@ export default function CollegeLogin() {
           <Link
             to="/college/register"
             style={{
-              background: "linear-gradient(135deg, #FDE047 0%, #F59E0B 100%)",
-              color: "#240815",
+              background: "linear-gradient(135deg, #FDB913 0%, #E5A82E 100%)",
+              color: "#0A1F3D",
               padding: "8px 18px",
               borderRadius: 8,
               textDecoration: "none",
               fontWeight: 800,
               fontSize: 13,
-              boxShadow: "0 2px 8px rgba(245,158,11,0.3)",
+              boxShadow: "0 2px 8px rgba(253,185,19,0.3)",
               transition: "transform 0.15s ease",
             }}
           >
@@ -225,11 +236,11 @@ export default function CollegeLogin() {
           style={{
             width: "100%",
             maxWidth: 440,
-            background: "linear-gradient(135deg, #3A0E20 0%, #561832 100%)",
-            border: "1px solid rgba(251,191,36,0.22)",
+            background: "linear-gradient(135deg, #0A1F3D 0%, #1A2F4D 100%)",
+            border: "1px solid rgba(255,255,255,0.14)",
             borderRadius: 20,
             padding: "40px 36px",
-            boxShadow: "0 20px 60px rgba(36,8,21,0.55)",
+            boxShadow: "0 20px 60px rgba(6,21,42,0.58)",
             position: "relative",
           }}
         >
@@ -239,9 +250,9 @@ export default function CollegeLogin() {
                 width: 54,
                 height: 54,
                 borderRadius: "50%",
-                background: "rgba(251,191,36,0.14)",
-                border: "1px solid rgba(251,191,36,0.35)",
-                color: "#FBBF24",
+                background: "rgba(253,185,19,0.14)",
+                border: "1px solid rgba(253,185,19,0.35)",
+                color: "#FDB913",
                 display: "grid",
                 placeItems: "center",
                 fontSize: 22,
@@ -374,8 +385,8 @@ export default function CollegeLogin() {
               style={{
                 width: "100%",
                 padding: "14px",
-                background: "linear-gradient(135deg, #FDE047 0%, #F59E0B 100%)",
-                color: "#240815",
+                background: "linear-gradient(135deg, #FDB913 0%, #E5A82E 100%)",
+                color: "#0A1F3D",
                 border: "none",
                 borderRadius: 10,
                 fontWeight: 800,
@@ -412,7 +423,8 @@ export default function CollegeLogin() {
       />
 
           {/* Quick Demo Access */}
-          <div style={{ display: "flex", alignItems: "center", gap: 10, margin: "20px 0 14px" }}>
+          <DemoOnly>
+<div style={{ display: "flex", alignItems: "center", gap: 10, margin: "20px 0 14px" }}>
             <div style={{ flex: 1, height: 1, background: "rgba(255,255,255,0.12)" }} />
             <span style={{ fontSize: 10, fontWeight: 800, color: "rgba(255,255,255,0.4)", letterSpacing: "0.08em" }}>OR</span>
             <div style={{ flex: 1, height: 1, background: "rgba(255,255,255,0.12)" }} />
@@ -424,9 +436,9 @@ export default function CollegeLogin() {
             style={{
               width: "100%",
               padding: "13px",
-              background: "rgba(251,191,36,0.14)",
-              color: "#FBBF24",
-              border: "1.5px dashed #FBBF24",
+              background: "rgba(253,185,19,0.14)",
+              color: "#FDB913",
+              border: "1.5px dashed #FDB913",
               borderRadius: 10,
               fontWeight: 800,
               fontSize: 13,
@@ -441,6 +453,7 @@ export default function CollegeLogin() {
           >
             <i className="fa-solid fa-bolt"></i> Instant Demo College Access (1-Click)
           </button>
+</DemoOnly>
 
           <div
             style={{
@@ -454,7 +467,7 @@ export default function CollegeLogin() {
             <Link
               to="/college/register"
               style={{
-                color: "#FBBF24",
+                color: "#FDB913",
                 fontWeight: 700,
                 textDecoration: "none",
               }}

@@ -7,6 +7,9 @@ import { safeJson } from "../utils/safeJson.js";
 // Specialized Modular Components
 import { MobileNavButton, MobileNavBackdrop, useCloseOnDesktop } from "../components/MobileNav.jsx";
 import StageTracker8Dots from "../components/academy/StageTracker8Dots";
+import LogoutButton from "../components/LogoutButton.jsx";
+import useLive from "../utils/useLive.js";
+import { slotText } from "../components/HiringProgress.jsx";
 import InterviewsKanban from "../components/academy/InterviewsKanban";
 import BatchInterviewHeatmap from "../components/academy/BatchInterviewHeatmap";
 import UploadAndInvitesEngine from "../components/academy/UploadAndInvitesEngine";
@@ -689,6 +692,15 @@ export default function AcademyPortal() {
     fetchPlacementConfirmations();
   }, [token]);
 
+  const shownNotifications = (notifCategoryFilter === "all" ? notificationsData.notifications : notificationsData.categories?.[notifCategoryFilter]) || [];
+
+  // Companies move students at any time: keep the lists that show hiring stages current while they are open.
+  useLive(() => {
+    if (["home", "candidates"].includes(activeMod)) fetchDashboardData();
+    if (activeMod === "placements") { fetchOfferTracker(); fetchPlacementConfirmations(); }
+    fetchNotifications();
+  }, { ms: 45000 });
+
   // Bulk Reminder Action (WhatsApp, SMS, Email)
   const handleBulkNudge = async (channel = "all", reminderType = "general") => {
     try {
@@ -1253,8 +1265,8 @@ export default function AcademyPortal() {
 
   if (loading) {
     return (
-      <div style={{ padding: 60, textAlign: "center", fontFamily: "'Inter', sans-serif", color: "#1E1B4B" }}>
-        <RefreshCw style={{ width: 28, height: 28, animation: "spin 1s linear infinite", margin: "0 auto 16px", color: "#7C3AED" }} />
+      <div style={{ padding: 60, textAlign: "center", fontFamily: "'Inter', sans-serif", color: "#071A35" }}>
+        <RefreshCw style={{ width: 28, height: 28, animation: "spin 1s linear infinite", margin: "0 auto 16px", color: "#FDB913" }} />
         <h3 style={{ margin: 0, fontWeight: 800 }}>Loading Talentera Academy Partner Dashboard...</h3>
         <p style={{ fontSize: 13, color: "#64748B", marginTop: 6 }}>Synchronizing students, assessments, approvals, and placement metrics.</p>
       </div>
@@ -1268,18 +1280,18 @@ export default function AcademyPortal() {
         <div style={{ display: "flex", alignItems: "center", gap: 14, cursor: "pointer" }} onClick={() => handleNavigateMod("home")}>
           <MobileNavButton open={mobNav} setOpen={setMobNav} />
           <img src="/logo-white.png" alt="Talentera" style={{ height: 26, width: "auto" }} />
-          <div className="mnav-hide-sm" style={{ borderLeft: "1px solid rgba(196,181,253,0.28)", paddingLeft: 12 }}>
-            <span style={{ color: "#C4B5FD", fontSize: 11, fontWeight: 800, letterSpacing: "0.08em" }}>
+          <div className="mnav-hide-sm" style={{ borderLeft: "1px solid rgba(253,185,19,0.35)", paddingLeft: 12 }}>
+            <span style={{ color: "#FDB913", fontSize: 11, fontWeight: 800, letterSpacing: "0.08em" }}>
               ACADEMY PARTNER DASHBOARD
             </span>
-            <div style={{ color: "rgba(255,255,255,0.68)", fontSize: 10 }}>Train Talent · Verify Skills · Track Outcomes</div>
+            <div style={{ color: "rgba(255,255,255,0.7)", fontSize: 10 }}>Train Talent · Verify Skills · Track Outcomes</div>
           </div>
         </div>
 
         {/* Partner Info Pill */}
         <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
-          <div style={{ background: "rgba(255,255,255,0.08)", border: "1px solid rgba(196,181,253,0.24)", borderRadius: 999, padding: "4px 14px", display: "flex", alignItems: "center", gap: 8, fontSize: 12, color: "#fff" }}>
-            <span style={{ width: 22, height: 22, borderRadius: "50%", background: "linear-gradient(135deg, #C4B5FD 0%, #8B5CF6 100%)", color: "#16103B", fontWeight: 800, fontSize: 11, display: "flex", alignItems: "center", justifyContent: "center" }}>
+          <div style={{ background: "rgba(255,255,255,0.08)", border: "1px solid rgba(253,185,19,0.32)", borderRadius: 999, padding: "4px 14px", display: "flex", alignItems: "center", gap: 8, fontSize: 12, color: "#fff" }}>
+            <span style={{ width: 22, height: 22, borderRadius: "50%", background: "linear-gradient(135deg, #FDB913 0%, #F6C03A 100%)", color: "#071A35", fontWeight: 800, fontSize: 11, display: "flex", alignItems: "center", justifyContent: "center" }}>
               {academy.name ? academy.name.slice(0, 2).toUpperCase() : "AC"}
             </span>
             <span className="mnav-hide-sm"><strong>{academy.name || "Academy"}</strong>{academy.primaryAdmin ? ` · ${academy.primaryAdmin}` : ""}</span>
@@ -1297,15 +1309,7 @@ export default function AcademyPortal() {
             )}
           </button>
 
-          <button
-            onClick={() => {
-              localStorage.removeItem("talentera_academy_token");
-              navigate("/academy/login");
-            }}
-            style={{ background: "transparent", border: "1px solid rgba(255,255,255,0.2)", color: "#fff", padding: "5px 14px", borderRadius: 6, fontSize: 12, fontWeight: 600, cursor: "pointer" }}
-          >
-            ← Exit
-          </button>
+          <LogoutButton onClick={() => { localStorage.removeItem("talentera_academy_token"); navigate("/academy/login"); }} />
         </div>
       </header>
 
@@ -1385,7 +1389,7 @@ export default function AcademyPortal() {
           {dashData?.isBranchCoordinator && dashData?.coordinator && (
             <div
               style={{
-                background: "linear-gradient(135deg, #24195E 0%, #4338CA 100%)",
+                background: "linear-gradient(135deg, #071A35 0%, #143662 100%)",
                 borderRadius: 12,
                 padding: "14px 20px",
                 marginBottom: 20,
@@ -1725,36 +1729,36 @@ export default function AcademyPortal() {
           {/* ========================================================= */}
           {activeMod === "home" && (
             <div className="space-y-6">
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: 20 }}>
+              <div className="aos-hero">
                 <div>
-                  <div style={{ fontSize: 11, fontWeight: 800, color: "#E5A82E", letterSpacing: "0.08em" }}>
-                    ACADEMY PARTNER DASHBOARD
+                  <div style={{ display: "inline-flex", alignItems: "center", gap: 6, background: "#071A35", color: "#FDB913", fontSize: 10.5, fontWeight: 800, letterSpacing: "0.09em", padding: "4px 11px", borderRadius: 999, marginBottom: 8 }}>
+                    ACADEMY CONTROL ROOM · {dashData?.academy?.kycStatus === "verified" ? "PARTNER VERIFIED" : "INSTITUTIONAL PORTAL"}
                   </div>
-                  <h2 style={{ margin: "2px 0 4px", fontSize: 22, fontWeight: 800, color: "#06152A" }}>
-                    {clockNow.getHours() < 12 ? "Good morning" : clockNow.getHours() < 17 ? "Good afternoon" : clockNow.getHours() < 21 ? "Good evening" : "Good night"}, {academy.primaryAdmin || "Academy Admin"} <Icon name="hand" />
+                  <h2 style={{ margin: "2px 0 4px", fontSize: 23, fontWeight: 900, color: "#071A35", letterSpacing: "-0.02em" }}>
+                    {clockNow.getHours() < 12 ? "Good morning" : clockNow.getHours() < 17 ? "Good afternoon" : clockNow.getHours() < 21 ? "Good evening" : "Good night"}, {academy.primaryAdmin || "Academy Admin"}
                   </h2>
-                  <div style={{ fontSize: 12, color: "#64748B" }}>
-                    Track your candidates from initial enrollment through verification, scoring, employer matching, and final placement.
+                  <div style={{ fontSize: 12.5, color: "rgba(7, 26, 53, 0.82)", fontWeight: 600 }}>
+                    Move graduates from classroom enrollment through verification, assessment scoring, and verified employer placements.
                   </div>
                 </div>
 
                 <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-                  <button className="btn btn-navy" style={{ fontSize: 12 }} onClick={() => handleNavigateMod("upload")}>
+                  <button style={{ background: "#071A35", color: "#FDB913", border: "none", borderRadius: 9, padding: "9px 14px", fontSize: 12, fontWeight: 800, cursor: "pointer" }} onClick={() => handleNavigateMod("upload")}>
                     <i className="fa-solid fa-cloud-arrow-up" style={{ marginRight: 6 }}></i>
                     Bulk Upload CSV
                   </button>
-                  <button className="btn btn-outline" style={{ fontSize: 12 }} onClick={() => setShowCreateBatchModal(true)}>
+                  <button style={{ background: "rgba(255,255,255,0.88)", color: "#071A35", border: "1px solid rgba(7,26,53,0.16)", borderRadius: 9, padding: "9px 13px", fontSize: 12, fontWeight: 700, cursor: "pointer" }} onClick={() => setShowCreateBatchModal(true)}>
                     + Create Batch
                   </button>
-                  <button className="btn btn-outline" style={{ fontSize: 12 }} onClick={() => handleNavigateMod("approvals")}>
+                  <button style={{ background: "rgba(255,255,255,0.88)", color: "#071A35", border: "1px solid rgba(7,26,53,0.16)", borderRadius: 9, padding: "9px 13px", fontSize: 12, fontWeight: 700, cursor: "pointer" }} onClick={() => handleNavigateMod("approvals")}>
                     <i className="fa-solid fa-circle-check" style={{ marginRight: 6 }}></i>
                     Pending Approvals ({pendingApprovalsCount})
                   </button>
-                  <button className="btn btn-outline" style={{ fontSize: 12 }} onClick={() => setShowMonthlyReportModal(true)}>
+                  <button style={{ background: "rgba(255,255,255,0.88)", color: "#071A35", border: "1px solid rgba(7,26,53,0.16)", borderRadius: 9, padding: "9px 13px", fontSize: 12, fontWeight: 700, cursor: "pointer" }} onClick={() => setShowMonthlyReportModal(true)}>
                     <i className="fa-solid fa-file-lines" style={{ marginRight: 6 }}></i>
                     Monthly Report
                   </button>
-                  <button className="btn btn-outline" style={{ fontSize: 12 }} onClick={() => setShowCustomReportModal(true)}>
+                  <button style={{ background: "rgba(255,255,255,0.88)", color: "#071A35", border: "1px solid rgba(7,26,53,0.16)", borderRadius: 9, padding: "9px 13px", fontSize: 12, fontWeight: 700, cursor: "pointer" }} onClick={() => setShowCustomReportModal(true)}>
                     <i className="fa-solid fa-calendar-days" style={{ marginRight: 6 }}></i>
                     Custom Report
                   </button>
@@ -2169,7 +2173,8 @@ export default function AcademyPortal() {
                               )}
 {c.hiring && (
                                 <div style={{ fontSize: 10.5, fontWeight: 700, color: c.hiring.stage === "rejected" ? "#B91C1C" : c.hiring.offerStatus === "accepted" ? "#15803D" : "#4338CA", marginTop: 2 }}>
-                                  Hiring: {c.hiring.stageLabel}{c.hiring.company ? ` @ ${c.hiring.company}` : ""}
+                                  Hiring: {c.hiring.stageLabel}{c.hiring.company ? ` @ ${c.hiring.company}` : ""}{c.hiring.role ? ` (${c.hiring.role})` : ""}
+{c.hiring.interview && !c.hiring.interview.done && <div style={{ fontWeight: 600, color: "#475569" }}>{slotText(c.hiring.interview)}{c.hiring.interview.type ? ` · ${c.hiring.interview.type}` : ""}</div>}
                                 </div>
                               )}
                               {c.rejection && (
@@ -3102,12 +3107,12 @@ export default function AcademyPortal() {
 
               {/* Notification List */}
               <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-                {(notificationsData.notifications || []).length === 0 ? (
+                {shownNotifications.length === 0 ? (
                   <div style={{ background: "#FFFFFF", padding: 40, textAlign: "center", borderRadius: 12, border: "1px solid #E2E8F0", color: "#64748B" }}>
                     No notifications in this category.
                   </div>
                 ) : (
-                  (notificationsData.notifications || []).map((n) => (
+                  shownNotifications.map((n) => (
                     <div key={n._id} style={{ background: "#FFFFFF", border: "1px solid #E2E8F0", borderRadius: 10, padding: 14, display: "flex", justifyContent: "space-between", alignItems: "center" }}>
                       <div>
                         <strong style={{ fontSize: 13, color: "#0F172A", display: "block" }}>{n.title}</strong>
@@ -3117,7 +3122,7 @@ export default function AcademyPortal() {
                         </div>
                       </div>
                       <span style={{ fontSize: 11, fontWeight: 700, color: "#15803D", background: "#DCFCE7", padding: "3px 8px", borderRadius: 4 }}>
-                        {n.type || "ALERT"}
+                        {n.meta?.actionType === "placements" ? "Offer" : n.meta?.source === "hiring-flow" ? "Hiring" : "Update"}
                       </span>
                     </div>
                   ))
@@ -4432,7 +4437,7 @@ export default function AcademyPortal() {
 }
 
 // Subcomponent: Sidebar Nav Item
-function SidebarItem({ id, label, icon, activeMod, setActiveMod, badge, badgeColor = "#8B5CF6", locked = false }) {
+function SidebarItem({ id, label, icon, activeMod, setActiveMod, badge, badgeColor = "#FDB913", locked = false }) {
   const isActive = activeMod === id;
   return (
     <div
@@ -4447,16 +4452,16 @@ function SidebarItem({ id, label, icon, activeMod, setActiveMod, badge, badgeCol
         cursor: "pointer",
         fontSize: 12,
         fontWeight: isActive ? 800 : 600,
-        color: locked ? "rgba(196, 181, 253, 0.42)" : isActive ? "#FFFFFF" : "rgba(221, 214, 254, 0.78)",
-        background: isActive ? "linear-gradient(90deg, rgba(167, 139, 250, 0.30) 0%, rgba(139, 92, 246, 0.12) 100%)" : "transparent",
-        borderLeft: isActive ? "3px solid #C4B5FD" : "3px solid transparent",
+        color: locked ? "rgba(203, 213, 225, 0.42)" : isActive ? "#071A35" : "rgba(241, 245, 249, 0.80)",
+        background: isActive ? "linear-gradient(135deg, #FDB913 0%, #F6C03A 100%)" : "transparent",
+        boxShadow: isActive ? "0 8px 18px -10px rgba(253, 185, 19, 0.75)" : "none",
         marginBottom: 2,
         transition: "all 0.15s ease",
         opacity: locked ? 0.6 : 1,
       }}
     >
       <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-        <i className={`fa-solid ${icon}`} style={{ width: 14, color: locked ? "inherit" : isActive ? "#C4B5FD" : "inherit" }}></i>
+        <i className={`fa-solid ${icon}`} style={{ width: 14, color: locked ? "inherit" : isActive ? "#071A35" : "#FDB913" }}></i>
         <span>{label}</span>
       </div>
       {locked ? (
@@ -4482,17 +4487,20 @@ function SidebarItem({ id, label, icon, activeMod, setActiveMod, badge, badgeCol
 }
 
 // Subcomponent: Metric KPI Card
-function MetricCard({ title, val, sub, icon, color = "#06152A", onClick }) {
+function MetricCard({ title, val, sub, icon, color = "#071A35", onClick }) {
   return (
     <div
+      className="aos-kpi"
       onClick={onClick}
       style={{
         background: "#FFFFFF",
-        border: "1px solid #E2E8F0",
-        borderRadius: 12,
+        border: "1px solid #F1E4C3",
+        borderTop: `3px solid ${color === "#06152A" ? "#FDB913" : color}`,
+        borderRadius: 14,
         padding: "16px 18px",
         cursor: onClick ? "pointer" : "default",
-        transition: "transform 0.15s ease, box-shadow 0.15s ease",
+        boxShadow: "0 6px 18px -14px rgba(7, 26, 53, 0.22)",
+        transition: "transform 0.15s ease, box-shadow 0.15s ease, border-color 0.15s ease",
       }}
     >
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 6 }}>

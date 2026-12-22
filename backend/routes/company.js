@@ -20,6 +20,7 @@ const { announcePostedJob, announceOnboardingJd } = require("../utils/jobAlerts"
 const { resolveRejectionReason } = require("../utils/hiringFlow");
 const Employee = require("../models/Employee");
 const { canAdmin } = require("../utils/companyAccess");
+const SD = require("../utils/shortlistDetails");
 const { escapeRegex, parseEmployeeCsv } = require("../utils/referrals");
 
 const router = express.Router();
@@ -1182,8 +1183,8 @@ router.put("/applications/:id/status", async (req, res) => {
       };
     }
     if (Array.isArray(application.hiring.audit)) application.hiring.audit.push({ at: new Date().toISOString(), by: "Company HR", action: `Status set to ${status}`, detail: status === "rejected" ? manualReason : "" });
-    // Already handled by this route's own academy/college wiring below - tell the hiring-flow sync to skip it.
-    application.hiring.linked = { key: `${application.hiring.stage}|${application.hiring.offer?.status || ""}`, at: new Date().toISOString() };
+    // The academy is told by this route itself (below), so the hiring-flow sync only has to tell the college.
+    application.hiring.linked = { ...(application.hiring.linked || {}), college: application.hiring.linked?.college || "", key: `${application.hiring.stage}|${application.hiring.offer?.status || ""}`, at: new Date().toISOString() };
     application.markModified("hiring");
   }
   if (status === "interviewing") {
@@ -1222,10 +1223,20 @@ router.put("/applications/:id/status", async (req, res) => {
     const candidate = application.candidateId;
     const candidateId = candidate?._id || candidate;
     const candidateEmail = candidate?.email;
-    const company = await Company.findById(req.companyId).select("companyName stage9 jobId jdPublished").lean();
+    const company = await Company.findById(req.companyId).select(SD.COMPANY_SELECT).lean();
     const companyName = company?.companyName || "Employer";
     const roleTitle = await resolveJobTitle(application.jobId, company);
     const jobLocation = await resolveJobLocation(application.jobId, company);
+
+    // A shortlisted candidate is told exactly which company and role this is.
+    let detailsHtml = "";
+    if (status === "shortlisted") {
+      try {
+        const legacy = company?.jdPublished && company.jobId === application.jobId;
+        const jobDoc = legacy ? null : await Job.findOne({ jobId: application.jobId }).select("fields").lean();
+        detailsHtml = SD.detailsEmailHtml(SD.companyDetails(company), SD.roleDetails(legacy ? company.stage9 : jobDoc?.fields, application.jobId));
+      } catch (detailErr) { logger.warn(`Shortlist details skipped: ${detailErr.message}`); }
+    }
 
     // In-app Candidate Notification from Company
     try {
@@ -1236,7 +1247,7 @@ router.put("/applications/:id/status", async (req, res) => {
 
         if (status === "shortlisted") {
           notifTitle = `Shortlisted by ${companyName}!`;
-          notifMsg = `Great news! Your application for "${roleTitle}" has been shortlisted by ${companyName}. Your assessment and interview rounds will appear under Hiring Rounds as the company schedules them.`;
+          notifMsg = `Great news! Your application for "${roleTitle}" has been shortlisted by ${companyName}${jobLocation ? ` (${jobLocation})` : ""}. Open Hiring Rounds to see the company and role details. Your assessment and interview rounds will appear there as the company schedules them.`;
           notifType = "application_shortlisted";
         } else if (status === "interviewing") {
           notifTitle = `Interview Scheduled with ${companyName}`;
@@ -1267,8 +1278,8 @@ router.put("/applications/:id/status", async (req, res) => {
             companyId: String(req.companyId),
             companyName,
             applicationId: String(application._id),
-            actionType: "applications",
-            actionLabel: "View in Applications",
+            actionType: status === "shortlisted" ? "hiring" : "applications",
+            actionLabel: status === "shortlisted" ? "Open Hiring Rounds" : "View in Applications",
           },
         });
       }
@@ -1310,6 +1321,7 @@ router.put("/applications/:id/status", async (req, res) => {
           "Your application status has changed",
           `<p style="color: #475569; font-size: 15px; line-height: 1.5;">Hi ${candidateName},</p>
            <p style="color: #475569; font-size: 15px; line-height: 1.5;">Your application to <strong>${companyName}</strong> has been updated to: <strong>${APPLICATION_STATUS_LABELS[status]}</strong>.</p>
+           ${detailsHtml}
            <p style="color: #64748B; font-size: 13px;">Log in to your Talentera candidate portal to see the full details.</p>`
         ),
       }).catch((err) => logger.warn(`Lifecycle email failed for application ${application._id}: ${err.message}`));

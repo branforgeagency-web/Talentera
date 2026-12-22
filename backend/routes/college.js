@@ -180,7 +180,7 @@ router.post("/login", authLimiter, async (req, res) => {
 });
 
 // POST /api/college/demo-login - 1-Click Sandbox College Placement Officer Login
-router.post("/demo-login", async (req, res) => {
+router.post("/demo-login", (req, res, next) => require("../middleware/auth").demoLoginGate(req, res, next), async (req, res) => {
   try {
     const demoEmail = "placement@demo-college.edu.in";
     let college = await College.findOne({ placementOfficerEmail: demoEmail });
@@ -1248,6 +1248,30 @@ router.get("/students", requireCollegeAuth, async (req, res) => {
     });
   } catch (err) {
     return res.status(500).json({ message: err.message });
+  }
+});
+
+// GET /api/college/students/:id/hiring - this student's stage with every company, exactly as the company and candidate see it
+router.get("/students/:id/hiring", requireCollegeAuth, async (req, res) => {
+  try {
+    if (!/^[a-f0-9]{24}$/i.test(req.params.id) || !(await Candidate.exists({ _id: req.params.id, collegeId: req.collegeId }))) return res.status(404).json({ message: "Student record not found in your college roster." });
+    return res.json({ applications: await require("../utils/studentStage").viewsForCandidates([req.params.id]) });
+  } catch (err) {
+    logger.error(`College student hiring: ${err.message}`);
+    return res.status(500).json({ message: "Could not load the hiring stage." });
+  }
+});
+
+// GET /api/college/hiring-pipeline - every student x company process, for the interview pipeline board
+router.get("/hiring-pipeline", requireCollegeAuth, async (req, res) => {
+  try {
+    const students = await Candidate.find({ collegeId: req.collegeId }).select("email stage1.fullName studentEnrollment.department").limit(5000).lean();
+    const byId = new Map(students.map((s) => [String(s._id), s]));
+    const views = await require("../utils/studentStage").viewsForCandidates(students.map((s) => s._id));
+    return res.json({ applications: views.map((v) => { const s = byId.get(v.candidateId) || {}; return { ...v, student: s.stage1?.fullName || String(s.email || "").split("@")[0], department: s.studentEnrollment?.department || "" }; }) });
+  } catch (err) {
+    logger.error(`College hiring pipeline: ${err.message}`);
+    return res.status(500).json({ message: "Could not load the hiring pipeline." });
   }
 });
 

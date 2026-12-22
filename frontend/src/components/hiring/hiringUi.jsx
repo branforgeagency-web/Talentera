@@ -4,6 +4,7 @@ import "../../styles/companyMain.css";
 
 export const STAGE_META = {
   applied: { label: "Applied", bg: "#F1F5F9", color: "#334155" },
+  shortlisted: { label: "Shortlisted", bg: "#DCFCE7", color: "#166534" },
   exam: { label: "Round 1 · Exam", bg: "#DBEAFE", color: "#1D4ED8" },
   technical: { label: "Round 2 · Technical", bg: "#EDE9FE", color: "#6D28D9" },
   hr: { label: "Round 3 · HR", bg: "#FEF3C7", color: "#B45309" },

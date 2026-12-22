@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from "react";
+import useLive from "../../utils/useLive.js";
 import { safeJson } from "../../utils/safeJson.js";
 
 export default function BatchInterviewHeatmap({ batchCode = "", batches = [], token, getAuthHeader, onSelectStudent, onSelectCandidate }) {
@@ -16,9 +17,9 @@ export default function BatchInterviewHeatmap({ batchCode = "", batches = [], to
     ? { Authorization: `Bearer ${token}` }
     : {};
 
-  const fetchHeatmap = async () => {
+  const fetchHeatmap = async (quiet = false) => {
     try {
-      setLoading(true);
+      if (quiet !== true) setLoading(true);
       const queryParam = selectedBatchCode && selectedBatchCode !== "ALL" ? `?batchCode=${selectedBatchCode}` : "";
       const res = await fetch(`/api/academy/interviews/heatmap${queryParam}`, {
         headers: { ...authHeaders },
@@ -35,6 +36,7 @@ export default function BatchInterviewHeatmap({ batchCode = "", batches = [], to
   useEffect(() => {
     fetchHeatmap();
   }, [selectedBatchCode]);
+  useLive(() => fetchHeatmap(true));
 
   const pipelineColumns = [
     "Profile Viewed",
@@ -147,7 +149,7 @@ export default function BatchInterviewHeatmap({ batchCode = "", batches = [], to
 
           {/* Refresh button */}
           <button
-            onClick={fetchHeatmap}
+            onClick={() => fetchHeatmap()}
             className="btn btn-outline"
             style={{ fontSize: 12, padding: "6px 12px" }}
             title="Refresh heatmap data"

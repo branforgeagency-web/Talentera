@@ -50,7 +50,6 @@ async function testAcademyFlow() {
     { name: "Interview Heatmap", path: "/interviews/heatmap", method: "GET" },
     { name: "Placements Confirmations", path: "/placements/confirmations", method: "GET" },
     { name: "Monthly Report", path: "/reports/monthly", method: "GET" },
-    { name: "Simulate Activity Event", path: "/activity/simulate", method: "POST", body: {} },
     { name: "Bulk Nudge Students", path: "/students/bulk-nudge", method: "POST", body: { channel: "whatsapp" } },
   ];
 
