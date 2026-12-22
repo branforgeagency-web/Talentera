@@ -1,4 +1,6 @@
 const AcademyActivityEvent = require("../models/AcademyActivityEvent");
+const StudentInvite = require("../models/StudentInvite");
+const mongoose = require("mongoose");
 const logger = require("./logger");
 
 /**
@@ -23,10 +25,22 @@ const logger = require("./logger");
  * throw into its caller: it always runs after the real state change has
  * already been persisted and responded to the resolution rounder — nothing.
  */
+/** The academy a student belongs to: recorded on Stage 2, or the academy that invited them (they may not have opened Stage 2 yet). */
+async function academyIdOf(candidate) {
+  if (!candidate) return null;
+  if (candidate.stage2?.academyId) return candidate.stage2.academyId;
+  if (mongoose.connection.readyState !== 1) return null;
+  try {
+    const email = String(candidate.email || "").toLowerCase().trim();
+    const invite = await StudentInvite.findOne({ $or: [{ candidateId: candidate._id }, ...(email ? [{ email }] : [])] }).select("academyId").sort({ createdAt: -1 }).lean();
+    return invite ? invite.academyId : null;
+  } catch (_) { return null; }
+}
+
 async function emitAcademyEvent({ candidate, eventType, companyName, jobTitle, applicationId, companyId, eventMeta = {} }) {
   try {
     if (!candidate) return null;
-    const academyId = candidate.stage2?.academyId;
+    const academyId = await academyIdOf(candidate);
     if (!academyId) return null; // not an academy-linked candidate — nothing to notify
 
     const candidateName = candidate.stage1?.fullName || candidate.email?.split("@")[0] || "Candidate";
@@ -52,4 +66,4 @@ async function emitAcademyEvent({ candidate, eventType, companyName, jobTitle, a
   }
 }
 
-module.exports = { emitAcademyEvent };
+module.exports = { emitAcademyEvent, academyIdOf };

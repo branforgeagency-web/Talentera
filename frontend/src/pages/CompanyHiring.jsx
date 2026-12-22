@@ -15,10 +15,12 @@ import AllCandidates from "../components/hiring/AllCandidates.jsx";
 import AssessmentsEvaluations from "../components/hiring/AssessmentsEvaluations.jsx";
 import ExtraRoundsTab, { ExtraRoundsSetup, OfferLetterFile, downloadDocx } from "../components/hiring/ExtraRounds.jsx";
 import OfferApprovalsTab from "../components/hiring/OfferApprovals.jsx";
+import ChangeJobModal, { ChangeJobButton } from "../components/hiring/ChangeJobModal.jsx";
 import ReferralsTab from "../components/hiring/ReferralsTab.jsx";
 import ReferrerBadge from "../components/hiring/ReferrerBadge.jsx";
 import RatingSelect from "../components/hiring/RatingSelect.jsx";
 import { ratingGuide } from "../utils/hrRating";
+import { fmtMinutes } from "../utils/interviewType";
 import { HrAllocationModal, HrOwnerCell, modeLabel } from "../components/hiring/HrAllocation.jsx";
 import Icon from "../components/icons/Icon.jsx";
 import SvgIcon from "../components/Icon.jsx";
@@ -458,7 +460,7 @@ const nameCell = (a) => (
 );
 
 // ---------------------------------------------------------------- 1. Applicants
-function ApplicantsTab({ data, apps, byStage, sel, toggle, toggleAll, selIds, act, busy, jobId, setTab, deptFilter = "", setDeptFilter = () => {} }) {
+function ApplicantsTab({ data, apps, byStage, sel, toggle, toggleAll, selIds, act, busy, jobId, setTab, deptFilter = "", setDeptFilter = () => {}, toast, reload }) {
   // Stage 1 only picks who goes forward. The exam is chosen and allocated from Stage 2.
   const all = (byStage.applied || []).filter((a) => !a.selected);
   const waiting = (byStage.applied || []).filter((a) => a.selected).length;
@@ -521,7 +523,7 @@ function ApplicantsTab({ data, apps, byStage, sel, toggle, toggleAll, selIds, ac
         </div>
       </Card>
       <Card>
-        <Table head={[<input key="c" type="checkbox" checked={list.length > 0 && list.every((a) => sel[a.id])} onChange={() => toggleAll(list)} />, "CANDIDATE", "SPECIALTY", "CITY", "EXPERIENCE", "VERIFIED SCORE", "APPLIED"]} empty="No new applicants. Candidates who apply to your published roles appear here with their verified profile.">
+        <Table head={[<input key="c" type="checkbox" checked={list.length > 0 && list.every((a) => sel[a.id])} onChange={() => toggleAll(list)} />, "CANDIDATE", "SPECIALTY", "CITY", "EXPERIENCE", "VERIFIED SCORE", "APPLIED", ""]} empty="No new applicants. Candidates who apply to your published roles appear here with their verified profile.">
           {list.map((a) => (
             <tr key={a.id}>
               <td style={td}><input type="checkbox" checked={!!sel[a.id]} onChange={() => toggle(a.id)} /></td>
@@ -537,6 +539,7 @@ function ApplicantsTab({ data, apps, byStage, sel, toggle, toggleAll, selIds, ac
               <td style={td}>{a.candidate.experience || "—"}</td>
               <td style={td}><Pill bg="#DCFCE7" color="#166534">{a.candidate.talentScore}/100</Pill></td>
               <td style={td}>{fmtDay(a.appliedAt)}</td>
+              <td style={td}><ChangeJobButton app={a} toast={toast} reload={reload} /></td>
             </tr>
           ))}
         </Table>
@@ -1162,6 +1165,8 @@ function ResultsTab({ data, apps, act, busy, jobId, reload, deptFilter = "", sea
   const canTick = (a) => Boolean(a.exam?.notAttempted) || (!a.exam?.completedAt && a.stage !== "rejected" && a.status !== "rejected");
   const tickable = visibleRows.filter(canTick);
   const tickedIds = tickable.filter((a) => checked[a.id]).map((a) => a.id);
+  const movable = tickable.filter((a) => checked[a.id] && a.changeJob?.ok);
+  const [moving, setMoving] = useState(null);
   const openBulk = () => {
     const tomorrow = new Date(Date.now() + 24 * 3600 * 1000);
     setBulkPick({ examId: "", date: tomorrow.toISOString().slice(0, 10), time: "20:00" });
@@ -1299,6 +1304,7 @@ function ResultsTab({ data, apps, act, busy, jobId, reload, deptFilter = "", sea
             <span style={{ fontSize: 13, fontWeight: 700, color: "#1E3A8A" }}>{tickedIds.length} candidates selected</span>
             <div style={{ display: "flex", gap: 8 }}>
               <Btn small kind="ghost" onClick={() => setChecked({})}>Clear</Btn>
+              {movable.length > 0 && <Btn small kind="navy" disabled={busy} onClick={() => setMoving(movable)}>Change job ({movable.length})</Btn>}
               <Btn small kind="gold" disabled={busy} onClick={openBulk}>Bulk allocate ({tickedIds.length})</Btn>
             </div>
           </div>
@@ -1334,6 +1340,7 @@ function ResultsTab({ data, apps, act, busy, jobId, reload, deptFilter = "", sea
                     )}
                     {e && !e.completedAt && (e.source === "manual" || e.source === "integration") && <Btn small kind="navy" onClick={() => { setScoreFor(a); setScore(""); }}>Enter score</Btn>}
                     {e?.completedAt && <StageBadge stage={a.stage} />}
+                    <ChangeJobButton app={a} toast={toast} reload={reload} />
                   </div>
                 </td>
               </tr>
@@ -1392,6 +1399,7 @@ function ResultsTab({ data, apps, act, busy, jobId, reload, deptFilter = "", sea
           <Btn kind="gold" disabled={busy || score === ""} onClick={async () => { const r = await act(() => companyApi.post(`/company/hiring/applications/${scoreFor.id}/exam-score`, { score: Number(score) }), "Score recorded."); if (r) setScoreFor(null); }}>Save score</Btn>
         </Modal>
       )}
+      {moving && <ChangeJobModal apps={moving} toast={toast} reload={async () => { setChecked({}); if (reload) await reload(); }} onClose={() => setMoving(null)} />}
       {bulkPick && (
         <Modal title={`Bulk allocate · ${tickedIds.length} candidates`} onClose={() => setBulkPick(null)} width={480}>
           <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
@@ -1596,7 +1604,7 @@ function PanelHandledBanner({ round, detail }) {
 }
 
 // ---------------------------------------------------------------- 4. Technical round
-function TechnicalTab({ data, byStage, sel, toggle, toggleAll, selIds, act, busy, jobId }) {
+function TechnicalTab({ data, byStage, sel, toggle, toggleAll, selIds, act, busy, jobId, reload }) {
   const list = byStage.technical || [];
   const jobDefaultMode = (data.jobs || []).find((j) => j.jobId === jobId)?.interviewMode || data.setup?.interviewMode;
   const [mode, setMode] = useState(jobDefaultMode === "offline" ? "offline" : "virtual");
@@ -1616,7 +1624,7 @@ function TechnicalTab({ data, byStage, sel, toggle, toggleAll, selIds, act, busy
     const r = resched;
     if (!r.when || new Date(r.when) <= new Date()) { toast("Set a future date and time.", "!"); return; }
     if (r.mode === "virtual" && !/^https?:\/\/\S+$/i.test(r.link.trim())) { toast("Paste the meeting link starting with https://", "!"); return; }
-    const ok = await act(() => companyApi.put(`/company/hiring/applications/${r.app.id}/technical-reschedule`, { scheduledAt: toIso(r.when), mode: r.mode, ...(r.mode === "virtual" ? { meetingLink: r.link.trim() } : {}) }), "Interview rescheduled - candidate notified.");
+    const ok = await act(() => companyApi.put(`/company/hiring/applications/${r.app.id}/technical-reschedule`, { scheduledAt: toIso(r.when), mode: r.mode, ...(r.mode === "virtual" ? { meetingLink: r.link.trim() } : { address: r.address.trim() }) }), "Interview rescheduled - candidate notified.");
     if (ok) setResched(null);
   };
   const panels = data.setup?.panels || [];
@@ -1731,6 +1739,7 @@ function TechnicalTab({ data, byStage, sel, toggle, toggleAll, selIds, act, busy
                     </>
                   )}
                   {t?.mode === "offline" && <><Pill bg="#FEF3C7" color="#92400E">Offline</Pill><div style={{ fontSize: 11, marginTop: 4 }}>Code <strong>{t.checkinToken}</strong> · {t.checkedInAt ? <span style={{ color: "#166534" }}>checked in {fmtDate(t.checkedInAt)}</span> : <button type="button" onClick={() => act(() => companyApi.post(`/company/hiring/applications/${a.id}/checkin`), "Checked in.")} style={{ background: "none", border: "none", color: "#1D4ED8", fontWeight: 800, cursor: "pointer", padding: 0 }}>mark arrived</button>}</div></>}
+                  {t?.mode === "offline" && t.office && <div style={{ fontSize: 10.5, color: "#475569", maxWidth: 220 }}>{t.office}</div>}
                   {t?.scheduledAt && <div style={{ fontSize: 10.5, color: "#64748B" }}>{fmtDate(t.scheduledAt)}</div>}
                 </td>
                 <td style={td}>{(t?.scores || []).length ? <><strong>{t.avgScore}%</strong> avg<div style={{ fontSize: 10.5, color: "#64748B" }}>{t.scores.map((s) => `${s.member} ${s.pct}%`).join(" · ")}</div></> : "—"}</td>
@@ -1740,7 +1749,8 @@ function TechnicalTab({ data, byStage, sel, toggle, toggleAll, selIds, act, busy
                     <Btn small kind="navy" onClick={() => setScoring(a)}>View / fallback scorecard</Btn>
                     <Btn small kind="ghost" onClick={() => setOutcomeFor(a)}>Outcome</Btn>
                     <Btn small kind="ghost" disabled={busy} onClick={() => { const r = window.prompt(`Place ${a.candidate.name} on hold? Optional reason:`, ""); if (r !== null) act(() => companyApi.post(`/company/hiring/applications/${a.id}/hold`, { reason: r }), `${a.candidate.name} placed on hold.`); }}>Hold</Btn>
-                    {t?.panelId && !t.interviewCompletedAt && !(t.scores || []).length && <Btn small kind="ghost" onClick={() => setResched({ app: a, mode: t.mode || "virtual", link: t.meetingLink || "", when: toLocalInput(t.scheduledAt) })}>Reschedule</Btn>}
+                    {t?.panelId && !t.interviewCompletedAt && !(t.scores || []).length && <Btn small kind="ghost" onClick={() => setResched({ app: a, mode: t.mode || "virtual", link: t.meetingLink || "", address: t.office || data.setup?.officeAddress || "", when: toLocalInput(t.scheduledAt) })}>Reschedule</Btn>}
+                    <ChangeJobButton app={a} toast={toast} reload={reload} />
                   </div>
                   {a.interviewOutcome && <div style={{ marginTop: 4 }}><Pill bg="#FEF3C7" color="#92400E">{OUTCOME_LABELS[a.interviewOutcome]}</Pill></div>}
                 </td>
@@ -1781,8 +1791,10 @@ function TechnicalTab({ data, byStage, sel, toggle, toggleAll, selIds, act, busy
         </Modal>
       )}
       {resched && (
-        <Modal title={`Reschedule · ${resched.app.name}`} onClose={() => setResched(null)} width={480}>
+        <Modal title={`Reschedule · ${resched.app.candidate?.name || "Candidate"}`} onClose={() => setResched(null)} width={480}>
           <Field label="NEW DATE & TIME"><input type="datetime-local" value={resched.when} onChange={(e) => setResched({ ...resched, when: e.target.value })} style={inputStyle} /></Field>
+          <Field label="INTERVIEW TYPE"><select value={resched.mode} onChange={(e) => setResched({ ...resched, mode: e.target.value })} style={{ ...inputStyle, width: "100%" }}><option value="offline">Direct Walk-in</option><option value="virtual">Virtual</option></select></Field>
+          {resched.mode === "offline" && <Field label="ADDRESS"><input value={resched.address} maxLength={300} onChange={(e) => setResched({ ...resched, address: e.target.value })} style={{ ...inputStyle, width: "100%" }} /></Field>}
           {resched.mode === "virtual" && <Field label="MEETING LINK"><input value={resched.link} onChange={(e) => setResched({ ...resched, link: e.target.value })} style={{ ...inputStyle, width: "100%" }} /></Field>}
           <div style={{ fontSize: 12, color: "#64748B", margin: "8px 0" }}>The candidate gets a notification and email with the new details.</div>
           <div style={{ display: "flex", gap: 8 }}><Btn kind="green" disabled={busy} onClick={saveResched}>Save &amp; notify</Btn><Btn kind="ghost" onClick={() => setResched(null)}>Cancel</Btn></div>
@@ -1988,6 +2000,16 @@ function HoldActions({ app, act, busy }) {
 }
 
 // ---------------------------------------------------------------- 5. HR round
+// An HR executive starts and ends the clock on their own interview; the admin dashboard shows the duration.
+function HrTimer({ a, act, busy }) {
+  const mine = (a.interviewTimes || []).find((x) => x.round === "hr" && x.memberId === String(a.hr?.hrId || ""));
+  if (mine?.endedAt) return mine.minutes != null ? <span style={{ fontSize: 11.5, color: "#475569", alignSelf: "center" }}>Duration {fmtMinutes(mine.minutes)}</span> : null;
+  const go = (action, ok) => act(() => companyApi.post(`/company/hiring/applications/${a.id}/interview-timer`, { action }), ok);
+  return mine
+    ? <Btn small kind="ghost" disabled={busy} onClick={() => window.confirm(`End the interview with ${a.candidate.name}? This records its duration.`) && go("end", "Interview ended.")}>End interview</Btn>
+    : <Btn small kind="ghost" disabled={busy} onClick={() => go("start", "Interview started.")}>Start interview</Btn>;
+}
+
 function HrTab({ data, byStage, act, busy, jobId, isHr = false, toast, reload }) {
   const list = byStage.hr || [];
   const [form, setForm] = useState(null);
@@ -2027,6 +2049,7 @@ function HrTab({ data, byStage, act, busy, jobId, isHr = false, toast, reload })
                   <div style={{ fontSize: 11.5 }}>
                     <Pill bg="#F5F3FF" color="#5B21B6">{a.hr.interview.modeLabel || a.hr.interview.mode || "Virtual"}</Pill>
                     {a.hr.interview.scheduledAt && <div style={{ color: "#475569", marginTop: 3 }}>{fmtDate(a.hr.interview.scheduledAt)}</div>}
+                    {a.hr.interview.mode === "offline" && a.hr.interview.office && <div style={{ color: "#475569", marginTop: 3, maxWidth: 200 }}>{a.hr.interview.office}</div>}
                     {a.hr.interview.meetingLink && (
                       <div style={{ marginTop: 3 }}>
                         <a href={a.hr.interview.meetingLink} target="_blank" rel="noreferrer" style={{ color: "#1D4ED8", fontWeight: 800 }}>Join room →</a>
@@ -2038,7 +2061,7 @@ function HrTab({ data, byStage, act, busy, jobId, isHr = false, toast, reload })
               </td>
               <td style={td}>{a.hr?.offeredCtc ? `${a.hr.offeredCtc} LPA` : "—"}</td>
               <td style={td}>{a.hr?.status === "completed" ? <Pill bg="#DCFCE7" color="#166534">{a.hr.decision}</Pill> : <Pill>pending</Pill>}</td>
-              <td style={td}><div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}><Btn small kind="gold" onClick={() => setForm(a)}>{a.hr?.interview?.scheduledAt ? "Reschedule" : "Schedule interview"}</Btn><Btn small kind="navy" onClick={() => setForm(a)}>{(a.hr?.panelAssessments || []).length > 0 ? "View HR scorecard & offer" : "View HR scorecard"}</Btn></div></td>
+              <td style={td}><div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}><Btn small kind="gold" onClick={() => setForm(a)}>{a.hr?.interview?.scheduledAt ? "Reschedule" : "Schedule interview"}</Btn><Btn small kind="navy" onClick={() => setForm(a)}>{(a.hr?.panelAssessments || []).length > 0 ? "View HR scorecard & offer" : "View HR scorecard"}</Btn>{isHr ? <HrTimer a={a} act={act} busy={busy} /> : <ChangeJobButton app={a} toast={toast} reload={reload} />}</div></td>
             </tr>
           ))}
         </Table>
@@ -2057,13 +2080,13 @@ function HrTab({ data, byStage, act, busy, jobId, isHr = false, toast, reload })
           </Table>
         </Card>
       )}
-      {form && <HrFormModal app={form} onClose={() => setForm(null)} act={act} busy={busy} />}
+      {form && <HrFormModal app={form} onClose={() => setForm(null)} act={act} busy={busy} officeAddress={data.setup?.officeAddress || ""} />}
       {allocOpen && <HrAllocationModal jobId={jobId} onClose={() => setAllocOpen(false)} toast={toast} reload={reload} />}
     </>
   );
 }
 
-function HrFormModal({ app, onClose, act, busy }) {
+function HrFormModal({ app, onClose, act, busy, officeAddress = "" }) {
   const { company: hrCompany } = useCompanyAuth();
   const isHrLogin = hrCompany?.teamUser?.role === "hr_member";
   const h = app.hr || {};
@@ -2132,7 +2155,7 @@ function HrFormModal({ app, onClose, act, busy }) {
   if (ans.relocation.relocation === "no") flags.push("Not open to relocation");
   if (Number(ans.notice.noticeDays) > 60) flags.push(`Long notice period (${ans.notice.noticeDays} days)`);
   const iv0 = h.interview || {};
-  const [iv, setIv] = useState({ mode: iv0.mode || "virtual", type: iv0.type || "standard", when: toLocalInput(iv0.scheduledAt), link: iv0.meetingLink || "", phone: iv0.phone || "" });
+  const [iv, setIv] = useState({ mode: iv0.mode || "virtual", type: iv0.type || "standard", when: toLocalInput(iv0.scheduledAt), link: iv0.meetingLink || "", phone: iv0.phone || "", address: iv0.office || officeAddress });
   const [scheduled, setScheduled] = useState(h.interview || null);
   const [eduInfo, setEduInfo] = useState(null);
   const [eduLoading, setEduLoading] = useState(true);
@@ -2146,7 +2169,7 @@ function HrFormModal({ app, onClose, act, busy }) {
   }, [app.id]);
   const setI = (k) => (e) => setIv((x) => ({ ...x, [k]: e.target.value }));
   const schedule = async () => {
-    const r = await act(() => companyApi.post(`/company/hiring/applications/${app.id}/hr-schedule`, { mode: iv.mode, type: iv.type, scheduledAt: toIso(iv.when), meetingLink: iv.link, phone: iv.phone }), "HR interview scheduled - candidate notified.");
+    const r = await act(() => companyApi.post(`/company/hiring/applications/${app.id}/hr-schedule`, { mode: iv.mode, type: iv.type, scheduledAt: toIso(iv.when), meetingLink: iv.link, phone: iv.phone, address: iv.address }), "HR interview scheduled - candidate notified.");
     if (r?.hr?.interview) setScheduled(r.hr.interview);
   };
   const needsReason = (d) => d === "hire" || d === "reject";
@@ -2209,6 +2232,7 @@ function HrFormModal({ app, onClose, act, busy }) {
           </Field>
           <Field label="INTERVIEW DATE & TIME"><input type="datetime-local" value={iv.when} onChange={setI("when")} style={{ ...inputStyle, width: "100%" }} /></Field>
           {iv.mode === "virtual" && <Field label="MEETING LINK"><input value={iv.link} onChange={setI("link")} placeholder="Paste your Zoom / Meet / Teams link" style={{ ...inputStyle, width: "100%" }} /></Field>}
+          {iv.mode === "offline" && <Field label="ADDRESS"><input value={iv.address} onChange={setI("address")} maxLength={300} placeholder="Interview address" style={{ ...inputStyle, width: "100%" }} /></Field>}
           {iv.mode === "telephonic" && <Field label="CALL-FROM NUMBER (OPTIONAL)"><input value={iv.phone} onChange={setI("phone")} placeholder="e.g. +91 98xxxxxx" style={{ ...inputStyle, width: "100%" }} /></Field>}
         </div>
         <div style={{ display: "flex", alignItems: "center", gap: 10, marginTop: 10 }}>

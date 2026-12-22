@@ -1,6 +1,7 @@
 /** Candidate-wise recruitment history for the admin: basics, each round (interviewers, dates, marks, result, remarks), offer and audit trail. */
 const { candidateCode } = require("./ids");
 const { sanitizeReferralSummary } = require("./referrals");
+const { timesOf } = require("./interviewTimes");
 
 const idsNames = (r) => (r ? (Array.isArray(r.assignedMemberNames) && r.assignedMemberNames.length ? r.assignedMemberNames : r.assignedMemberName ? [r.assignedMemberName] : []) : []);
 
@@ -62,6 +63,8 @@ function buildCandidateHistory(app, cand, jobTitle = "", opts = {}) {
     jobTitle, stage: h.stage || "applied", offerStatus: offerStatusOf(h),
     referral: sanitizeReferralSummary(app?.referral),
     rounds,
+    interviewTimes: timesOf(h).map((x) => ({ round: x.round, roundName: x.roundName, member: x.member, startedAt: x.startedAt, endedAt: x.endedAt, endedBy: x.endedBy, minutes: x.minutes, status: x.status })),
+    jobHistory: h.jobHistory || [],
     feedback: (h.panelFeedback || []).map((f) => ({ member: f.memberName, round: f.round, recommendation: f.recommendation, reason: f.reason, pct: f.pct, notes: f.notes, belowPassMark: !!f.belowPassMark, final: !!f.recommendFinal, at: f.at })),
     proposal: hr.offerProposal || null,
     approval: h.approval ? { selected: !!h.approval.selected, decision: h.approval.decision || "", reason: h.approval.reason || "", by: h.approval.selectedBy || h.approval.by || "", at: h.approval.at || h.approval.selectedAt || null } : null,

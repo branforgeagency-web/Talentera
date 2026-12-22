@@ -96,6 +96,7 @@ const ownerKey = (stage) => (stage === "technical" ? "technical" : "hr");
 
 // A round can have more than one interviewer (assignedMemberIds); assignedMemberId/Name stay as the primary.
 const { findClash } = require("../utils/interviewClash");
+const IT = require("../utils/interviewTimes");
 const clashText = (name, at) => `${name || "That interviewer"} already has another interview at ${H.formatIst(new Date(at))}. Pick a different time (at least 45 minutes apart) or a different interviewer.`;
 const idsOf = (r) => (r ? (Array.isArray(r.assignedMemberIds) && r.assignedMemberIds.length ? r.assignedMemberIds : r.assignedMemberId ? [r.assignedMemberId] : []) : []).map(String);
 const assignedIds = (app) => { const h = app.hiring || {}; return h.stage === "technical" ? idsOf(h.technical) : h.stage === "hr" ? idsOf(h.hr) : []; };
@@ -358,16 +359,17 @@ router.get("/panel/my-interviews", requireCompanyAuth, panelOnly, async (req, re
         finalApproval: h.stage === "offered" ? "offer released" : h.approval?.selected ? "selected by admin - offer pending" : h.stage === "approval" ? "waiting for admin approval" : "",
         offer: h.offer ? { status: h.offer.status, role: h.offer.role, joinDate: h.offer.joinDate } : null,
         hrAssessment: h.hr?.assessment ? { pct: h.hr.assessment.pct, total: h.hr.assessment.total, outOf: h.hr.assessment.outOf, passed: h.hr.assessment.passed } : null,
-        schedule: { mode: r.mode || r.interview?.mode || "", scheduledAt: r.scheduledAt || r.interview?.scheduledAt || null, meetingLink: r.meetingLink || r.interview?.meetingLink || (round === "technical" && (r.mode || "virtual") === "virtual" ? (a.interviewMeetingLink || "") : ""), office: r.office || r.interview?.location || "", joinOpen: h.stage === round && !r.interviewCompletedAt && !r.completedAt && !r.decision && !myFeedback, panelJoined: Boolean(r.panelJoinedAt || (r.panelStarts && Object.keys(r.panelStarts).length)), rescheduleRequest: r.rescheduleRequest || null },
+        schedule: { mode: r.mode || r.interview?.mode || "", scheduledAt: r.scheduledAt || r.interview?.scheduledAt || null, meetingLink: r.meetingLink || r.interview?.meetingLink || (round === "technical" && (r.mode || "virtual") === "virtual" ? (a.interviewMeetingLink || "") : ""), office: r.office || r.interview?.office || r.interview?.location || "", joinOpen: h.stage === round && !r.interviewCompletedAt && !r.completedAt && !r.decision && !myFeedback, panelJoined: Boolean(r.panelJoinedAt || (r.panelStarts && Object.keys(r.panelStarts).length)), rescheduleRequest: r.rescheduleRequest || null },
         hrManualQ: (h.hr && h.hr.questions && h.hr.questions.manual) || "",
         hrManualQs: manualsOf(h.hr && h.hr.questions),
         myFeedback, allFeedback,
         interviewStatus: myFeedback ? "Completed" : (r.panelStarts && r.panelStarts[me]) ? "In Progress" : "Scheduled",
         ...(round === "custom" ? { passMark: Number(h.custom && h.custom.cutoffPct) || 60, adminOutcome: h.custom && h.custom.decision ? { decision: h.custom.decision, score: h.custom.score } : null } : {}),
         startedAt: (r.panelStarts && r.panelStarts[me]) || null,
+        myTime: IT.timesOf(h).find((x) => x.memberId === me && x.round === round && x.roundId === cid) || null,
       };
     });
-    res.json({ canAddRounds: !setup || setup.panelCanAddRounds !== false, member: { name: req.companyUser.name, responsibility: req.companyUser.responsibility || "", limit: req.companyUser.interviewLimit || 0 }, criteria: (setup && setup.scorecardCriteria) || [], hrCategories: HR_CATEGORIES, hrMarkMax: MARK_MAX, hrPassMark: Number(setup && setup.hrCutoffPct) > 0 ? Number(setup.hrCutoffPct) : DEFAULT_HR_CUTOFF, checklistQuestions: ((setup && setup.checklistQuestions) || []).slice(0, 10), qaQuestions: ((setup && setup.qaQuestions) || []).slice(0, 30).map((x) => ({ q: x.q, a: x.a })), questionBankPresets: buildQuestionBankPresets(), cutoffs: { exam: (setup && setup.examCutoffPct) || 65, technical: (setup && setup.technicalCutoffPct) || 60, hr: (setup && setup.hrCutoffPct) || 60 }, durations: { technical: (setup && setup.technicalDurationMin) || 45, hr: (setup && setup.hrDurationMin) || 30 }, items });
+    res.json({ officeAddress: (setup && setup.officeAddress) || "", canAddRounds: !setup || setup.panelCanAddRounds !== false, member: { name: req.companyUser.name, responsibility: req.companyUser.responsibility || "", limit: req.companyUser.interviewLimit || 0 }, criteria: (setup && setup.scorecardCriteria) || [], hrCategories: HR_CATEGORIES, hrMarkMax: MARK_MAX, hrPassMark: Number(setup && setup.hrCutoffPct) > 0 ? Number(setup.hrCutoffPct) : DEFAULT_HR_CUTOFF, checklistQuestions: ((setup && setup.checklistQuestions) || []).slice(0, 10), qaQuestions: ((setup && setup.qaQuestions) || []).slice(0, 30).map((x) => ({ q: x.q, a: x.a })), questionBankPresets: buildQuestionBankPresets(), cutoffs: { exam: (setup && setup.examCutoffPct) || 65, technical: (setup && setup.technicalCutoffPct) || 60, hr: (setup && setup.hrCutoffPct) || 60 }, durations: { technical: (setup && setup.technicalDurationMin) || 45, hr: (setup && setup.hrDurationMin) || 30 }, items });
   } catch (err) { logger.error(`My interviews: ${err.message}`); res.status(500).json({ message: "Could not load your interviews." }); }
 });
 
@@ -490,6 +492,91 @@ router.put("/panel/:id/meeting-link", requireCompanyAuth, panelOnly, async (req,
   }
 });
 
+// PUT /panel/:id/schedule { mode: "offline" | "virtual", scheduledAt, address? , meetingLink? }
+// The interviewer picks how this round happens: Direct Walk-in (address + date & time) or Virtual (Zoom link + date & time).
+// Works for the Technical, HR and extra rounds; the admin record and the candidate's Hiring Rounds show the same details.
+router.put("/panel/:id/schedule", requireCompanyAuth, panelOnly, async (req, res) => {
+  try {
+    const me = String(req.companyUser._id);
+    const mode = ["offline", "virtual"].includes(req.body.mode) ? req.body.mode : null;
+    if (!mode) return res.status(400).json({ message: "Choose Direct Walk-in or Virtual." });
+    const walkIn = mode === "offline";
+    const address = String(req.body.address || "").replace(/\s+/g, " ").trim().slice(0, 300);
+    const link = String(req.body.meetingLink || "").trim().slice(0, 400);
+    if (walkIn && address.length < 5) return res.status(400).json({ message: "Enter the interview address." });
+    if (!walkIn && !/^https?:\/\/\S+$/i.test(link)) return res.status(400).json({ message: "Paste a valid Zoom link starting with https://" });
+    const d = new Date(req.body.scheduledAt || "");
+    if (Number.isNaN(d.getTime())) return res.status(400).json({ message: "Choose the interview date and time." });
+
+    const app = await Application.findOne({ _id: req.params.id, companyId: req.companyId }).populate("candidateId");
+    if (!app) return res.status(404).json({ message: "Not found." });
+    const h = H.ensureHiring(app);
+    const round = h.stage;
+    const r = h[round];
+    if (!["technical", "hr", "custom"].includes(round) || !r || !idsOf(r).includes(me)) return res.status(403).json({ message: "This interview is not allocated to you." });
+    if (r.interviewCompletedAt || r.completedAt || r.decision) return res.status(400).json({ message: "This interview is already completed." });
+
+    // Correcting only the address or link keeps the slot (it may already have started); a new slot must be in the future and free.
+    const oldWhen = r.scheduledAt || (r.interview && r.interview.scheduledAt) || null;
+    const minute = (v) => Math.floor(new Date(v).getTime() / 60000);
+    const newSlot = !oldWhen || minute(oldWhen) !== minute(d);
+    const whenIso = newSlot ? d.toISOString() : new Date(oldWhen).toISOString();
+    if (newSlot) {
+      if (d <= new Date()) return res.status(400).json({ message: "The interview date and time must be in the future." });
+      const clash = await findClash({ companyId: req.companyId, memberIds: idsOf(r), atMs: d.getTime(), excludeAppId: app._id });
+      if (clash) return res.status(409).json({ message: clashText(namesOf(r)[idsOf(r).indexOf(clash.memberId)], clash.at) });
+      Object.assign(r, { joinedAt: null, panelJoinedAt: null, panelStarts: {}, rescheduleRequest: null });
+      IT.clearOpenTimes(h, round);
+    }
+    const by = req.companyUser.name || req.companyUser.email || "Panel member";
+    if (round === "technical") {
+      Object.assign(r, { mode, scheduledAt: whenIso, meetingLink: walkIn ? "" : link, office: walkIn ? address : "", scheduledByPanel: true });
+      if (walkIn && !r.checkinToken) r.checkinToken = H.randomToken(6);
+      if (!walkIn) r.checkinToken = "";
+    } else {
+      const setup = walkIn && round === "hr" ? await HiringSetup.findOne({ companyId: req.companyId }).select("documentsToCarry").lean().catch(() => null) : null;
+      const prev = r.interview || {};
+      r.interview = {
+        ...prev, scheduledAt: whenIso, phone: "", meetingLink: walkIn ? "" : link, scheduledBy: by, scheduledOn: new Date().toISOString(),
+        ...(newSlot ? { joinedAt: null } : {}),
+        ...(round === "hr"
+          ? { mode, modeLabel: walkIn ? "In person / walk-in" : "Virtual (camera on)", type: prev.type || "standard", typeLabel: prev.typeLabel || "Standard HR round", office: walkIn ? address : "", documentsToCarry: walkIn ? prev.documentsToCarry || (setup && setup.documentsToCarry) || "" : "" }
+          : { mode: walkIn ? "offline" : "online", modeLabel: CRN.MODES[walkIn ? "offline" : "online"], location: walkIn ? address : "" }),
+      };
+      if (round === "custom" && r.status === "pending") r.status = "scheduled";
+    }
+    app.interviewType = walkIn ? "In-office" : "Virtual";
+    app.interviewMeetingLink = walkIn ? "" : link;
+    app.interviewScheduledAt = new Date(whenIso);
+    app.interviewTimeText = whenIso;
+
+    const roundLabel = round === "hr" ? "HR round" : round === "custom" ? r.name || "Extra round" : "Technical round";
+    const typeText = walkIn ? "Direct Walk-in" : "Virtual";
+    const whenText = H.formatIst(whenIso, { dateStyle: "medium", timeStyle: "short" });
+    H.audit(app, by, "Interview scheduled by panel", `${roundLabel} - ${typeText} - ${whenText} - ${walkIn ? address : link}`);
+    app.markModified("hiring");
+    await app.save();
+
+    const company = await Company.findById(req.companyId).select("companyName").lean();
+    const companyName = (company && company.companyName) || "employer";
+    const c = app.candidateId || {};
+    const name = c.stage1 && c.stage1.fullName;
+    const esc = (v) => String(v || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/"/g, "&quot;");
+    const code = walkIn && round === "technical" ? r.checkinToken : "";
+    const line = (k, v) => (v ? `<strong>${k}:</strong> ${v}<br/>` : "");
+    await H.notifyCandidate(app, {
+      title: `${roundLabel} scheduled (${typeText}) - ${companyName}`,
+      message: `Your ${roundLabel.toLowerCase()} with ${companyName} is a ${typeText.toLowerCase()} interview on ${whenText}. ${walkIn ? `Address: ${address}.${code ? ` Check-in code: ${code}.` : ""}` : `Zoom link: ${link}`}`,
+      type: "interview_scheduled", companyName, email: c.email, name,
+      emailHtml: `<p style="color:#475569;font-size:15px;line-height:1.5;">Hi ${esc(name || "there")},</p><p style="color:#475569;font-size:15px;line-height:1.5;">Your <strong>${esc(roundLabel)}</strong> with <strong>${esc(companyName)}</strong> is scheduled.</p><p style="margin:12px 0;line-height:1.7;">${line("Interview type", typeText)}${line("Date &amp; time", esc(whenText))}${walkIn ? line("Address", esc(address)) + line("Check-in code", esc(code)) : line("Zoom link", `<a href="${esc(link)}">${esc(link)}</a>`)}</p><p style="color:#475569;font-size:13px;">You can see these details any time under <strong>Hiring Rounds</strong> in your Talentera dashboard.</p>`,
+    });
+    res.json({ mode, scheduledAt: whenIso, address: walkIn ? address : "", meetingLink: walkIn ? "" : link });
+  } catch (err) {
+    logger.error(`Panel schedule: ${err.message}`);
+    res.status(500).json({ message: "Could not save the interview schedule." });
+  }
+});
+
 // Panel member asks for a new slot after the scheduled time passed without the interview happening
 // (candidate or panel did not join). Moves the round to the new date/time, clears the join markers, tells the
 // candidate (in-app + email) and drops a note in the company inbox. Meeting link is kept as is.
@@ -517,7 +604,7 @@ router.post("/panel/:id/reschedule", requireCompanyAuth, panelOnly, async (req, 
     }
     const oldWhen = r.scheduledAt || (r.interview && r.interview.scheduledAt) || null;
     if (oldWhen && new Date(oldWhen) > new Date()) {
-      return res.status(400).json({ message: "The scheduled time has not passed yet. Use Edit Zoom link to change the time." });
+      return res.status(400).json({ message: "The scheduled time has not passed yet. Use Edit interview type to change the time." });
     }
     {
       const clash = await findClash({ companyId: req.companyId, memberIds: idsOf(r), atMs: d.getTime(), excludeAppId: app._id });
@@ -532,6 +619,7 @@ router.post("/panel/:id/reschedule", requireCompanyAuth, panelOnly, async (req, 
     r.joinedAt = null;
     r.panelJoinedAt = null;
     r.panelStarts = {};
+    IT.clearOpenTimes(h, round);
     r.rescheduleRequest = null;
     app.interviewScheduledAt = d;
     app.interviewTimeText = whenIso;
@@ -548,15 +636,16 @@ router.post("/panel/:id/reschedule", requireCompanyAuth, panelOnly, async (req, 
     const whenText = H.formatIst ? H.formatIst(whenIso, { dateStyle: "medium", timeStyle: "short" }) : whenIso;
     const esc = (v) => String(v || "").replace(/</g, "&lt;");
     const link = r.meetingLink || (r.interview && r.interview.meetingLink) || app.interviewMeetingLink || "";
+    const place = (r.mode || (r.interview && r.interview.mode)) === "offline" ? r.office || (r.interview && (r.interview.office || r.interview.location)) || "" : "";
     try {
       await H.notifyCandidate(app, {
         title: `${roundLabel} rescheduled - ${companyName}`,
-        message: `Your ${roundLabel.toLowerCase()} with ${companyName} has been moved to ${whenText}.${link ? ` Meeting link: ${link}` : ""}`,
+        message: `Your ${roundLabel.toLowerCase()} with ${companyName} has been moved to ${whenText}.${place ? ` Address: ${place}` : link ? ` Meeting link: ${link}` : ""}`,
         type: "interview_scheduled",
         companyName,
         email: app.candidateId && app.candidateId.email,
         name: app.candidateId && app.candidateId.stage1 && app.candidateId.stage1.fullName,
-        emailHtml: `<p style="color:#475569;font-size:15px;line-height:1.5;">Hi ${esc(candName)},</p><p style="color:#475569;font-size:15px;line-height:1.5;">Your <strong>${esc(roundLabel)}</strong> with <strong>${esc(companyName)}</strong> could not take place at the earlier time and has been rescheduled to <strong>${esc(whenText)}</strong>.${link ? ` Meeting link: <a href="${esc(link)}">${esc(link)}</a>` : ""}</p>`,
+        emailHtml: `<p style="color:#475569;font-size:15px;line-height:1.5;">Hi ${esc(candName)},</p><p style="color:#475569;font-size:15px;line-height:1.5;">Your <strong>${esc(roundLabel)}</strong> with <strong>${esc(companyName)}</strong> could not take place at the earlier time and has been rescheduled to <strong>${esc(whenText)}</strong>.${place ? ` Address: <strong>${esc(place)}</strong>` : link ? ` Meeting link: <a href="${esc(link)}">${esc(link)}</a>` : ""}</p>`,
       });
     } catch (e) { logger.warn(`Panel reschedule candidate notice failed: ${e.message}`); }
     try {
@@ -591,12 +680,36 @@ router.post("/panel/:id/start", requireCompanyAuth, panelOnly, async (req, res) 
     r.panelStarts = { ...(r.panelStarts || {}) };
     if (!r.panelStarts[me]) {
       r.panelStarts[me] = new Date().toISOString();
+      IT.startTime(h, { round, memberId: me, member: req.companyUser.name, at: r.panelStarts[me] });
       H.audit(app, req.companyUser.name || "Panel member", `${round === "hr" ? "HR" : round === "custom" ? h.custom.name : "Technical"} interview started`, "");
       app.markModified("hiring");
       await app.save();
     }
     res.json({ interviewStatus: "In Progress", startedAt: r.panelStarts[me] });
   } catch (err) { logger.error(`Start interview: ${err.message}`); res.status(500).json({ message: "Could not start the interview." }); }
+});
+
+// End Interview: stops the clock. The admin sees how long each interviewer took for each round.
+router.post("/panel/:id/end", requireCompanyAuth, panelOnly, async (req, res) => {
+  try {
+    const me = String(req.companyUser._id);
+    const app = await Application.findOne({ _id: req.params.id, companyId: req.companyId });
+    if (!app) return res.status(404).json({ message: "Not found." });
+    const h = H.ensureHiring(app);
+    const round = h.stage === "hr" ? "hr" : h.stage === "custom" ? "custom" : "technical";
+    const r = round === "custom" ? h.custom : h[round];
+    if (!["technical", "hr", "custom"].includes(h.stage) || !idsOf(r).includes(me)) return res.status(403).json({ message: "This interview is not allocated to you." });
+    const before = IT.findTime(h, round, me);
+    const wasEnded = Boolean(before && before.endedAt);
+    const t = IT.endTime(h, { round, memberId: me, member: req.companyUser.name });
+    if (!t) return res.status(400).json({ message: "Start the interview first." });
+    if (!wasEnded) {
+      H.audit(app, req.companyUser.name || "Panel member", `${t.roundName} interview ended`, IT.minutesOf(t) ? `${IT.minutesOf(t)} min` : "");
+      app.markModified("hiring");
+      await app.save();
+    }
+    res.json({ endedAt: t.endedAt, minutes: IT.minutesOf(t) });
+  } catch (err) { logger.error(`End interview: ${err.message}`); res.status(500).json({ message: "Could not end the interview." }); }
 });
 
 // Panel member clicks "Join meeting" from Panel Dashboard -> marks panel presence.
@@ -613,6 +726,7 @@ router.post("/panel/:id/join", requireCompanyAuth, panelOnly, async (req, res) =
     r.panelJoinedAt = r.panelJoinedAt || now;
     r.panelStarts = { ...(r.panelStarts || {}) };
     if (!r.panelStarts[me]) r.panelStarts[me] = now;
+    IT.startTime(h, { round, memberId: me, member: req.companyUser.name, at: now, scheduledAt: r.scheduledAt || (r.interview && r.interview.scheduledAt) });
     H.audit(app, req.companyUser.name || "Panel member", "Panel joined interview", round);
     app.markModified("hiring");
     await app.save();
@@ -667,6 +781,7 @@ router.post("/panel/:id/feedback", requireCompanyAuth, panelOnly, async (req, re
       passMark = round === "custom" ? (Number(h.custom.cutoffPct) > 0 ? Number(h.custom.cutoffPct) : 60) : round === "hr" ? (Number(jc.hrCutoffPct) > 0 ? Number(jc.hrCutoffPct) : DEFAULT_HR_CUTOFF) : (Number(jc.technicalCutoffPct) > 0 ? Number(jc.technicalCutoffPct) : 60);
     } catch (_) { passMark = null; }
     const belowPassMark = recommendation === "advance" && pct != null && passMark != null && pct < passMark;
+    IT.endTime(h, { round, memberId: me, member: req.companyUser.name, by: "feedback" });
     const fb = { memberId: me, memberName: req.companyUser.name, round, ...(round === "custom" ? { roundId: cRoundId, roundName: h.custom.name } : {}), mode, ...(passMark != null ? { passMark, belowPassMark } : {}), scores: Object.fromEntries(entries), ...(qa ? { qa } : {}), ...(hrA ? { hrAssessment: hrA } : {}), pct, notes, recommendation, reason, recommendFinal: recommendation === "advance" && !!req.body.recommendFinal, at: new Date().toISOString() };
     h.panelFeedback = (h.panelFeedback || []).filter((f) => !(f.memberId === me && f.round === round && (round !== "custom" || f.roundId === cRoundId))).concat(fb);
     if (round === "custom") {
@@ -1290,7 +1405,7 @@ router.get("/members/dashboard", requireCompanyAuth, adminOnly, async (req, res)
     const [users, apps, setup] = await Promise.all([
       CompanyUser.find({ companyId: req.companyId, role: "panel_member" }).lean(),
       Application.find({ companyId: req.companyId, "hiring.stage": { $exists: true, $ne: null } }).populate("candidateId", "stage1.fullName stage1.city email"),
-      HiringSetup.findOne({ companyId: req.companyId }).select("workflow technicalCutoffPct").lean(),
+      HiringSetup.findOne({ companyId: req.companyId }).select("workflow technicalCutoffPct technicalDurationMin hrDurationMin jobConfigs officeAddress").lean(),
     ]);
     const inFlow = apps.filter((a) => a.hiring && a.hiring.stage);
     const stages = { exam: 0, technical: 0, hr: 0, custom: 0, approval: 0, offered: 0, hold: 0, rejected: 0 };
@@ -1315,6 +1430,16 @@ router.get("/members/dashboard", requireCompanyAuth, adminOnly, async (req, res)
 
     const titles = await jobTitleMap(req.companyId, inFlow.map((a) => a.jobId));
     const nameById = Object.fromEntries(users.map((u) => [String(u._id), u.name]));
+    // Interview time: one row per interviewer, round and candidate, next to the planned length for that job.
+    const interviewTimes = inFlow.flatMap((a) => {
+      const cfg = H.forJob(setup || {}, a.jobId);
+      const planned = (x) => (x.round === "hr" ? cfg.hrDurationMin || 30 : x.round === "technical" ? cfg.technicalDurationMin || 45
+        : ((a.hiring.customDone || {})[x.roundId] || (a.hiring.custom && String(a.hiring.custom.roundId) === x.roundId ? a.hiring.custom : {})).durationMin || null);
+      return IT.timesOf(a.hiring).map((x) => ({
+        id: String(a._id), candidate: candName(a.candidateId), code: candidateCode(a.candidateId && a.candidateId._id), jobTitle: titles[a.jobId] || "",
+        memberId: x.memberId, member: x.member, round: x.round, roundId: x.roundId || "", roundName: x.roundName, startedAt: x.startedAt, endedAt: x.endedAt, endedBy: x.endedBy, minutes: x.minutes, status: x.status, plannedMin: planned(x),
+      }));
+    }).sort((x, y) => String(y.startedAt || y.endedAt || "").localeCompare(String(x.startedAt || x.endedAt || "")));
     const rows = inFlow.map((a) => {
       const h = a.hiring; const t = h.technical || {}; const hr = h.hr || {};
       const outcome = h.stage === "rejected" ? "Rejected" : h.stage === "hold" ? "On hold" : h.stage === "offered" ? "Offer released" : h.approval?.selected ? "Selected - offer pending" : h.stage === "approval" ? "Awaiting final approval" : "In progress";
@@ -1335,9 +1460,9 @@ router.get("/members/dashboard", requireCompanyAuth, adminOnly, async (req, res)
         pendingMembers: ["technical", "hr", "custom"].includes(h.stage) ? PW.workloadIds(a).filter((mid) => !PW.hasFeedback(a, mid)).map((mid) => nameById[mid] || "Panel member") : [],
         // What the admin needs to book (or re-book) the current round's interview from the Interview Scheduling screen.
         slot: h.stage === "technical"
-          ? { round: "technical", booked: !!t.panelId, at: t.scheduledAt || null, mode: t.mode || "", meetingLink: t.meetingLink || "", locked: !!(t.interviewCompletedAt || (t.scores || []).length), rescheduleRequest: t.rescheduleRequest || null }
+          ? { round: "technical", booked: !!t.panelId, at: t.scheduledAt || null, mode: t.mode || "", meetingLink: t.meetingLink || "", address: t.office || "", locked: !!(t.interviewCompletedAt || (t.scores || []).length), rescheduleRequest: t.rescheduleRequest || null }
           : h.stage === "hr"
-            ? { round: "hr", booked: !!(hr.interview && hr.interview.scheduledAt), at: (hr.interview && hr.interview.scheduledAt) || null, mode: (hr.interview && hr.interview.mode) || "", meetingLink: (hr.interview && hr.interview.meetingLink) || "", phone: (hr.interview && hr.interview.phone) || "", hrType: (hr.interview && hr.interview.type) || "standard", locked: false, rescheduleRequest: hr.rescheduleRequest || null }
+            ? { round: "hr", booked: !!(hr.interview && hr.interview.scheduledAt), at: (hr.interview && hr.interview.scheduledAt) || null, mode: (hr.interview && hr.interview.mode) || "", meetingLink: (hr.interview && hr.interview.meetingLink) || "", phone: (hr.interview && hr.interview.phone) || "", address: (hr.interview && hr.interview.office) || "", hrType: (hr.interview && hr.interview.type) || "standard", locked: false, rescheduleRequest: hr.rescheduleRequest || null }
             : null,
         schedule: [
           ...((t.scheduledAt || t.interview?.scheduledAt) ? [{ round: "technical", at: t.scheduledAt || t.interview.scheduledAt, interviewers: namesOf(t) }] : []),
@@ -1363,6 +1488,7 @@ router.get("/members/dashboard", requireCompanyAuth, adminOnly, async (req, res)
         offerLettersGenerated: offersGenerated,
         offerLettersPending: awaitingOffer.length,
       },
+      officeAddress: setup?.officeAddress || "",
       workflow: setup?.workflow || { exam: true, technical: true, hr: true },
       totals: {
         candidates: total,
@@ -1374,6 +1500,7 @@ router.get("/members/dashboard", requireCompanyAuth, adminOnly, async (req, res)
         progressPct: total ? Math.round(((stages.offered + stages.rejected + stages.hold) / total) * 100) : 0,
       },
       stages, members, candidates: rows,
+      interviewTimes, interviewTimeSummary: IT.summarizeTimes(interviewTimes),
     });
   } catch (err) { logger.error(`Panel dashboard: ${err.message}`); res.status(500).json({ message: "Could not load the dashboard." }); }
 });

@@ -289,7 +289,7 @@ router.post(
 );
 
 // POST /api/auth/demo-login - 1-Click Sandbox Candidate Login
-router.post("/demo-login", async (req, res) => {
+router.post("/demo-login", (req, res, next) => require("../middleware/auth").demoLoginGate(req, res, next), async (req, res) => {
   try {
     const demoEmail = "demo.candidate@talentera.in";
     let candidate = await Candidate.findOne({ email: demoEmail });

@@ -1,3 +1,4 @@
+import DemoOnly from "../components/DemoOnly.jsx";
 import React, { useState, useEffect } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { useCompanyAuth } from "../context/CompanyAuthContext.jsx";
@@ -730,7 +731,8 @@ export default function CompanyRegister() {
                   {submitting ? "Signing In…" : "Sign in to Portal →"}
                 </button>
 
-                <div style={{ display: "flex", alignItems: "center", gap: 10, margin: "16px 0 12px" }}>
+                <DemoOnly>
+<div style={{ display: "flex", alignItems: "center", gap: 10, margin: "16px 0 12px" }}>
                   <div style={{ flex: 1, height: 1, background: "#E2E8F0" }} />
                   <span style={{ fontSize: 11, fontWeight: 800, color: "#94A3B8", letterSpacing: "0.08em" }}>OR</span>
                   <div style={{ flex: 1, height: 1, background: "#E2E8F0" }} />
@@ -761,6 +763,7 @@ export default function CompanyRegister() {
                 >
                   ⚡ Quick Demo Employer Login →
                 </button>
+</DemoOnly>
 
                 <div style={{ textAlign: "center", marginTop: 18, fontSize: 13, color: "#64748B" }}>
                   Don't have an account yet?{" "}

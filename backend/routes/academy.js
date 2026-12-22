@@ -27,6 +27,10 @@ const { authLimiter, otpLimiter } = require("../middleware/rateLimit");
 const { mountResetRoutes } = require("../utils/accountReset");
 const { sendTransactionalEmail, wrapEmailTemplate } = require("../utils/email");
 const logger = require("../utils/logger");
+const UR = require("../utils/academyUploadRules"); // TEMPORARY: Aadhaar and email optional while testing
+const SS = require("../utils/studentStage");
+// Older uploads logged a made-up "Talentera Matching viewed the profile" event; it was never an employer.
+const REAL_EVENTS = { companyName: { $ne: "Talentera Matching" } };
 
 const router = express.Router();
 router.use(require("../middleware/academyHeadOnly").academyHeadOnlyGuard); // Branch Coordinators: no KYC / settings / payments / etc.
@@ -134,7 +138,7 @@ function inviteSignupLink(inviteToken) {
 // upload/add request, same pattern as every other transactional email in
 // this app (see routes/company.js, routes/candidate.js).
 async function sendInviteEmail({ invite, academyName }) {
-  if (!invite?.email) return;
+  if (!invite?.email || UR.isPlaceholderEmail(invite.email) || UR.isSampleEmail(invite.email)) return;
   const link = inviteSignupLink(invite.inviteToken);
   sendTransactionalEmail({
     to: invite.email,
@@ -843,7 +847,7 @@ router.post("/login", authLimiter, async (req, res) => {
 });
 
 // POST /api/academy/demo-login - 1-Click Sandbox Academy Login
-router.post("/demo-login", async (req, res) => {
+router.post("/demo-login", (req, res, next) => require("../middleware/auth").demoLoginGate(req, res, next), async (req, res) => {
   try {
     const demoEmail = "demo.academy@talentera.in";
     let academy = await Academy.findOne({ email: demoEmail });
@@ -1216,7 +1220,7 @@ router.get("/dashboard", requireAcademyAuth, async (req, res) => {
       if (a.status === "rejected" && !rejectionByCandidate.has(id)) {
         // Rejected AFTER the interview stage (interview scheduled / technical or HR round reached) - not a plain screening reject.
         const round = a.hiring?.rejection?.round;
-        const wasInterviewed = !!a.interviewScheduledAt || ["technical", "hr", "approval"].includes(round) || !!a.hiring?.technical?.panelId || !!a.hiring?.hr?.assignedAt;
+        const wasInterviewed = !!a.interviewScheduledAt || ["technical", "hr", "custom", "approval"].includes(round) || !!a.hiring?.technical?.panelId || !!a.hiring?.hr?.assignedAt;
         if (wasInterviewed) {
           rejectionByCandidate.set(id, {
             company: a.companyId?.companyName || "Employer",
@@ -1320,7 +1324,7 @@ router.get("/dashboard", requireAcademyAuth, async (req, res) => {
     const pendingApprovals = formattedStudents.filter((s) => s.stages.some((st) => st.needsApproval));
 
     const candidateIds = candidatesList.map((c) => c._id);
-    let activityQuery = { academyId: req.academyId };
+    let activityQuery = { academyId: req.academyId, ...REAL_EVENTS };
     if (targetBranch && targetBranch.toLowerCase() !== "all") {
       activityQuery.$or = [
         { candidateId: { $in: candidateIds } },
@@ -1462,6 +1466,9 @@ router.get("/insights", requireAcademyAuth, async (req, res) => {
 // 3. PHASE 1: BULK STUDENT UPLOAD & INVITE ENGINE
 // ==========================================
 
+// GET /api/academy/students/upload-rules - which student details are mandatory right now
+router.get("/students/upload-rules", requireAcademyAuth, (req, res) => res.json({ aadhaarRequired: UR.strictUpload(), emailRequired: UR.strictUpload() }));
+
 // POST /api/academy/students/upload-csv - Live validation of uploaded CSV
 router.post("/students/upload-csv", requireAcademyAuth, upload.single("file"), async (req, res) => {
   try {
@@ -1488,6 +1495,8 @@ router.post("/students/upload-csv", requireAcademyAuth, upload.single("file"), a
     const seenEmails = new Set();
     const seenMobiles = new Set();
     const seenAadhaarLast4 = new Set();
+    const seenNoEmail = new Set();
+    const strict = UR.strictUpload();
 
     const existingCandidates = await Candidate.find({}, { email: 1, mobile: 1, "stage1.mobile": 1, "stage1.maskedAadhaar": 1, "stage1.fullName": 1 }).lean();
     const existingEmailSet = new Set(existingCandidates.map((c) => (c.email || "").toLowerCase().trim()).filter(Boolean));
@@ -1557,9 +1566,14 @@ router.post("/students/upload-csv", requireAcademyAuth, upload.single("file"), a
       // get stored as real (and, since sample rows always look the same, potentially
       // block a genuinely new student later on a false "already registered" match).
       const isSampleTemplateEmail = /@example\.com$/i.test(email);
-      if (!email || !emailRegex.test(email)) {
+      const noEmailKey = `${batchCode}|${normNameKey(name)}`;
+      if (!email && !strict) {
+        // Without an email only the name and batch tell two students apart.
+        if (seenNoEmail.has(noEmailKey)) errors.push("Another student in this file has the same name and batch. Add an email to tell them apart.");
+        seenNoEmail.add(noEmailKey);
+      } else if (!email || !emailRegex.test(email)) {
         errors.push("Invalid email format.");
-      } else if (isSampleTemplateEmail) {
+      } else if (isSampleTemplateEmail && strict) {
         errors.push(`'${email}' is the sample template's placeholder email - replace this row with the real student's details before uploading.`);
       } else if (seenEmails.has(email)) {
         errors.push(`Duplicate email '${email}' within this CSV.`);
@@ -1583,7 +1597,7 @@ router.post("/students/upload-csv", requireAcademyAuth, upload.single("file"), a
       // duplicate when the NAME matches too.
       const aadhaarKey = `${aadhaarLast4}|${normNameKey(name)}`;
       if (!aadhaarRaw) {
-        errors.push("Aadhaar last 4 digits are required.");
+        if (strict) errors.push("Aadhaar last 4 digits are required.");
       } else if (aadhaarLast4.length !== 4) {
         errors.push("Aadhaar number looks invalid - please provide the last 4 digits.");
       } else if (seenAadhaarLast4.has(aadhaarKey)) {
@@ -1667,7 +1681,8 @@ router.post("/students/upload-confirm", requireAcademyAuth, async (req, res) => 
     for (const row of rows_to_accept) {
       const cleanEmail = (row.email || "").toLowerCase().trim();
       const rawMobile = row.mobile || "";
-      if (!cleanEmail && !rawMobile) continue;
+      if (UR.strictUpload() && !cleanEmail && !rawMobile) continue;
+      if (!cleanEmail && !rawMobile && !String(row.name || "").trim()) continue;
 
       const mobileRegexes = buildMobileRegexFilters([rawMobile]);
       const mobileVariants = getMobileQueryVariants([rawMobile]);
@@ -1682,9 +1697,10 @@ router.post("/students/upload-confirm", requireAcademyAuth, async (req, res) => 
       ];
 
       let candidate = findCandOr.length > 0 ? await Candidate.findOne({ $or: findCandOr }) : null;
+      if (!candidate && !cleanEmail) candidate = await Candidate.findOne(UR.noEmailStudentQuery({ academyId: academy._id, batch: row.batchCode || "JAN-HCC-01", name: row.name }));
       if (!candidate) {
         candidate = await Candidate.create({
-          email: cleanEmail || `student.${Date.now()}@talentera.academy`,
+          email: cleanEmail || UR.placeholderEmail(),
           passwordHash: defaultPassword,
           mobile: rawMobile || "",
           completedStages: [2],
@@ -1775,16 +1791,6 @@ router.post("/students/upload-confirm", requireAcademyAuth, async (req, res) => 
       createdInvites.push(invite);
       await sendInviteEmail({ invite, academyName: academy.name });
 
-      await AcademyActivityEvent.create({
-        academyId: academy._id,
-        candidateId: candidate._id,
-        candidateName: row.name,
-        companyName: "Talentera Matching",
-        jobTitle: row.course || "Medical Coder",
-        batchCode: row.batchCode || "JAN-HCC-01",
-        eventType: "viewed",
-        eventMeta: { note: `Student invited and profile live in batch ${row.batchCode}` },
-      });
     }
 
     if (upload_id) {
@@ -1816,7 +1822,12 @@ router.post("/students/upload-confirm", requireAcademyAuth, async (req, res) => 
       success: true,
       accepted: createdInvites.length,
       invites_queued: createdInvites.length,
-      message: `${createdInvites.length} student invites sent via Email & SMS OTP. Delivery status is live in the Invites tab.`,
+      message: (() => {
+        const silent = createdInvites.filter((i) => UR.isPlaceholderEmail(i.email) || UR.isSampleEmail(i.email)).length;
+        return silent
+          ? `${createdInvites.length} student(s) added. ${createdInvites.length - silent} invite(s) sent; ${silent} added without an invite because there is no real email.`
+          : `${createdInvites.length} student invites sent via Email & SMS OTP. Delivery status is live in the Invites tab.`;
+      })(),
       invites: createdInvites,
     });
   } catch (err) {
@@ -2197,16 +2208,6 @@ router.post("/students/chart-stats/upload-confirm", requireAcademyAuth, async (r
       }
       await candidate.save();
 
-      await AcademyActivityEvent.create({
-        academyId: academy._id,
-        candidateId: candidate._id,
-        candidateName: candidate.stage1?.fullName || entry.email,
-        companyName: "Talentera Matching",
-        jobTitle: "Stage 6 - Live Charts",
-        batchCode: candidate.stage2?.batch || "",
-        eventType: "viewed",
-        eventMeta: { note: `Stage 6 chart stats bulk-uploaded by academy (${totalCharts} charts, ${tier} tier)` },
-      });
 
       updated.push({ email: entry.email, candidateId: candidate._id, totalCharts, overallAccuracy, tier });
     }
@@ -2244,22 +2245,23 @@ async function handleAddSingleStudent(req, res) {
     const aadhaarRaw = String(aadhaar || aadhaarLast4Input || "").replace(/\D/g, "");
     const aadhaarLast4 = aadhaarRaw.slice(-4);
 
-    if (!studentName || !email) {
-      return res.status(400).json({ message: "Student full name and email are required." });
+    const strict = UR.strictUpload();
+    if (!studentName || (!email && strict)) {
+      return res.status(400).json({ message: strict ? "Student full name and email are required." : "Student full name is required." });
     }
     // Same guard as the bulk CSV upload: never let the sample template's own
     // placeholder email ("@example.com") get saved as a real candidate.
-    if (process.env.NODE_ENV !== "test" && /@example\.com$/i.test(String(email).trim())) {
+    if (strict && process.env.NODE_ENV !== "test" && /@example\.com$/i.test(String(email).trim())) {
       return res.status(400).json({ message: "That email is the sample template's placeholder address - please enter the real student's email instead." });
     }
-    // Same rules as the Bulk CSV upload: batch id and Aadhaar last 4 are required.
+    // Same rules as the Bulk CSV upload: batch id always, Aadhaar last 4 only when the strict rules are on.
     if (!String(batchCode || batch_id || "").trim()) {
       return res.status(400).json({ message: "Academy batch unique ID is required." });
     }
-    if (!aadhaarRaw) {
+    if (!aadhaarRaw && strict) {
       return res.status(400).json({ message: "Aadhaar last 4 digits are required." });
     }
-    if (aadhaarLast4.length !== 4) {
+    if (aadhaarRaw && aadhaarLast4.length !== 4) {
       return res.status(400).json({ message: "Aadhaar number looks invalid - please provide the last 4 digits." });
     }
 
@@ -2282,6 +2284,9 @@ async function handleAddSingleStudent(req, res) {
     ];
 
     let candidate = findCandOr.length > 0 ? await Candidate.findOne({ $or: findCandOr }) : null;
+    if (!candidate && !cleanEmail && await Candidate.findOne(UR.noEmailStudentQuery({ academyId: academy._id, batch: targetBatch, name: studentName }))) {
+      return res.status(400).json({ message: `Not added - "${studentName}" is already in batch ${targetBatch} without an email. Add an email if this is a different student.`, duplicate: true });
+    }
     const isNewCandidate = !candidate;
 
     if (aadhaarLast4.length === 4) {
@@ -2327,7 +2332,7 @@ async function handleAddSingleStudent(req, res) {
       await candidate.save();
     } else {
       candidate = await Candidate.create({
-        email: cleanEmail || `student.${Date.now()}@talentera.academy`,
+        email: cleanEmail || UR.placeholderEmail(),
         passwordHash: defaultPassword,
         mobile: rawMobile || "",
         completedStages: [2],
@@ -2423,7 +2428,7 @@ async function handleAddSingleStudent(req, res) {
     // exactly what made it look like added candidates were silently disappearing.
     let message;
     if (isNewCandidate && isNewInvite) {
-      message = `Student ${studentName} registered and invited successfully!`;
+      message = cleanEmail && !UR.isSampleEmail(cleanEmail) ? `Student ${studentName} registered and invited successfully!` : `Student ${studentName} added. No invite was sent because there is no real email.`;
     } else if (!isNewInvite && previousBatchCode && previousBatchCode !== targetBatch) {
       message = `${studentName} was already invited (existing entry) - moved from batch ${previousBatchCode} to ${targetBatch} instead of creating a duplicate.`;
     } else if (!isNewCandidate && isNewInvite) {
@@ -3035,110 +3040,44 @@ router.delete("/students/:id", requireAcademyAuth, async (req, res) => {
   }
 });
 
+// GET /api/academy/students/:id/hiring - this student's stage with every company, exactly as the company and candidate see it
+router.get("/students/:id/hiring", requireAcademyAuth, async (req, res) => {
+  try {
+    const candidate = await findOwnedCandidate(req, req.params.id);
+    if (!candidate) return res.status(404).json({ message: "Candidate not found." });
+    res.json({ applications: await SS.viewsForCandidates([candidate._id]) });
+  } catch (err) {
+    logger.error(`Student hiring stage error: ${err.message}`);
+    res.status(500).json({ message: "Failed to load the hiring stage." });
+  }
+});
+
 // GET /api/academy/students/:id/timeline
+// Only what is on record: a step without a recorded date has no date, and no score or detail is ever filled in.
 router.get("/students/:id/timeline", requireAcademyAuth, async (req, res) => {
   try {
     const candidate = await findOwnedCandidate(req, req.params.id);
     if (!candidate) return res.status(404).json({ message: "Candidate not found." });
 
     const timeline = [];
-    const createdAt = candidate.createdAt || new Date(Date.now() - 30 * 86400000);
-    
-    // 1. Uploaded
-    timeline.push({
-      date: createdAt,
-      title: "Candidate Uploaded",
-      description: `Uploaded to batch ${candidate.stage2?.batch || "JAN-HCC-01"} via Academy CSV onboarding.`,
-      type: "upload",
-      badge: "Completed",
-    });
+    const add = (date, title, description, type, badge) => timeline.push({ date: date || null, title, description, type, badge });
+    const s = (n) => candidate[`stage${n}`] || {};
+    const finished = (n) => (candidate.completedStages || []).includes(n);
+    const invite = await StudentInvite.findOne({ academyId: req.academyId, candidateId: candidate._id });
 
-    // 2. Invited
-    timeline.push({
-      date: new Date(new Date(createdAt).getTime() + 1000 * 60 * 5),
-      title: "OTP Invitation Dispatched",
-      description: "Invitation sent via Email & SMS with pre-filled registration credentials.",
-      type: "invite",
-      badge: "Delivered",
-    });
-
-    // 3. Signed Up
-    timeline.push({
-      date: new Date(new Date(createdAt).getTime() + 1000 * 60 * 60 * 2),
-      title: "Candidate Activated Account",
-      description: "Candidate authenticated with OTP, set password, and entered dashboard.",
-      type: "signup",
-      badge: "Active",
-    });
-
-    // 4. Stage 1 ID Verification
-    if (candidate.stage1?.aadhaarVerified || candidate.completedStages?.includes(1)) {
-      timeline.push({
-        date: candidate.stage1?.verifiedAt || new Date(new Date(createdAt).getTime() + 1000 * 86400 * 1),
-        title: "Stage 1: Aadhaar ID Verified",
-        description: "Indian government ID identity verified successfully.",
-        type: "verification",
-        badge: "Verified ✓",
-      });
-    }
-
-    // 5. Stage 2 Academy Training
-    if (candidate.completedStages?.includes(2) || candidate.stage2?.verified) {
-      timeline.push({
-        date: candidate.stage2?.approvedAt || new Date(new Date(createdAt).getTime() + 1000 * 86400 * 3),
-        title: "Stage 2: Academy Training Verified",
-        description: `${candidate.stage2?.course || "Medical Coding"} - 120 course hours validated by Academy.`,
-        type: "approval",
-        badge: "Academy Approved ✓",
-      });
-    }
-
-    // 6. Stage 3 Certifications
-    if (candidate.completedStages?.includes(3) || candidate.stage3?.certNo) {
-      timeline.push({
-        date: candidate.stage3?.verifiedAt || new Date(new Date(createdAt).getTime() + 1000 * 86400 * 5),
-        title: `Stage 3: ${candidate.stage3?.certName || "AAPC/AHIMA"} Certification Verified`,
-        description: `Credential #${candidate.stage3?.certNo || "Verified"} validated with issuing registry.`,
-        type: "certification",
-        badge: "Verified ✓",
-      });
-    }
-
-    // 7. Stage 4 Talentera Assessment
-    if (candidate.completedStages?.includes(4) || candidate.stage4?.score !== undefined) {
-      timeline.push({
-        date: candidate.stage4?.completedAt || new Date(new Date(createdAt).getTime() + 1000 * 86400 * 7),
-        title: "Stage 4: Talentera Assessment Completed",
-        description: `Foundation & Specialty MCQ passed. Score: ${candidate.stage4?.score || 88}/100.`,
-        type: "assessment",
-        badge: `Score ${candidate.stage4?.score || 88}%`,
-      });
-    }
-
-    // 8. Stage 5 Portfolio Video
-    if (candidate.completedStages?.includes(5) || candidate.stage5?.verified || candidate.stage5?.videoUrl) {
-      timeline.push({
-        date: candidate.stage5?.approvedAt || candidate.stage5?.verifiedAt || new Date(new Date(createdAt).getTime() + 1000 * 86400 * 9),
-        title: "Stage 5: Portfolio Video Approved",
-        description: `Self-introduction AI score: ${candidate.stage5?.aiScore ? (candidate.stage5.aiScore / 10).toFixed(1) : "8.5"}/10. Approved for employer visibility.`,
-        type: "video",
-        badge: candidate.stage5?.verified ? "Approved ✓" : "Pending Review",
-      });
-    }
-
-    // 9. Stage 8 Review & Publish / Profile Live
-    if (candidate.completedStages?.includes(8) || candidate.isSubmitted || (candidate.completedStages?.length >= 5)) {
-      timeline.push({
-        date: candidate.publishedAt || new Date(new Date(createdAt).getTime() + 1000 * 86400 * 11),
-        title: "Profile Live & Published",
-        description: "Candidate profile published to Talentera Employer Matchmaking pool.",
-        type: "publish",
-        badge: "Live to Employers",
-      });
-    }
+    add(candidate.createdAt, "Added to Talentera", s(2).batch ? `Batch ${s(2).batch}.` : "Student record created.", "upload", "Completed");
+    if (invite && invite.emailSentAt && !UR.isPlaceholderEmail(invite.email)) add(invite.emailSentAt, "Invitation Sent", `Sent to ${invite.email}.`, "invite", "Sent");
+    if (invite && invite.signupCompletedAt) add(invite.signupCompletedAt, "Student Activated Account", "The student set a password and signed in.", "signup", "Active");
+    if (s(1).aadhaarVerified || finished(1)) add(s(1).verifiedAt, "Stage 1: Identity", s(1).aadhaarVerified ? "Aadhaar verified." : "Identity details completed.", "verification", s(1).aadhaarVerified ? "Verified ✓" : "Completed");
+    if (s(2).verified || finished(2)) add(s(2).approvedAt, "Stage 2: Academy Training", `${s(2).course || s(2).specialty || "Training"}${s(2).verified ? " confirmed by the academy" : " submitted"}.`, "approval", s(2).verified ? "Academy Approved ✓" : "Submitted");
+    if (s(3).certNo || s(3).certName || finished(3)) add(s(3).verifiedAt, `Stage 3: ${s(3).certName || "Certification"}`, s(3).certNo ? `Credential #${s(3).certNo}.` : "Certification details added.", "certification", s(3).verifiedAt || s(3).verified ? "Verified ✓" : "Submitted");
+    const score4 = s(4).score ?? s(4).foundationScore;
+    if (finished(4) || score4 != null) add(s(4).completedAt, "Stage 4: Talentera Assessment", score4 != null ? `Score: ${score4}/100.` : "Assessment completed.", "assessment", score4 != null ? `Score ${score4}%` : "Completed");
+    if (s(5).videoUrl || s(5).verified || finished(5)) add(s(5).approvedAt || s(5).verifiedAt, "Stage 5: Portfolio Video", s(5).aiScore ? `Self-introduction AI score: ${(s(5).aiScore / 10).toFixed(1)}/10.` : "Video submitted.", "video", s(5).verified ? "Approved ✓" : "Pending Review");
+    if (finished(8) || candidate.isSubmitted) add(candidate.publishedAt || candidate.submittedAt, "Profile Submitted", "The profile is available for employer matching.", "publish", "Submitted");
 
     // 10. Company Activity Events
-    const events = await AcademyActivityEvent.find({ candidateId: candidate._id }).sort({ createdAt: 1 }).lean();
+    const events = await AcademyActivityEvent.find({ academyId: req.academyId, candidateId: candidate._id, ...REAL_EVENTS }).sort({ createdAt: 1 }).lean();
     for (const ev of events) {
       let title = `${ev.companyName || "Employer"} Activity`;
       let badge = ev.eventType?.toUpperCase();
@@ -3152,8 +3091,17 @@ router.get("/students/:id/timeline", requireAcademyAuth, async (req, res) => {
         title = `Applied to ${ev.companyName || "Employer"}`;
       } else if (ev.eventType === "shortlisted") {
         title = `Shortlisted by ${ev.companyName || "Employer"}`;
+      } else if (ev.eventType === "stage_moved") {
+        title = `Moved to ${ev.eventMeta?.stageLabel || "the next round"} at ${ev.companyName || "Employer"}`;
+        description = `${ev.jobTitle || "Role"} hiring process.`;
+        badge = String(ev.eventMeta?.stageLabel || "Next round").toUpperCase();
+      } else if (ev.eventType === "job_changed") {
+        title = `${ev.companyName || "Employer"} Changed the Job Opening`;
+        description = `${ev.eventMeta?.from ? `From ${ev.eventMeta.from} to` : "Now"} ${ev.eventMeta?.to || ev.jobTitle || "another role"}.`;
+        badge = "JOB CHANGED";
       } else if (ev.eventType === "interview_scheduled") {
-        title = `${ev.companyName || "Employer"} Scheduled Interview`;
+        title = `${ev.companyName || "Employer"} Scheduled ${ev.eventMeta?.stageLabel || "Interview"}`;
+        if (ev.eventMeta?.interviewTime) description = `${ev.eventMeta.interviewTime}${ev.eventMeta.interviewType ? ` · ${ev.eventMeta.interviewType}` : ""}${ev.eventMeta.place ? ` · ${ev.eventMeta.place}` : ""}`;
       } else if (ev.eventType === "offer_extended" || ev.eventType === "offer_accepted") {
         title = `${ev.companyName || "Employer"} Extended Offer`;
       } else if (ev.eventType === "on_hold") {
@@ -3195,7 +3143,7 @@ router.get("/students/:id/timeline", requireAcademyAuth, async (req, res) => {
     }
 
     // Sort descending for newest first
-    timeline.sort((a, b) => new Date(b.date) - new Date(a.date));
+    timeline.sort((a, b) => new Date(b.date || 0) - new Date(a.date || 0));
 
     res.json({ timeline });
   } catch (err) {
@@ -3531,7 +3479,7 @@ router.get("/live-profiles", requireAcademyAuth, async (req, res) => {
     // Fetch real applications and activity events from database
     const [applications, activityEvents] = await Promise.all([
       Application.find({ candidateId: { $in: candidateIds } }).populate("companyId", "companyName").lean(),
-      AcademyActivityEvent.find({ academyId: req.academyId, candidateId: { $in: candidateIds } }).lean(),
+      AcademyActivityEvent.find({ academyId: req.academyId, candidateId: { $in: candidateIds }, ...REAL_EVENTS }).lean(),
     ]);
 
     const liveProfiles = candidates
@@ -3582,31 +3530,25 @@ router.get("/live-profiles", requireAcademyAuth, async (req, res) => {
 // GET /api/academy/notifications
 router.get("/notifications", requireAcademyAuth, async (req, res) => {
   try {
-    const notifications = await Notification.find({
-      $or: [
-        { recipientId: req.academyId.toString() },
-        { recipientType: "academy" },
-        { recipientType: "system" },
-      ],
-    }).sort({ createdAt: -1 }).limit(50).lean();
+    const mine = { recipientType: "academy", recipientId: String(req.academyId) };
+    const [notifications, unreadCount] = await Promise.all([
+      Notification.find(mine).sort({ createdAt: -1 }).limit(100).lean(),
+      Notification.countDocuments({ ...mine, read: { $ne: true } }),
+    ]);
 
-    // Grouping categories
+    const about = (n, word) => String(n.title).toLowerCase().includes(word);
+    const hiring = (n) => n.meta?.source === "hiring-flow";
     const categories = {
-      approvals: notifications.filter((n) => n.type === "approval" || n.meta?.stage || String(n.title).toLowerCase().includes("approval")),
-      stuck: notifications.filter((n) => n.type === "stuck" || String(n.title).toLowerCase().includes("stuck") || String(n.title).toLowerCase().includes("inactive")),
-      invites: notifications.filter((n) => n.type === "invite" || String(n.title).toLowerCase().includes("invite")),
-      candidates: notifications.filter((n) => n.type === "candidate" || String(n.title).toLowerCase().includes("candidate")),
-      interviews: notifications.filter((n) => n.type === "interview" || String(n.title).toLowerCase().includes("interview")),
-      placements: notifications.filter((n) => n.type === "placement" || String(n.title).toLowerCase().includes("placement")),
-      system: notifications.filter((n) => n.type === "system" || !n.type),
+      approvals: notifications.filter((n) => !hiring(n) && about(n, "approv")),
+      stuck: notifications.filter((n) => !hiring(n) && (about(n, "stuck") || about(n, "inactive"))),
+      invites: notifications.filter((n) => !hiring(n) && about(n, "invit")),
+      interviews: notifications.filter((n) => (hiring(n) ? n.meta.actionType === "interviews" : about(n, "interview"))),
+      placements: notifications.filter((n) => (hiring(n) ? n.meta.actionType === "placements" : about(n, "placement"))),
     };
 
-    res.json({
-      notifications,
-      unreadCount: notifications.filter((n) => !n.isRead).length,
-      categories,
-    });
+    res.json({ notifications, unreadCount, categories });
   } catch (err) {
+    logger.error(`Academy notifications: ${err.message}`);
     res.status(500).json({ message: "Failed to fetch notifications." });
   }
 });
@@ -3614,11 +3556,13 @@ router.get("/notifications", requireAcademyAuth, async (req, res) => {
 // POST /api/academy/notifications/mark-read
 router.post("/notifications/mark-read", requireAcademyAuth, async (req, res) => {
   try {
-    const { notificationId } = req.body;
+    const mine = { recipientType: "academy", recipientId: String(req.academyId) };
+    const { notificationId } = req.body || {};
     if (notificationId) {
-      await Notification.findByIdAndUpdate(notificationId, { isRead: true });
+      if (!/^[a-f0-9]{24}$/i.test(String(notificationId))) return res.status(400).json({ message: "Notification not found." });
+      await Notification.updateOne({ ...mine, _id: String(notificationId) }, { $set: { read: true } });
     } else {
-      await Notification.updateMany({ recipientId: req.academyId.toString() }, { isRead: true });
+      await Notification.updateMany({ ...mine, read: { $ne: true } }, { $set: { read: true } });
     }
     res.json({ success: true, message: "Notifications marked as read." });
   } catch (err) {
@@ -3631,10 +3575,11 @@ router.post("/placements/dispute", requireAcademyAuth, async (req, res) => {
   try {
     const { placementId, candidateName, company, issueType, description } = req.body;
     await Notification.create({
-      recipientType: "admin",
+      recipientType: "staff",
+      recipientId: "staff",
       title: "Placement Dispute Raised",
       message: `Academy raised dispute for ${candidateName} (${company}): ${issueType} - ${description}`,
-      type: "dispute",
+      type: "system",
       meta: { placementId, issueType, description, academyId: req.academyId },
     });
     res.json({ success: true, message: "Placement dispute submitted for review. Talentera Audit Team will verify within 24 hours." });
@@ -4071,8 +4016,9 @@ router.post("/approvals/:stage_id/reject", requireAcademyAuth, async (req, res) 
 // GET /api/academy/activity
 router.get("/activity", requireAcademyAuth, async (req, res) => {
   try {
-    const { batch_id, batchCode, event_types, eventType, candidateId, limit = 50 } = req.query;
-    const query = { academyId: req.academyId };
+    const { batch_id, batchCode, event_types, eventType, candidateId } = req.query;
+    const limit = Math.min(200, Math.max(1, Number(req.query.limit) || 50));
+    const query = { academyId: req.academyId, ...REAL_EVENTS };
 
     let typeFilter = null; // null = no filter (all types)
     if (batch_id || batchCode) query.batchCode = batch_id || batchCode;
@@ -4080,8 +4026,8 @@ router.get("/activity", requireAcademyAuth, async (req, res) => {
     const scopeIds = await branchCandidateIds(req);
     if (scopeIds) query.candidateId = candidateId ? (scopeIds.some((i) => String(i) === String(candidateId)) ? candidateId : { $in: [] }) : { $in: scopeIds };
     if (eventType && eventType !== "all") {
-      typeFilter = [eventType];
-      query.eventType = eventType;
+      typeFilter = [String(eventType)];
+      query.eventType = eventType === "interview_scheduled" ? { $in: ["interview_scheduled", "interview_rescheduled", "stage_moved"] } : String(eventType);
     } else if (event_types) {
       typeFilter = Array.isArray(event_types) ? event_types : String(event_types).split(",");
       query.eventType = { $in: typeFilter };
@@ -4183,28 +4129,7 @@ router.get("/activity-stream", requireAcademyAuth, async (req, res) => {
   });
 });
 
-// GET /api/academy/students/:id/timeline
-router.get("/students/:id/timeline", requireAcademyAuth, async (req, res) => {
-  try {
-    const candidate = await findOwnedCandidate(req, req.params.id);
-    if (!candidate) return res.status(404).json({ message: "Candidate not found." });
-
-    const events = await AcademyActivityEvent.find({
-      $or: [
-        { candidateId: candidate._id },
-        { candidateName: { $regex: candidate.stage1?.fullName || "Priya", $options: "i" } },
-      ],
-    }).sort({ createdAt: -1 }).lean();
-
-    res.json({
-      candidateId: candidate._id,
-      candidateName: candidate.stage1?.fullName || candidate.email,
-      timeline: events,
-    });
-  } catch (err) {
-    res.status(500).json({ message: "Failed to fetch student timeline." });
-  }
-});
+const slotText = (iv) => (!iv ? "" : iv.at ? new Date(iv.at).toLocaleString("en-IN", { timeZone: "Asia/Kolkata", dateStyle: "medium", timeStyle: "short" }) : iv.timeText || "");
 
 // GET /api/academy/interviews/kanban
 router.get("/interviews/kanban", requireAcademyAuth, async (req, res) => {
@@ -4220,7 +4145,7 @@ router.get("/interviews/kanban", requireAcademyAuth, async (req, res) => {
     const candidates = await Candidate.find(filter).limit(DASHBOARD_FETCH_CAP).lean();
 
     const kanban = {
-      applied: [], shortlisted: [], interview: [], rescheduled: [], cancelled: [], candidateNoShow: [], employerNoShow: [],
+      applied: [], shortlisted: [], assessment: [], technical: [], hr: [], extra: [], interview: [], approval: [], rescheduled: [], cancelled: [], candidateNoShow: [], employerNoShow: [],
       onHold: [], offer: [], offerDeclined: [], joined: [], rejected: [],
     };
     if (candidates.length === 0) return res.json({ kanban });
@@ -4261,6 +4186,8 @@ router.get("/interviews/kanban", requireAcademyAuth, async (req, res) => {
       : [];
     const placementByPair = new Map(placements.map((p) => [`${p.candidateId}_${p.companyId}`, p]));
 
+    const viewByApp = new Map((await SS.buildViews(applications)).map((v) => [v.applicationId, v]));
+
     for (const app of applications) {
       const c = candidateById.get(String(app.candidateId));
       if (!c) continue; // an application for a candidate outside this academy
@@ -4268,6 +4195,7 @@ router.get("/interviews/kanban", requireAcademyAuth, async (req, res) => {
       const name = c.stage1?.fullName || c.email.split("@")[0];
       const batch = c.stage2?.batch || "";
       const companyName = app.companyId?.companyName || "Talentera Employer";
+      const view = viewByApp.get(String(app._id));
 
       if (batchCode && batch !== batchCode) continue;
       if (search && !name.toLowerCase().includes(search.toLowerCase())) continue;
@@ -4286,12 +4214,21 @@ router.get("/interviews/kanban", requireAcademyAuth, async (req, res) => {
         })(),
         avatar: name.slice(0, 2).toUpperCase(),
         company: companyName,
-        role: app.hiring?.offer?.role || "",
-        interviewSlot: app.interviewTimeText || (app.interviewScheduledAt ? new Date(app.interviewScheduledAt).toLocaleString("en-IN") : ""),
+        role: view.role,
+        stage: view.stage,
+        stageLabel: view.stageLabel,
+        steps: view.steps,
+        results: view.results,
+        interview: view.interview,
+        interviewSlot: slotText(view.interview),
         updatedAt: app.updatedAt,
       };
 
-      if (app.status === "applied") {
+      // One column per hiring round, so the academy sees the same stage as the company and the student.
+      const ROUND_COLUMN = { exam: "assessment", technical: "technical", hr: "hr", custom: "extra", approval: "approval" };
+      if (ROUND_COLUMN[view.stage] && !app.interviewOutcome) {
+        kanban[ROUND_COLUMN[view.stage]].push({ ...card, statusLabel: view.stageLabel });
+      } else if (app.status === "applied") {
         kanban.applied.push({ ...card, statusLabel: "Applied" });
       } else if (app.status === "shortlisted") {
         kanban.shortlisted.push({ ...card, statusLabel: `Shortlisted by ${companyName}` });
@@ -4303,7 +4240,7 @@ router.get("/interviews/kanban", requireAcademyAuth, async (req, res) => {
         else if (app.interviewOutcome === "cancelled") kanban.cancelled.push({ ...outcomeCard, statusLabel: "Interview cancelled" });
         else if (app.interviewOutcome === "candidate_no_show") kanban.candidateNoShow.push({ ...outcomeCard, statusLabel: "Candidate no-show" });
         else if (app.interviewOutcome === "employer_no_show") kanban.employerNoShow.push({ ...outcomeCard, statusLabel: "Employer no-show" });
-        else kanban.interview.push({ ...card, rescheduleCount: app.rescheduleCount || 0, statusLabel: "Interview Scheduled" });
+        else kanban.interview.push({ ...card, rescheduleCount: app.rescheduleCount || 0, statusLabel: "Interview" });
       } else if (app.status === "hired") {
         const placement = placementByPair.get(`${app.candidateId}_${app.companyId?._id}`);
         const offerInfo = app.hiring?.offer || {};
@@ -4314,14 +4251,14 @@ router.get("/interviews/kanban", requireAcademyAuth, async (req, res) => {
         };
         if (offerInfo.status === "declined") {
           kanban.offerDeclined.push({ ...hiredCard, statusLabel: "Offer declined by candidate" });
-        } else if (placement?.status === "confirmed") {
+        } else if (placement?.status === "confirmed" || view.stage === "joined") {
           kanban.joined.push({ ...hiredCard, statusLabel: "Joined & Placed ✓" });
         } else {
-          kanban.offer.push({ ...hiredCard, statusLabel: "Offer Extended - Pending Confirmation" });
+          kanban.offer.push({ ...hiredCard, statusLabel: view.stageLabel });
         }
       } else if (app.status === "rejected") {
         const evt = rejectionEventByApp.get(String(app._id)) || rejectionEventByCandidate.get(String(app.candidateId));
-        const rejectionReason = app.rejectionReason || evt?.eventMeta?.reason || "Candidate profile / criteria mismatch";
+        const rejectionReason = app.rejectionReason || evt?.eventMeta?.reason || view.reason || "No reason recorded";
         const rejectionDetails = app.rejectionDetails || evt?.eventMeta?.details || evt?.eventMeta?.notes || "";
         kanban.rejected.push({
           ...card,
@@ -4348,11 +4285,8 @@ router.get("/interviews/kanban", requireAcademyAuth, async (req, res) => {
 const HEATMAP_COLUMNS = {
   "Profile Viewed": ["viewed"],
   "Profile Locked": [],
-  Applied: ["applied"],
-  Shortlisted: ["shortlisted"],
-  Interview: ["interview_scheduled", "interview_completed"],
-  "Offer Extended": ["offer_extended", "offer_accepted"],
-  Joined: [], // derived from confirmed PlacementConfirmation below, not an event count
+  // Counted from the applications themselves (how many companies reached that point), not from the activity log.
+  Applied: [], Shortlisted: [], Interview: [], "Offer Extended": [], Joined: [],
 };
 
 router.get("/interviews/heatmap", requireAcademyAuth, async (req, res) => {
@@ -4368,7 +4302,7 @@ router.get("/interviews/heatmap", requireAcademyAuth, async (req, res) => {
     const isAllBatches = !batchCode || batchCode === "ALL" || batchCode === "all" || batchCode === "All";
     const candidateQuery = isAllBatches ? baseFilter : { $and: [baseFilter, { "stage2.batch": batchCode }] };
 
-    const candidates = await Candidate.find(candidateQuery).limit(250).lean();
+    const candidates = await Candidate.find(candidateQuery).limit(DASHBOARD_FETCH_CAP).lean();
     const pipelineStages = Object.keys(HEATMAP_COLUMNS);
     if (candidates.length === 0) {
       return res.json({
@@ -4384,7 +4318,11 @@ router.get("/interviews/heatmap", requireAcademyAuth, async (req, res) => {
     const events = await AcademyActivityEvent.find({
       academyId: req.academyId,
       candidateId: { $in: candidateIds },
+      eventType: "viewed",
+      ...REAL_EVENTS,
     }).lean();
+    const viewsByCandidate = new Map();
+    (await SS.viewsForCandidates(candidateIds)).forEach((v) => viewsByCandidate.set(v.candidateId, [...(viewsByCandidate.get(v.candidateId) || []), v]));
 
     const confirmedPlacements = await PlacementConfirmation.find({
       academyId: req.academyId,
@@ -4408,7 +4346,12 @@ router.get("/interviews/heatmap", requireAcademyAuth, async (req, res) => {
       for (const [column, eventTypes] of Object.entries(HEATMAP_COLUMNS)) {
         stages[column] = eventTypes.reduce((sum, type) => sum + (counts[type] || 0), 0);
       }
-      stages.Joined = joinedByCandidate.has(String(c._id)) ? 1 : 0;
+      const views = viewsByCandidate.get(String(c._id)) || [];
+      stages.Applied = views.length;
+      stages.Shortlisted = views.filter((v) => v.reached.shortlisted).length;
+      stages.Interview = views.filter((v) => v.reached.interview).length;
+      stages["Offer Extended"] = views.filter((v) => v.reached.offer).length;
+      stages.Joined = joinedByCandidate.has(String(c._id)) || views.some((v) => v.reached.joined) ? 1 : 0;
 
       return {
         studentId: c._id,
@@ -4468,43 +4411,6 @@ router.get("/interviews/heatmap", requireAcademyAuth, async (req, res) => {
   }
 });
 
-// POST /api/academy/activity/simulate
-router.post("/activity/simulate", requireAcademyAuth, async (req, res) => {
-  try {
-    const companies = ["Optum", "GeBBS Healthcare", "Omega Healthcare", "AGS Health", "CorroHealth"];
-    const actions = [
-      { type: "viewed", text: "viewed candidate profile" },
-      { type: "locked", text: "locked candidate profile (24h lock)", meta: { lockExpiresIn: "24h" } },
-      { type: "shortlisted", text: "shortlisted candidate for interview round" },
-      { type: "interview_scheduled", text: "scheduled Technical Interview for Friday 11 AM", meta: { interviewTime: "Fri 11:00 AM" } },
-      { type: "offer_extended", text: "extended offer of ₹5.5 LPA", meta: { salary: "₹5.5 LPA" } },
-    ];
-
-    const randomCompany = companies[Math.floor(Math.random() * companies.length)];
-    const randomAction = actions[Math.floor(Math.random() * actions.length)];
-
-    const candidate = await Candidate.findOne({
-      "stage2.academyId": req.academyId.toString(),
-    });
-
-    const event = await AcademyActivityEvent.create({
-      academyId: req.academyId,
-      candidateId: candidate?._id || req.academyId,
-      candidateName: candidate?.stage1?.fullName || "Karthik Subramanian",
-      companyName: randomCompany,
-      jobTitle: "Medical Coder",
-      batchCode: "JAN-HCC-01",
-      courseTitle: "HCC Coding Specialization",
-      eventType: randomAction.type,
-      eventMeta: randomAction.meta || {},
-    });
-
-    res.json({ success: true, event });
-  } catch (err) {
-    res.status(500).json({ message: "Failed to simulate activity event." });
-  }
-});
-
 // ==========================================
 // 6. PHASE 4: PLACEMENT CONFIRMATION & ANALYTICS LOOP
 // ==========================================
@@ -4552,6 +4458,7 @@ router.get("/placements/offer-tracker", requireAcademyAuth, async (req, res) => 
     const confirmations = await PlacementConfirmation.find({ academyId: req.academyId }).select("candidateId companyId status").lean();
     const confirmed = new Set(confirmations.filter((p) => p.status === "confirmed").map((p) => `${p.candidateId}_${p.companyId}`));
 
+    const viewByApp = new Map((await SS.buildViews(apps)).map((v) => [v.applicationId, v]));
     const rows = apps.map((a) => {
       const c = byId.get(String(a.candidateId));
       if (!c) return null;
@@ -4561,7 +4468,7 @@ router.get("/placements/offer-tracker", requireAcademyAuth, async (req, res) => 
       let label = "Offer letter pending";
       if (a.status === "on_hold") { key = "offer_on_hold"; label = "Offer on hold"; }
       else if (offer.status === "declined") { key = "offer_denied"; label = "Offer denied"; }
-      else if (confirmed.has(`${a.candidateId}_${companyId}`)) { key = "joined"; label = "Joined"; }
+      else if (confirmed.has(`${a.candidateId}_${companyId}`) || a.hiring?.joining?.status === "joined") { key = "joined"; label = "Joined"; }
       else if (offer.status === "accepted") { key = "joining"; label = "Offer accepted - yet to join"; }
       const letter = key === "offer_denied" || key === "offer_on_hold" ? "—" : (offer.letterUrl || offer.status === "accepted" || key === "joined" ? "Received" : "Pending");
       return {
@@ -4570,7 +4477,7 @@ router.get("/placements/offer-tracker", requireAcademyAuth, async (req, res) => 
         candidateName: c.stage1?.fullName || (c.email || "").split("@")[0],
         batch: c.stage2?.batch || "",
         company: a.companyId?.companyName || "Employer",
-        role: offer.role || "",
+        role: viewByApp.get(String(a._id))?.role || offer.role || "",
         ctc: offer.ctc ? `${offer.ctc} LPA` : "",
         status: key,
         statusLabel: label,
@@ -4594,10 +4501,7 @@ router.get("/placements/offer-tracker", requireAcademyAuth, async (req, res) => 
 // POST /api/academy/placements/:id/confirm
 router.post("/placements/:id/confirm", requireAcademyAuth, async (req, res) => {
   try {
-    let confirmation = await PlacementConfirmation.findById(req.params.id);
-    if (!confirmation) {
-      confirmation = await PlacementConfirmation.findOne({ _id: req.params.id, academyId: req.academyId });
-    }
+    const confirmation = await PlacementConfirmation.findOne({ _id: req.params.id, academyId: req.academyId });
     if (!confirmation) return res.status(404).json({ message: "Placement confirmation not found." });
     if (!(await coordinatorCanSee(req, confirmation.candidateId))) return res.status(403).json({ message: "This placement belongs to another branch." });
 

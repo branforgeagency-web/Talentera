@@ -46,7 +46,7 @@ function upcomingInterview(h) {
   const at = toMs(r.scheduledAt);
   if (at == null) return null;
   const ids = Array.isArray(r.assignedMemberIds) && r.assignedMemberIds.length ? r.assignedMemberIds : [r.assignedMemberId];
-  return { stage, label, at, mode: r.modeLabel || r.mode || "", link: r.meetingLink || "", location: r.location || "", memberIds: ids.map(String).filter(Boolean), hrId: r.hrId ? String(r.hrId) : "" };
+  return { stage, label, at, mode: r.modeLabel || r.mode || "", link: r.meetingLink || "", location: r.location || r.office || "", memberIds: ids.map(String).filter(Boolean), hrId: r.hrId ? String(r.hrId) : "" };
 }
 
 const fmt = (ms) => { try { return H.formatIst(new Date(ms)); } catch (_) { return new Date(ms).toISOString(); } };

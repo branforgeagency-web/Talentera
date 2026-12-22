@@ -20,6 +20,8 @@ async function sendTransactionalEmail({ to, toName, subject, html, fromName, fro
   if (!to || !to.includes("@")) {
     return { sent: false, reason: "invalid_recipient" };
   }
+  // Placeholder address of a student added without an email (utils/academyUploadRules.js): never a real mailbox.
+  if (/\.invalid$/i.test(String(to).trim())) return { sent: false, reason: "placeholder_recipient" };
 
   if (!isBrevoConfigured()) {
     logger.info(`[EMAIL SKIPPED - Brevo not configured] To: ${to} | Subject: ${subject}`);

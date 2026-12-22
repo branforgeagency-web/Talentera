@@ -4,7 +4,7 @@ const NotificationSchema = new mongoose.Schema(
   {
     recipientType: {
       type: String,
-      enum: ["company", "staff", "candidate", "college"],
+      enum: ["company", "staff", "candidate", "college", "academy"],
       required: true,
     },
     recipientId: {
@@ -45,6 +45,7 @@ const NotificationSchema = new mongoose.Schema(
         "interview_confirmed",
         "offer_response",
         "assessment_completed",
+        "certification_renewal_due",
         "system",
       ],
       default: "system",

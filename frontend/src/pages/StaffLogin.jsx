@@ -1,3 +1,4 @@
+import DemoOnly from "../components/DemoOnly.jsx";
 import React, { useState } from "react";
 import ForgotPasswordModal from "../components/ForgotPasswordModal.jsx";
 import { useNavigate, Link } from "react-router-dom";
@@ -286,7 +287,8 @@ export default function StaffLogin() {
             </button>
 
             {/* Quick Developer Employee / Staff Login */}
-            <div style={{ display: "flex", alignItems: "center", gap: 10, margin: "6px 0 2px" }}>
+            <DemoOnly>
+<div style={{ display: "flex", alignItems: "center", gap: 10, margin: "6px 0 2px" }}>
               <div style={{ flex: 1, height: 1, background: "#E2E8F0" }} />
               <span style={{ fontSize: 11, fontWeight: 800, color: "#94A3B8", letterSpacing: "0.08em" }}>OR</span>
               <div style={{ flex: 1, height: 1, background: "#E2E8F0" }} />
@@ -316,6 +318,7 @@ export default function StaffLogin() {
             >
               <Icon name="zap" gap />Quick Developer Employee Login →
             </button>
+</DemoOnly>
           </form>
       <ForgotPasswordModal
         open={showFp}

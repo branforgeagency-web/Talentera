@@ -54,7 +54,23 @@ describe("exam proctor flags", () => {
     expect(doc.hiring.exam.proctorFlags.map((f) => f.type)).toEqual(["face_check_unavailable"]);
   });
 
-  test.each(["tab_switch", "webcam_denied", "camera_off", "background_voice", "voice_detected", "fullscreen_exit", "paste", "copy"])("still stores the existing flag %s", async (type) => {
+  test.each([
+    "tab_switch",
+    "window_blur",
+    "multi_monitor",
+    "duplicate_tab",
+    "screen_share_attempt",
+    "shortcut_or_capture",
+    "malpractice_terminated",
+    "webcam_denied",
+    "camera_off",
+    "mic_off",
+    "background_voice",
+    "voice_detected",
+    "fullscreen_exit",
+    "paste",
+    "copy",
+  ])("still stores the existing flag %s", async (type) => {
     await post(type);
     expect(doc.hiring.exam.proctorFlags.map((f) => f.type)).toEqual([type]);
   });

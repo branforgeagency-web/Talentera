@@ -2,8 +2,10 @@ import React, { useState, useEffect } from "react";
 import { safeJson } from "../../utils/safeJson.js";
 
 import Icon from "../Icon.jsx";
+import useLive from "../../utils/useLive.js";
+import { StepTrack } from "../HiringProgress.jsx";
 export default function InterviewsKanban({ getAuthHeader, token, onSelectStudent, onSelectCandidate }) {
-  const [kanban, setKanban] = useState({ applied: [], shortlisted: [], interview: [], rescheduled: [], cancelled: [], candidateNoShow: [], employerNoShow: [], onHold: [], offer: [], offerDeclined: [], joined: [], rejected: [] });
+  const [kanban, setKanban] = useState({ applied: [], shortlisted: [], assessment: [], technical: [], hr: [], extra: [], approval: [], interview: [], rescheduled: [], cancelled: [], candidateNoShow: [], employerNoShow: [], onHold: [], offer: [], offerDeclined: [], joined: [], rejected: [] });
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
   const [companyFilter, setCompanyFilter] = useState("All");
@@ -16,9 +18,9 @@ export default function InterviewsKanban({ getAuthHeader, token, onSelectStudent
     ? { Authorization: `Bearer ${token}` }
     : {};
 
-  const fetchKanbanData = async () => {
+  const fetchKanbanData = async (quiet = false) => {
     try {
-      setLoading(true);
+      if (quiet !== true) setLoading(true);
       const res = await fetch("/api/academy/interviews/kanban", { headers: { ...authHeaders } });
       const data = await safeJson(res);
       if (data && data.kanban) {
@@ -34,11 +36,17 @@ export default function InterviewsKanban({ getAuthHeader, token, onSelectStudent
   useEffect(() => {
     fetchKanbanData();
   }, []);
+  useLive(() => fetchKanbanData(true));
 
   const columns = [
     { id: "applied", label: "Applied & Matching", color: "#64748B", bg: "#F8FAFC", badgeBg: "#E2E8F0", icon: "fa-paper-plane" },
     { id: "shortlisted", label: "Shortlisted", color: "#7E22CE", bg: "#FAF5FF", badgeBg: "#F3E8FF", icon: "fa-star" },
-    { id: "interview", label: "Interview Scheduled", color: "#B45309", bg: "#FFFBEB", badgeBg: "#FEF3C7", icon: "fa-calendar-check" },
+    { id: "assessment", label: "Assessment", color: "#0E7490", bg: "#ECFEFF", badgeBg: "#CFFAFE", icon: "fa-list-check" },
+    { id: "technical", label: "Technical Interview", color: "#1D4ED8", bg: "#EFF6FF", badgeBg: "#DBEAFE", icon: "fa-laptop-code" },
+    { id: "hr", label: "HR Interview", color: "#B45309", bg: "#FFFBEB", badgeBg: "#FEF3C7", icon: "fa-user-tie" },
+    { id: "extra", label: "Extra Rounds", color: "#0F766E", bg: "#F0FDFA", badgeBg: "#CCFBF1", icon: "fa-layer-group" },
+    { id: "approval", label: "Final Approval", color: "#4338CA", bg: "#EEF2FF", badgeBg: "#E0E7FF", icon: "fa-user-check" },
+    { id: "interview", label: "Interview (outside hiring rounds)", color: "#B45309", bg: "#FFFBEB", badgeBg: "#FEF3C7", icon: "fa-calendar-check" },
     { id: "rescheduled", label: "Interview Rescheduled", color: "#0369A1", bg: "#F0F9FF", badgeBg: "#E0F2FE", icon: "fa-calendar-days" },
     { id: "cancelled", label: "Interview Cancelled", color: "#9A3412", bg: "#FFF7ED", badgeBg: "#FFEDD5", icon: "fa-calendar-xmark" },
     { id: "candidateNoShow", label: "Candidate No-show", color: "#BE123C", bg: "#FFF1F2", badgeBg: "#FFE4E6", icon: "fa-user-slash" },
@@ -93,7 +101,7 @@ export default function InterviewsKanban({ getAuthHeader, token, onSelectStudent
             ))}
           </select>
 
-          <button className="btn btn-outline" style={{ fontSize: 12 }} onClick={fetchKanbanData}>
+          <button className="btn btn-outline" style={{ fontSize: 12 }} onClick={() => fetchKanbanData()}>
             <i className="fa-solid fa-arrows-rotate" style={{ marginRight: 6 }}></i> Refresh
           </button>
         </div>
@@ -152,7 +160,7 @@ export default function InterviewsKanban({ getAuthHeader, token, onSelectStudent
                   colCards.map((card) => (
                     <div
                       key={card.id || card.candidateId}
-                      onClick={() => selectHandler && selectHandler(card)}
+                      onClick={() => selectHandler && selectHandler({ ...card, id: card.candidateId, _id: card.candidateId })}
                       style={{
                         background: "#fff",
                         borderRadius: 10,
@@ -209,14 +217,16 @@ export default function InterviewsKanban({ getAuthHeader, token, onSelectStudent
                           <Icon name="building" /> {card.company || "Employer"}
                         </div>
                         <div style={{ fontSize: 10, color: "#475569" }}>
-                          {card.role || "Medical Coder"}
+                          {card.role || "Role not named"}
                         </div>
                       </div>
 
+                      {card.stageLabel && <div style={{ fontSize: 11, fontWeight: 800, color: col.color, marginBottom: 6 }}>{card.stageLabel}</div>}
+                      {["assessment", "technical", "hr", "extra", "approval"].includes(col.id) && <div style={{ marginBottom: 6 }}><StepTrack steps={card.steps} /></div>}
                       {/* Meta information (Interview slot / CTC / Notes) */}
                       {card.interviewSlot && (
                         <div style={{ fontSize: 10, color: "#B45309", fontWeight: 700, marginBottom: 4 }}>
-                          <Icon name="calendar" /> {card.interviewSlot}
+                          <Icon name="calendar" /> {card.interviewSlot}{card.interview?.type ? ` · ${card.interview.type}` : ""}{card.interview?.place ? ` · ${card.interview.place}` : ""}{card.interview?.done ? " (held)" : ""}
                         </div>
                       )}
                       {card.ctc && (
@@ -258,7 +268,7 @@ export default function InterviewsKanban({ getAuthHeader, token, onSelectStudent
                             <span>Rejection Reason:</span>
                           </div>
                           <div style={{ fontSize: 11, fontWeight: 700, color: "#B91C1C", marginTop: 2, lineHeight: 1.35 }}>
-                            {card.rejectionReason || "Candidate profile / criteria mismatch"}
+                            {card.rejectionReason || "No reason recorded"}
                           </div>
                           {card.rejectionDetails && (
                             <div

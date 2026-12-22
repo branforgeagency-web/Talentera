@@ -64,6 +64,8 @@ const AcademyActivityEventSchema = new mongoose.Schema(
         "candidate_no_show",
         "employer_no_show",
         "offer_declined",
+        "stage_moved",
+        "job_changed",
       ],
       required: true,
       index: true,

@@ -1,3 +1,4 @@
+import DemoOnly from "../components/DemoOnly.jsx";
 import React, { useState, useEffect } from "react";
 import ForgotPasswordModal from "../components/ForgotPasswordModal.jsx";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
@@ -143,7 +144,7 @@ export default function AcademyLogin() {
     <div className="tl-auth"
       style={{
         minHeight: "100vh",
-        background: "linear-gradient(135deg, #16103B 0%, #24195E 58%, #31217B 100%)",
+        background: "linear-gradient(135deg, #071A35 0%, #0E2747 58%, #143662 100%)",
         display: "flex",
         alignItems: "center",
         justifyContent: "center",
@@ -175,7 +176,7 @@ export default function AcademyLogin() {
         </Link>
       </div>
 
-      {/* Background Orbs */}
+      {/* Background Orbs matching ForAcademies (t-acad Gold + Navy) */}
       <div
         style={{
           position: "absolute",
@@ -184,7 +185,7 @@ export default function AcademyLogin() {
           width: 380,
           height: 380,
           borderRadius: "50%",
-          background: "radial-gradient(circle, rgba(167,139,250,0.26) 0%, transparent 60%)",
+          background: "radial-gradient(circle, rgba(253,185,19,0.28) 0%, transparent 60%)",
           pointerEvents: "none",
         }}
       />
@@ -196,7 +197,7 @@ export default function AcademyLogin() {
           width: 460,
           height: 460,
           borderRadius: "50%",
-          background: "radial-gradient(circle, rgba(16,185,129,0.16) 0%, transparent 60%)",
+          background: "radial-gradient(circle, rgba(246,192,58,0.18) 0%, transparent 60%)",
           pointerEvents: "none",
         }}
       />
@@ -206,13 +207,13 @@ export default function AcademyLogin() {
       {/* Main Centered Auth Modal Card */}
       <div className="tl-auth-card"
         style={{
-          background: "linear-gradient(135deg, #1E1552 0%, #2B1E6E 100%)",
-          border: "1px solid rgba(196,181,253,0.22)",
+          background: "linear-gradient(135deg, #0A1F3D 0%, #14315B 100%)",
+          border: "1px solid rgba(253,185,19,0.34)",
           borderRadius: 20,
           padding: "40px 36px",
           maxWidth: 440,
           width: "100%",
-          boxShadow: "0 20px 60px rgba(22,16,59,0.55)",
+          boxShadow: "0 20px 60px rgba(7,26,53,0.6)",
           position: "relative",
           zIndex: 5,
           textAlign: "left",
@@ -222,7 +223,7 @@ export default function AcademyLogin() {
         <div style={{ textAlign: "center", marginBottom: 20 }}>
           <div
             style={{
-              color: "#C4B5FD",
+              color: "#FDB913",
               fontSize: 18,
               fontWeight: 800,
               letterSpacing: "0.06em",
@@ -280,7 +281,7 @@ export default function AcademyLogin() {
               fontWeight: 700,
               fontSize: 14,
               color: authMode === "login" ? "#FAF7F0" : "rgba(255,255,255,0.55)",
-              background: authMode === "login" ? "#4338CA" : "transparent",
+              background: authMode === "login" ? "#163868" : "transparent",
               transition: "all 0.2s",
             }}
           >
@@ -300,7 +301,7 @@ export default function AcademyLogin() {
               fontWeight: 700,
               fontSize: 14,
               color: authMode === "signup" ? "#FAF7F0" : "rgba(255,255,255,0.55)",
-              background: authMode === "signup" ? "#4338CA" : "transparent",
+              background: authMode === "signup" ? "#163868" : "transparent",
               transition: "all 0.2s",
             }}
           >
@@ -479,8 +480,8 @@ export default function AcademyLogin() {
             style={{
               width: "100%",
               padding: 14,
-              background: "linear-gradient(135deg, #C4B5FD 0%, #8B5CF6 100%)",
-              color: "#16103B",
+              background: "linear-gradient(135deg, #FDB913 0%, #F6C03A 100%)",
+              color: "#071A35",
               border: "none",
               borderRadius: 10,
               fontWeight: 800,
@@ -504,7 +505,8 @@ export default function AcademyLogin() {
           </button>
         </form>
 
-        <div style={{ display: "flex", alignItems: "center", gap: 10, margin: "18px 0 12px" }}>
+        <DemoOnly>
+<div style={{ display: "flex", alignItems: "center", gap: 10, margin: "18px 0 12px" }}>
           <div style={{ flex: 1, height: 1, background: "rgba(255,255,255,0.12)" }} />
           <span style={{ fontSize: 10, fontWeight: 800, color: "rgba(255,255,255,0.45)", letterSpacing: "0.08em" }}>OR</span>
           <div style={{ flex: 1, height: 1, background: "rgba(255,255,255,0.12)" }} />
@@ -517,9 +519,9 @@ export default function AcademyLogin() {
           style={{
             width: "100%",
             padding: "13px",
-            background: "rgba(167,139,250,0.14)",
-            color: "#C4B5FD",
-            border: "1.5px dashed #A78BFA",
+            background: "rgba(253,185,19,0.14)",
+            color: "#FDB913",
+            border: "1.5px dashed #FDB913",
             borderRadius: 10,
             fontWeight: 800,
             fontSize: 13,
@@ -535,6 +537,7 @@ export default function AcademyLogin() {
         >
           <Icon name="zap" gap />Quick Demo Academy Login →
         </button>
+</DemoOnly>
       <ForgotPasswordModal
         open={showFp}
         onClose={() => setShowFp(false)}

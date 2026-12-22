@@ -97,7 +97,8 @@ ApplicationSchema.index({ candidateId: 1 });
 // Mirrors hiring-flow stage changes into the Academy / College / Company dashboards (see utils/hiringLinks.js).
 ApplicationSchema.post("save", function (doc) {
   try {
-    if (doc && doc.hiring && doc.hiring.stage && doc.hiring.stage !== "applied") {
+    // any company decision counts, also one made by hand outside the hiring rounds
+    if (doc && ((doc.hiring && doc.hiring.stage && doc.hiring.stage !== "applied") || (doc.status && doc.status !== "applied"))) {
       require("../utils/hiringLinks").syncAfterSave(doc).catch(() => {});
     }
   } catch (_) { /* never block a save */ }

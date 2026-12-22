@@ -14,6 +14,9 @@ const logger = require("../utils/logger");
 
 const router = express.Router();
 
+// GET /api/public/features - lets the login pages hide the demo buttons where demo login is off
+router.get("/features", (_req, res) => res.json({ demoLogin: require("../middleware/auth").demoLoginOn() }));
+
 // Server-side masking - mirrors the display-only helpers that used to live
 // in frontend/src/pages/CompanyPortal.jsx. Moved here because masking on
 // the client only hides the value visually: the real email/mobile were

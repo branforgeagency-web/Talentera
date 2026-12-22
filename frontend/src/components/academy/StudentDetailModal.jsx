@@ -26,6 +26,7 @@ import {
   ExternalLink,
 } from "lucide-react";
 import StageTracker8Dots from "./StageTracker8Dots";
+import HiringProgress from "../HiringProgress.jsx";
 import "../../styles/academyOS.css";
 
 export default function StudentDetailModal({ studentId, candidate, token, onClose, onRefresh }) {
@@ -352,11 +353,12 @@ export default function StudentDetailModal({ studentId, candidate, token, onClos
         <div style={{ display: "flex", borderBottom: "1px solid #E2E8F0", background: "#F8FAFC", padding: "0 24px", overflowX: "auto" }}>
           {[
             { id: "stages", label: `6-Stage Verification (${pct}%)`, icon: CheckCircle2 },
+            { id: "hiring", label: "Hiring Stage", icon: Briefcase },
             { id: "profile", label: "Candidate Info", icon: UserCheck },
             { id: "credentials", label: "Assessment & Certs", icon: Award },
             { id: "video", label: "Portfolio Video", icon: Video },
             { id: "charts", label: "Live Charts & Refs", icon: FileCheck },
-            { id: "activity", label: `Company Activity (${timeline.length})`, icon: Building2 },
+            { id: "activity", label: `Timeline (${timeline.length})`, icon: Building2 },
           ].map((tab) => {
             const Icon = tab.icon;
             const isActive = activeTab === tab.id;
@@ -801,11 +803,13 @@ export default function StudentDetailModal({ studentId, candidate, token, onClos
           )}
 
           {/* TAB 6: COMPANY ACTIVITY */}
+          {activeTab === "hiring" && <HiringProgress url={`/api/academy/students/${candId}/hiring`} token={token} />}
+
           {activeTab === "activity" && (
             <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
               {timeline.length === 0 ? (
                 <div style={{ padding: 40, textAlign: "center", color: "#64748B", fontSize: 13 }}>
-                  No employer activity events logged yet for this candidate.
+                  Nothing recorded yet for this candidate.
                 </div>
               ) : (
                 timeline.map((ev, i) => (
@@ -820,7 +824,7 @@ export default function StudentDetailModal({ studentId, candidate, token, onClos
                       {ev.badge === "REJECTED" && (ev.reason || ev.details) && (
                         <div style={{ marginTop: 6, padding: "6px 10px", background: "#FEF2F2", border: "1px solid #FECACA", borderRadius: 6, fontSize: 11 }}>
                           <span style={{ fontWeight: 800, color: "#991B1B" }}>Rejection Reason: </span>
-                          <span style={{ color: "#B91C1C", fontWeight: 600 }}>{ev.reason || "Qualifications mismatch"}</span>
+                          <span style={{ color: "#B91C1C", fontWeight: 600 }}>{ev.reason || "No reason recorded"}</span>
                           {ev.details && (
                             <div style={{ marginTop: 3, color: "#7F1D1D", fontSize: 10.5 }}>
                               <strong>Notes:</strong> {ev.details}

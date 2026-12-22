@@ -1,6 +1,13 @@
 // Employer-side summary of the flags recorded during a hiring exam attempt.
 const LABELS = {
   tab_switch: "Left the exam tab",
+  window_blur: "Switched to another app or window",
+  multi_monitor: "Multiple monitors / external display detected",
+  duplicate_tab: "Another Talentera tab open during exam",
+  screen_share_attempt: "Screen sharing blocked during exam",
+  shortcut_or_capture: "Blocked shortcut / screen-capture key pressed",
+  malpractice_terminated: "Auto-submitted due to malpractice violations",
+  mic_off: "Microphone muted or interrupted",
   paste: "Paste attempt",
   copy: "Copy attempt",
   fullscreen_exit: "Left full screen",

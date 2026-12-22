@@ -12,6 +12,11 @@ import {
 } from "../utils/studentReadiness.js";
 
 import Icon from "../components/Icon.jsx";
+import LogoutButton from "../components/LogoutButton.jsx";
+import useLive from "../utils/useLive.js";
+import HiringProgress, { slotText } from "../components/HiringProgress.jsx";
+import CollegePipeline from "../components/college/CollegePipeline.jsx";
+import "../styles/collegeOS.css";
 const DOMAINS_CONFIG = [
   { id: "Medical Coding", label: "Medical Coding", icon: "fa-stethoscope", color: "#2563EB", bg: "#EFF6FF" },
   { id: "Medical Billing", label: "Medical Billing", icon: "fa-file-invoice-dollar", color: "#16A34A", bg: "#F0FDF4" },
@@ -783,6 +788,14 @@ export default function CollegePortal() {
     }
   }
 
+  function openPipelineStudent(id) {
+    setActiveTab("students"); // the student profile lives on the Students tab
+    handleViewTrainingStudent(id);
+  }
+
+  // Companies move students at any time: keep the student list current while it is open.
+  useLive(() => { if (activeTab === "students") fetchStudentsList(true); }, { ms: 45000 });
+
   const TRAINING_STATUS_STYLE = {
     NOT_STARTED: {
       label: "Not Started",
@@ -1001,9 +1014,9 @@ export default function CollegePortal() {
     }
   }
 
-  async function fetchStudentsList() {
+  async function fetchStudentsList(quiet = false) {
     const token = localStorage.getItem("talentera_college_token");
-    setStudentsLoading(true);
+    if (quiet !== true) setStudentsLoading(true);
     try {
       const params = new URLSearchParams();
       if (search) params.append("search", search);
@@ -1457,24 +1470,12 @@ export default function CollegePortal() {
   }
 
   return (
-    <div style={{ height: "100vh", background: "radial-gradient(1000px 460px at 85% -10%, rgba(217, 119, 6, 0.09), transparent 60%), #FCF7F4", display: "flex", fontFamily: "var(--font-body)", overflow: "hidden" }}>
-      {/* 1. LEFT SIDEBAR NAVIGATION */}
+    <div className="cos-shell">
+      {/* 1. LEFT SIDEBAR NAVIGATION — Blueprint Navy matching ForColleges (.t-coll) */}
       <aside
-        className="mnav-aside"
+        className="mnav-aside cos-side"
         data-open={mobNav ? "true" : "false"}
         onClick={() => setMobNav(false)}
-        style={{
-          width: 260,
-          background: "linear-gradient(170deg, #240815 0%, #441227 58%, #5E1B37 100%)",
-          color: "#FFFFFF",
-          display: "flex",
-          flexDirection: "column",
-          flexShrink: 0,
-          height: "100vh",
-          overflowY: "auto",
-          borderRight: "1px solid rgba(251, 191, 36, 0.18)",
-          boxShadow: "6px 0 24px -16px rgba(36, 8, 21, 0.55)",
-        }}
       >
         {/* Brand */}
         <div
@@ -1486,17 +1487,17 @@ export default function CollegePortal() {
             alt="Talentera"
             style={{ height: 28, width: "auto", maxWidth: "100%", objectFit: "contain", display: "block" }}
           />
-          <div style={{ fontSize: 9.5, color: "#FBBF24", fontWeight: 800, letterSpacing: "0.08em", textTransform: "uppercase", marginTop: 7 }}>
+          <div style={{ fontSize: 9.5, color: "#FDB913", fontWeight: 800, letterSpacing: "0.08em", textTransform: "uppercase", marginTop: 7 }}>
             COLLEGE OS · PLACEMENT
           </div>
         </div>
 
         {/* College Verified Card */}
-        <div style={{ padding: "14px 18px", margin: "14px", background: "rgba(255,255,255,0.07)", borderRadius: 12, border: "1px solid rgba(251,191,36,0.28)" }}>
+        <div style={{ padding: "14px 18px", margin: "14px", background: "rgba(255,255,255,0.06)", borderRadius: 12, border: "1px solid rgba(253,185,19,0.28)" }}>
           <div style={{ fontSize: 12.5, fontWeight: 800, color: "#FFFFFF", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
             {college?.name || "College Placement Cell"}
           </div>
-          <div style={{ fontSize: 11, color: "#E9D5DD", marginTop: 2 }}>
+          <div style={{ fontSize: 11, color: "#94A3B8", marginTop: 2 }}>
             {college?.city ? `${college.city}${college?.state ? `, ${college.state}` : ""}` : "Campus Portal"}
           </div>
           <div style={{ display: "inline-flex", alignItems: "center", gap: 5, marginTop: 6, background: "rgba(34,197,94,0.15)", color: "#4ADE80", padding: "2px 8px", borderRadius: 4, fontSize: 10.5, fontWeight: 800 }}>
@@ -1522,17 +1523,18 @@ export default function CollegePortal() {
                   padding: "10px 14px",
                   borderRadius: 10,
                   border: "none",
-                  background: isActive ? "linear-gradient(135deg, #FDE047 0%, #F59E0B 100%)" : "transparent",
-                  color: isActive ? "#240815" : "rgba(255,245,248,0.8)",
+                  background: isActive ? "linear-gradient(135deg, #FDB913 0%, #E5A82E 100%)" : "transparent",
+                  color: isActive ? "#0A1F3D" : "rgba(241,245,249,0.82)",
                   fontWeight: isActive ? 800 : 600,
                   fontSize: 13,
                   cursor: "pointer",
                   textAlign: "left",
                   marginBottom: 3,
+                  boxShadow: isActive ? "0 8px 18px -10px rgba(253,185,19,0.7)" : "none",
                   transition: "0.15s ease",
                 }}
               >
-                <i className={`fa-solid ${info.icon}`} style={{ width: 18, fontSize: 14, color: isActive ? "#240815" : "#FBBF24" }}></i>
+                <i className={`fa-solid ${info.icon}`} style={{ width: 18, fontSize: 14, color: isActive ? "#0A1F3D" : "#FDB913" }}></i>
                 <span style={{ whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{info.title.split("·")[0]}</span>
                 {key === "profile" && college && !college.profileCompleted && (
                   <span style={{ marginLeft: "auto", background: "#DC2626", color: "#fff", fontSize: 9.5, fontWeight: 800, padding: "2px 7px", borderRadius: 999 }}>TO DO</span>
@@ -1565,29 +1567,17 @@ export default function CollegePortal() {
       {/* 2. MAIN CONTENT AREA */}
       <main className="mnav-main" style={{ flex: 1, display: "flex", flexDirection: "column", height: "100vh", overflow: "hidden" }}>
         {/* Top Header Bar */}
-        <header
-          className="mnav-header"
-          style={{
-            height: 64,
-            background: "rgba(255, 252, 249, 0.94)",
-            borderBottom: "1px solid #EFE4DC",
-            padding: "0 28px",
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "space-between",
-            flexShrink: 0,
-          }}
-        >
+        <header className="mnav-header cos-header">
           <div style={{ display: "flex", alignItems: "center", gap: 12, minWidth: 0 }}>
             <MobileNavButton open={mobNav} setOpen={setMobNav} />
-            <div style={{ width: 34, height: 34, borderRadius: 10, background: "#FEF3C7", color: "#9D174D", display: "grid", placeItems: "center", fontSize: 15 }}>
+            <div style={{ width: 34, height: 34, borderRadius: 10, background: "#E0EDFF", color: "#1D4ED8", display: "grid", placeItems: "center", fontSize: 15 }}>
               <i className={`fa-solid ${MODULES_MAP[PARENT_TAB[activeTab] || activeTab]?.icon || "fa-chart-pie"}`}></i>
             </div>
             <div>
-              <h1 style={{ fontSize: 17, fontWeight: 800, color: "#3A0D20", margin: 0 }}>
+              <h1 style={{ fontSize: 17, fontWeight: 800, color: "#0A1F3D", margin: 0 }}>
                 {MODULES_MAP[PARENT_TAB[activeTab] || activeTab]?.title}
               </h1>
-              <span className="mnav-hide-sm" style={{ fontSize: 11.5, color: "#7C5866" }}>
+              <span className="mnav-hide-sm" style={{ fontSize: 11.5, color: "#64748B" }}>
                 Campus Placement Operating System · Academic Year 2025–2026
               </span>
             </div>
@@ -1598,8 +1588,8 @@ export default function CollegePortal() {
               type="button"
               onClick={() => setActiveTab("add_student")}
               style={{
-                background: "linear-gradient(135deg, #441227 0%, #6D1D3E 100%)",
-                color: "#FDE68A",
+                background: "linear-gradient(135deg, #0A1F3D 0%, #153E75 100%)",
+                color: "#FDB913",
                 border: "none",
                 padding: "8px 16px",
                 borderRadius: 8,
@@ -1617,7 +1607,7 @@ export default function CollegePortal() {
               type="button"
               onClick={() => setActiveTab("bulk_upload")}
               style={{
-                background: "#F8FAFC",
+                background: "#FFFFFF",
                 color: "#0A1F3D",
                 border: "1.5px solid #CBD5E1",
                 padding: "8px 14px",
@@ -1636,7 +1626,7 @@ export default function CollegePortal() {
               type="button"
               onClick={() => setActiveTab("reports")}
               style={{
-                background: "#F8FAFC",
+                background: "#FFFFFF",
                 color: "#0A1F3D",
                 border: "1.5px solid #CBD5E1",
                 padding: "8px 14px",
@@ -1651,6 +1641,7 @@ export default function CollegePortal() {
             >
               <i className="fa-solid fa-file-export"></i> NAAC Report
             </button>
+            <LogoutButton tone="light" onClick={handleLogout} />
           </div>
         </header>
 
@@ -1661,7 +1652,36 @@ export default function CollegePortal() {
           {/* ========================================================= */}
           {activeTab === "dashboard" && (
             <div>
-              {/* 13 Placement & Pipeline KPIs */}
+              {/* Blueprint Grid Campus Hero Banner matching ForColleges (.t-coll) */}
+              <div className="cos-hero">
+                <div style={{ maxWidth: 620 }}>
+                  <div style={{ display: "inline-flex", alignItems: "center", gap: 6, background: "rgba(255,255,255,0.12)", border: "1px solid rgba(255,255,255,0.22)", color: "#FFFFFF", fontSize: 10.5, fontWeight: 800, letterSpacing: "0.09em", padding: "4px 11px", borderRadius: 999, marginBottom: 10 }}>
+                    <i className="fa-solid fa-building-columns" style={{ color: "#FDB913" }} /> CAMPUS PLACEMENT OPERATING SYSTEM
+                  </div>
+                  <h2 style={{ margin: "0 0 6px", fontSize: 22, fontWeight: 900, color: "#FFFFFF", letterSpacing: "-0.02em" }}>
+                    {college?.name || "College Placement Cell"} — <span style={{ color: "#FDB913" }}>Batch Readiness</span>
+                  </h2>
+                  <p style={{ margin: 0, fontSize: 13, color: "rgba(255,255,255,0.78)", lineHeight: 1.5 }}>
+                    Bridge graduating students across Life Sciences, Allied Health, Pharmacy, Commerce, and IT directly into verified US healthcare RCM roles.
+                  </p>
+                </div>
+                <div style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(92px, 1fr))", gap: 10 }}>
+                  <div style={{ background: "rgba(255,255,255,0.08)", border: "1px solid rgba(255,255,255,0.14)", borderRadius: 12, padding: "10px 14px", textAlign: "center" }}>
+                    <div style={{ fontSize: 10, fontWeight: 800, color: "rgba(255,255,255,0.65)", letterSpacing: "0.08em" }}>ENROLLED</div>
+                    <div style={{ fontSize: 22, fontWeight: 900, color: "#FFFFFF", marginTop: 2 }}>{kpis.totalStudents}</div>
+                  </div>
+                  <div style={{ background: "rgba(255,255,255,0.08)", border: "1px solid rgba(255,255,255,0.14)", borderRadius: 12, padding: "10px 14px", textAlign: "center" }}>
+                    <div style={{ fontSize: 10, fontWeight: 800, color: "rgba(255,255,255,0.65)", letterSpacing: "0.08em" }}>ASSESSED</div>
+                    <div style={{ fontSize: 22, fontWeight: 900, color: "#78B4FF", marginTop: 2 }}>{kpis.assessmentCompleted}</div>
+                  </div>
+                  <div style={{ background: "rgba(255,255,255,0.08)", border: "1px solid rgba(253,185,19,0.32)", borderRadius: 12, padding: "10px 14px", textAlign: "center" }}>
+                    <div style={{ fontSize: 10, fontWeight: 800, color: "rgba(255,255,255,0.65)", letterSpacing: "0.08em" }}>PLACED</div>
+                    <div style={{ fontSize: 22, fontWeight: 900, color: "#FDB913", marginTop: 2 }}>{kpis.joined}</div>
+                  </div>
+                </div>
+              </div>
+
+              {/* 12 Placement & Pipeline KPIs */}
               <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(165px, 1fr))", gap: 12, marginBottom: 24 }}>
                 {[
                   { label: "Total Students", val: kpis.totalStudents, icon: "fa-users", color: "#0A1F3D", bg: "#F8FAFC", onClick: () => { setFilterPlacement(""); setActiveTab("students"); } },
@@ -1679,6 +1699,7 @@ export default function CollegePortal() {
                 ].map((kpi, idx) => (
                   <div
                     key={idx}
+                    className="cos-kpi"
                     onClick={kpi.onClick}
                     title={kpi.onClick ? `Click to view ${kpi.label} students in Directory` : undefined}
                     style={{
@@ -2015,7 +2036,8 @@ export default function CollegePortal() {
                             </span>
 {s.hiring && (
                                 <div style={{ fontSize: 10.5, fontWeight: 700, color: s.hiring.stage === "rejected" ? "#B91C1C" : s.hiring.offerStatus === "accepted" ? "#15803D" : "#4338CA", marginTop: 2 }}>
-                                  Hiring: {s.hiring.stageLabel}{s.hiring.company ? ` @ ${s.hiring.company}` : ""}
+                                  Hiring: {s.hiring.stageLabel}{s.hiring.company ? ` @ ${s.hiring.company}` : ""}{s.hiring.role ? ` (${s.hiring.role})` : ""}
+{s.hiring.interview && !s.hiring.interview.done && <div style={{ fontWeight: 600, color: "#475569" }}>{slotText(s.hiring.interview)}{s.hiring.interview.type ? ` · ${s.hiring.interview.type}` : ""}</div>}
                                 </div>
                               )}
                             {s.placementLifecycle?.placedCompanyName && (
@@ -2247,9 +2269,9 @@ export default function CollegePortal() {
                           { label: "2. Academic Eligibility & No Backlogs", verified: (selectedStudent.studentEnrollment?.backlogsCount || 0) === 0 },
                           { label: "3. Medical Terminology & Anatomy Foundation", verified: true },
                           { label: "4. Primary RCM Domain Specialization Selected", verified: !!selectedStudent.rcmDomainSelection?.primaryDomain },
-                          { label: "5. 80%+ Training Modules Attendance", verified: (selectedStudent.stage2?.completionPercentage || 85) >= 80 },
+                          { label: "5. 80%+ Training Modules Attendance", verified: Number(selectedStudent.stage2?.completionPercentage || 0) >= 80 },
                           { label: "6. AAPC / AHIMA Exam Status Recorded", verified: !!(selectedStudent.stage3?.certificationName || selectedStudent.certifications?.length) },
-                          { label: "7. Talentera Benchmark Assessment Cleared (>=70%)", verified: (selectedStudent.stage4?.score || selectedStudent.assessmentScore || 75) >= 70 },
+                          { label: "7. Talentera Benchmark Assessment Cleared (>=70%)", verified: Number(selectedStudent.stage4?.score || selectedStudent.assessmentScore || 0) >= 70 },
                           { label: "8. 60s Video Pitch Pitch Verified", verified: !!(selectedStudent.videoResume?.videoUrl || selectedStudent.stage5?.videoUrl) },
                           { label: "9. Final Placement Readiness Approved", verified: selectedStudent.verificationReadiness?.readinessStatus === "INTERVIEW_READY" || selectedStudent.verificationReadiness?.readinessStatus === "PLACED" },
                         ].map((chk, i) => (
@@ -2279,6 +2301,11 @@ export default function CollegePortal() {
                         <div>Shift Preference: {selectedStudent.rcmDomainSelection?.shiftPreference || "Not provided"}</div>
                         <div>Mode: {selectedStudent.rcmDomainSelection?.workModePreference || "Not provided"}</div>
                       </div>
+                    </div>
+
+                    <div style={{ marginBottom: 20 }}>
+                      <div style={{ fontSize: 13, fontWeight: 800, color: "#0A1F3D", marginBottom: 10 }}>Hiring stage with companies</div>
+                      <HiringProgress url={`/api/college/students/${selectedStudent._id}/hiring`} token={localStorage.getItem("talentera_college_token")} />
                     </div>
 
                     {/* Placement Status Controls */}
@@ -4093,11 +4120,15 @@ export default function CollegePortal() {
                     Campus Interview Pipeline & Drive Outcomes
                   </h3>
                   <span style={{ fontSize: 12, color: "#64748B" }}>
-                    Shortlisted → Scheduled → Technical Round → Selected → Offer Released → Joined
+                    Every student with every company, at the stage the company set. Updates by itself.
                   </span>
                 </div>
               </div>
 
+              <CollegePipeline token={localStorage.getItem("talentera_college_token")} onOpenStudent={openPipelineStudent} />
+
+              {interviews.length > 0 && <>
+              <h4 style={{ fontSize: 14, fontWeight: 800, color: "#0A1F3D", margin: "28px 0 12px" }}>Interviews recorded by your college</h4>
               <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(210px, 1fr))", gap: 16 }}>
                 {[
                   { status: "SCHEDULED", label: "Scheduled (Round 1/2)", color: "#0284C7", bg: "#F0F9FF" },
@@ -4134,6 +4165,7 @@ export default function CollegePortal() {
                   );
                 })}
               </div>
+              </>}
             </div>
           )}
 

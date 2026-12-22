@@ -1,3 +1,4 @@
+import DemoOnly from "../components/DemoOnly.jsx";
 import React, { useState, useRef } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import Footer from "../components/Footer.jsx";
@@ -96,6 +97,24 @@ export default function ForAcademies() {
     } catch (err) {
       console.error(err);
       setError(err.message || "Authentication failed. Please try again.");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleDemoLogin = async () => {
+    setError("");
+    setLoading(true);
+    try {
+      const res = await fetch("/api/academy/demo-login", { method: "POST" });
+      const data = await safeJson(res);
+      if (!res.ok || !data.token) throw new Error(data.message || "Demo academy login failed.");
+      localStorage.setItem("talentera_academy_token", data.token);
+      localStorage.setItem("talentera_academy_info", JSON.stringify(data.academy));
+      localStorage.removeItem("talentera_coordinator_info");
+      navigate("/academy/dashboard");
+    } catch (err) {
+      setError(err.message || "Demo academy login failed.");
     } finally {
       setLoading(false);
     }
@@ -309,6 +328,11 @@ export default function ForAcademies() {
                 {!loading && <Ic n="arrow" size={18} />}
               </button>
             </form>
+            <DemoOnly>
+<button type="button" onClick={handleDemoLogin} disabled={loading} style={{ width: "100%", marginTop: 12, padding: 12, background: "#FFF9EA", color: "#8A5A00", border: "1.5px dashed #E5A82E", borderRadius: 10, fontWeight: 800, fontSize: 13.5, fontFamily: "inherit", cursor: loading ? "not-allowed" : "pointer", opacity: loading ? 0.6 : 1 }}>
+              Quick Demo Academy Login →
+            </button>
+</DemoOnly>
             <div style={{ textAlign: "center", marginTop: 16 }}>
               <Link to="/" style={{ color: "#52627a", fontSize: 13, fontWeight: 700 }}>Back to home</Link>
             </div>

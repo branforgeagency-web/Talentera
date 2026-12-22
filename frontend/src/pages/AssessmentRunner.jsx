@@ -2,6 +2,16 @@ import React, { useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import api from "../api/client";
 import { useToast } from "../components/Toast.jsx";
+import {
+  attachExamLockdown,
+  exitExamFullscreen,
+  isFullscreenActive,
+  isMultiMonitor,
+  LOCKDOWN_DESCRIPTIONS,
+  LOCKDOWN_TITLES,
+  MAX_MALPRACTICE_STRIKES,
+  requestExamFullscreen,
+} from "../utils/examLockdown";
 
 const EXPANDED_QUESTION_BANK = [
   {
@@ -305,7 +315,7 @@ export default function AssessmentRunner() {
   const [loading, setLoading] = useState(true);
   const [profile, setProfile] = useState(null);
 
-  const [testState, setTestState] = useState("running"); // "running" | "result" | "locked"
+  const [testState, setTestState] = useState("ready"); // "ready" | "running" | "result" | "locked"
   const [currentIdx, setCurrentIdx] = useState(0);
   const [userAnswers, setUserAnswers] = useState({});
   const [timeLeft, setTimeLeft] = useState(900); // 15 mins (900s)
@@ -313,7 +323,14 @@ export default function AssessmentRunner() {
   const [saving, setSaving] = useState(false);
   const [calculatedScore, setCalculatedScore] = useState(0);
   const [resultDetails, setResultDetails] = useState({ correctCount: null, totalQuestions: null });
+  const [agreedRules, setAgreedRules] = useState(false);
+  const [multiScreen, setMultiScreen] = useState(() => isMultiMonitor());
+  const [strikes, setStrikes] = useState(0);
+  const [lockReason, setLockReason] = useState(null);
+  const [keyNotice, setKeyNotice] = useState("");
   const isSubmittingRef = useRef(false);
+  const strikesRef = useRef(0);
+  const keyTimerRef = useRef(null);
 
   // Load candidate profile
   useEffect(() => {
@@ -351,32 +368,73 @@ export default function AssessmentRunner() {
     return () => clearInterval(timer);
   }, [testState, timeLeft]);
 
-  // Proctored Anti-Cheat: Tab Switch & Window Focus Loss Detection
+  // Proctored Anti-Cheat: Fullscreen, Window Focus, Tab Switch, Duplicate Tab, Multi-Monitor, Shortcuts
   useEffect(() => {
-    if (testState !== "running") return;
+    if (testState !== "running") return undefined;
+    return attachExamLockdown({
+      active: true,
+      paused: Boolean(lockReason || isSubmittingRef.current),
+      onViolation: ({ kind, countsAsStrike }) => {
+        if (isSubmittingRef.current) return;
+        if (kind === "tab") {
+          toast("Tab Switch Detected: Test auto-submitted for anti-cheat compliance.", "!");
+          triggerSubmit(true, "Tab Switch / Hidden Browser Tab Detected");
+          return;
+        }
+        if (kind === "multi_monitor") setMultiScreen(true);
+        if (countsAsStrike) {
+          const next = strikesRef.current + 1;
+          strikesRef.current = next;
+          setStrikes(next);
+          if (next >= MAX_MALPRACTICE_STRIKES) {
+            toast("Malpractice limit reached: Test auto-submitted.", "!");
+            triggerSubmit(true, "Malpractice Policy Violation: Repeated Fullscreen Exit / External App Focus");
+            return;
+          }
+        }
+        setLockReason(kind);
+      },
+      onKeyBlocked: () => {
+        setKeyNotice("Copy, paste, screen capture, and DevTools shortcuts are blocked during this test.");
+        clearTimeout(keyTimerRef.current);
+        keyTimerRef.current = setTimeout(() => setKeyNotice(""), 4000);
+      },
+    });
+  }, [testState, lockReason, userAnswers]); // eslint-disable-line react-hooks/exhaustive-deps
 
-    function handleVisibilityChange() {
-      if (document.visibilityState === "hidden" && testState === "running" && !isSubmittingRef.current) {
-        toast("Tab Switch Detected: Test auto-submitted for anti-cheat compliance.", "!");
-        triggerSubmit(true, "Tab Switch / Hidden Browser Tab Detected");
-      }
+  useEffect(() => () => { exitExamFullscreen(); clearTimeout(keyTimerRef.current); }, []);
+
+  async function startLockedRunner() {
+    const ext = isMultiMonitor();
+    setMultiScreen(ext);
+    if (ext) {
+      toast("External monitor detected. Disconnect extra displays before starting.", "!");
+      return;
     }
-
-    function handleWindowBlur() {
-      if (testState === "running" && !isSubmittingRef.current) {
-        toast("Window Focus Lost: Test auto-submitted for anti-cheat compliance.", "!");
-        triggerSubmit(true, "Window Focus Loss / Browser Minimization");
-      }
+    if (!agreedRules) {
+      toast("Confirm that all other browser tabs, calls, and screen-sharing apps are closed.", "!");
+      return;
     }
+    const fsOk = await requestExamFullscreen();
+    if (!fsOk && !isFullscreenActive()) {
+      toast("Allow browser fullscreen mode to start the assessment.", "!");
+      return;
+    }
+    strikesRef.current = 0;
+    setStrikes(0);
+    setLockReason(null);
+    setTestState("running");
+  }
 
-    document.addEventListener("visibilitychange", handleVisibilityChange);
-    window.addEventListener("blur", handleWindowBlur);
-
-    return () => {
-      document.removeEventListener("visibilitychange", handleVisibilityChange);
-      window.removeEventListener("blur", handleWindowBlur);
-    };
-  }, [testState, userAnswers]);
+  async function resumeRunnerLockdown() {
+    const ext = isMultiMonitor();
+    setMultiScreen(ext);
+    if (ext) return;
+    const fsOk = await requestExamFullscreen();
+    if (!fsOk && !isFullscreenActive()) return;
+    if (typeof document !== "undefined" && !document.hasFocus()) return;
+    setLockReason(null);
+  }
 
   function handleSelectOption(qId, optionIdx) {
     if (testState !== "running") return;
@@ -386,6 +444,8 @@ export default function AssessmentRunner() {
   async function triggerSubmit(wasAutoSubmit = false, reason = "") {
     if (isSubmittingRef.current) return;
     isSubmittingRef.current = true;
+    setLockReason(null);
+    exitExamFullscreen();
 
     let correctCount = 0;
     const answerDetails = questions.map((q) => {
@@ -498,11 +558,58 @@ export default function AssessmentRunner() {
 
       {/* Main Container */}
       <main style={{ maxWidth: 900, margin: "0 auto" }}>
+        {/* PRE-START FULLSCREEN COMPLIANCE GATE */}
+        {testState === "ready" && (
+          <div style={{ background: "#fff", color: "var(--navy)", borderRadius: 16, padding: 32, boxShadow: "0 20px 40px rgba(0,0,0,0.3)" }}>
+            <div style={{ fontSize: 11, fontWeight: 800, color: "#0E7490", letterSpacing: "0.08em", textTransform: "uppercase" }}>Proctored Fullscreen Lock</div>
+            <h2 style={{ margin: "6px 0 10px", fontSize: 22, fontWeight: 800, color: "var(--navy)" }}>Prepare Your Assessment Environment</h2>
+            {multiScreen && (
+              <div style={{ background: "#FEF2F2", border: "1px solid #FECACA", color: "#991B1B", borderRadius: 8, padding: "10px 12px", fontSize: 12.5, fontWeight: 700, marginBottom: 12 }}>
+                External / secondary monitor detected. Disconnect extra displays before starting.
+              </div>
+            )}
+            <p style={{ fontSize: 13.5, color: "#475569", lineHeight: 1.55, margin: "0 0 14px" }}>
+              Close Zoom, Google Meet, Microsoft Teams, screen sharing, messaging apps, and all other browser tabs before beginning. Leaving fullscreen, switching tabs, or letting another app take focus locks your test and auto-submits after {MAX_MALPRACTICE_STRIKES} violations.
+            </p>
+            <label style={{ display: "flex", alignItems: "flex-start", gap: 10, padding: "10px 12px", borderRadius: 10, border: "1px solid #CBD5E1", background: "#F8FAFC", cursor: "pointer", fontSize: 13, fontWeight: 600, color: "#0F172A", marginBottom: 18 }}>
+              <input type="checkbox" checked={agreedRules} onChange={(e) => setAgreedRules(e.target.checked)} style={{ marginTop: 3 }} />
+              <span>I confirm all other tabs, video/screen-sharing calls, and external apps are closed.</span>
+            </label>
+            <div style={{ display: "flex", gap: 10, justifyContent: "space-between", flexWrap: "wrap" }}>
+              <button type="button" className="btn btn-outline" onClick={() => navigate("/dashboard")}>Back to Dashboard</button>
+              <button type="button" className="btn btn-gold" disabled={multiScreen || !agreedRules} onClick={startLockedRunner}>
+                Enter Fullscreen &amp; Start Test →
+              </button>
+            </div>
+          </div>
+        )}
+
         {/* Anti-Cheat Notice Banner */}
         {testState === "running" && (
-          <div style={{ background: "rgba(229,168,46,0.15)", border: "1px solid var(--gold)", color: "var(--gold)", padding: "10px 16px", borderRadius: 8, fontSize: 12, marginBottom: 20, display: "flex", alignItems: "center", gap: 8 }}>
+          <div style={{ background: "rgba(229,168,46,0.15)", border: "1px solid var(--gold)", color: "var(--gold)", padding: "10px 16px", borderRadius: 8, fontSize: 12, marginBottom: 12, display: "flex", alignItems: "center", gap: 8 }}>
             <i className="fa-solid fa-triangle-exclamation"></i>
-            <span><strong>Anti-Cheat Active:</strong> Switching browser tabs or exiting this window will automatically submit your assessment test immediately.</span>
+            <span><strong>Strict Lockdown Active:</strong> Switching tabs auto-submits immediately; leaving fullscreen or switching apps locks the test ({strikes}/{MAX_MALPRACTICE_STRIKES} strikes).</span>
+          </div>
+        )}
+        {testState === "running" && keyNotice && (
+          <div style={{ background: "#FEF2F2", border: "1px solid #FECACA", color: "#991B1B", padding: "8px 14px", borderRadius: 8, fontSize: 12, fontWeight: 700, marginBottom: 12 }}>
+            {keyNotice}
+          </div>
+        )}
+        {testState === "running" && lockReason && (
+          <div style={{ position: "fixed", inset: 0, zIndex: 9600, background: "rgba(15,23,42,0.94)", display: "flex", alignItems: "center", justifyContent: "center", padding: 16 }}>
+            <div style={{ background: "#fff", color: "#0F172A", borderRadius: 14, padding: 26, maxWidth: 460, width: "100%", textAlign: "center", border: "2px solid #DC2626" }}>
+              <div style={{ fontSize: 11, fontWeight: 800, color: "#DC2626", letterSpacing: "0.08em", textTransform: "uppercase" }}>
+                Malpractice Warning {strikes} of {MAX_MALPRACTICE_STRIKES}
+              </div>
+              <h3 style={{ margin: "6px 0 8px" }}>{LOCKDOWN_TITLES[lockReason] || LOCKDOWN_TITLES.fullscreen}</h3>
+              <p style={{ fontSize: 13, color: "#475569", lineHeight: 1.5, margin: "0 0 16px" }}>
+                {LOCKDOWN_DESCRIPTIONS[lockReason] || LOCKDOWN_DESCRIPTIONS.default}
+              </p>
+              <button type="button" className="btn btn-gold" onClick={resumeRunnerLockdown}>
+                Re-enter Fullscreen &amp; Resume
+              </button>
+            </div>
           </div>
         )}
 

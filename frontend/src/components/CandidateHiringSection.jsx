@@ -5,9 +5,20 @@ import { createPortal } from "react-dom";
 import api from "../api/client";
 import useExamProctor from "../utils/useExamProctor";
 import { WARNING_TEXT } from "../utils/examProctor";
+import {
+  attachExamLockdown,
+  exitExamFullscreen,
+  isFullscreenActive,
+  isMultiMonitor,
+  LOCKDOWN_DESCRIPTIONS,
+  LOCKDOWN_TITLES,
+  MAX_MALPRACTICE_STRIKES,
+  requestExamFullscreen,
+} from "../utils/examLockdown";
 import CompanyLogo from "./CompanyLogo.jsx";
 import { Card, Btn, Pill, StageBadge, Modal, fmtDate, fmtDay } from "./hiring/hiringUi.jsx";
 import { downloadDocx } from "./hiring/ExtraRounds.jsx";
+import { CompanyDetailsBox, RoleDetailsBox } from "./CompanyRoleDetails.jsx";
 
 const STEP_LABEL = { exam: "Assessment", technical: "Technical", hr: "HR round", approval: "Approval", offered: "Offer" };
 // The company's own stage order (and which stages are switched on for this job); the old fixed order if the server did not send one.
@@ -412,6 +423,7 @@ export default function CandidateHiringSection({ triggerToast, onChanged, profil
               ))}</tbody>
             </table>
           </div>
+          <CompanyDetailsBox d={companyItems[0].companyDetails} />
         </Card>
         {companyItems.map((it) => {
         const STEPS = stepsOf(it);
@@ -439,6 +451,10 @@ export default function CandidateHiringSection({ triggerToast, onChanged, profil
                 ))}
               </div>
             )}
+
+            <RoleDetailsBox d={it.roleDetails} />
+
+            {it.stage === "shortlisted" && <div style={{ fontSize: 13, color: "#166534", background: "#F0FDF4", border: "1px solid #BBF7D0", borderRadius: 10, padding: 12 }}><strong>You are shortlisted for {it.role} at {it.company}.</strong> Your first round will appear here as soon as the company schedules it.</div>}
 
             {e && it.stage === "exam" && !e.completedAt && (
               <PreAssessmentCard it={it} e={e} external={external} expired={expired} onStart={setTaking} />
@@ -648,11 +664,20 @@ function ExamRunner({ appId, onDone, toast }) {
   const [left, setLeft] = useState(0);
   const [result, setResult] = useState(null);
   const [cam, setCam] = useState("pending"); // pending | on | denied
+  const [micAlert, setMicAlert] = useState(false);
   const [warn, setWarn] = useState(0);
   const [submitting, setSubmitting] = useState(false);
+  const [agreedRules, setAgreedRules] = useState(false);
+  const [multiScreen, setMultiScreen] = useState(() => isMultiMonitor());
+  const [lockReason, setLockReason] = useState(null);
+  const [keyNotice, setKeyNotice] = useState("");
+  const [confirmSubmit, setConfirmSubmit] = useState(false);
+  const [terminatedForMalpractice, setTerminatedForMalpractice] = useState(false);
   const videoRef = useRef(null);
   const streamRef = useRef(null);
   const answersRef = useRef({});
+  const warnRef = useRef(0);
+  const keyNoticeTimerRef = useRef(null);
   const doneRef = useRef(false);
   const recRef = useRef(null);        // { rec, done } - the active MediaRecorder and a promise that resolves when it has flushed
   const segmentsRef = useRef([]);     // finished recording segments (a new one starts if the camera is switched back on)
@@ -682,17 +707,24 @@ function ExamRunner({ appId, onDone, toast }) {
     }
   }, [appId]);
 
-  const submit = useCallback(async (auto) => {
+  const submit = useCallback(async (auto, autoReason = "") => {
     if (doneRef.current) return;
     doneRef.current = true;
     setSubmitting(true);
+    setConfirmSubmit(false);
+    setLockReason(null);
+    exitExamFullscreen();
     try {
       const r = recRef.current;
       if (r && r.rec.state !== "inactive") { try { r.rec.stop(); } catch { /* already stopped */ } }
       if (r) await Promise.race([r.done, new Promise((res) => setTimeout(res, 3000))]);
       const res = await api.post(`/candidate/hiring/exams/${appId}/submit`, { answers: answersRef.current });
       setResult(res.data);
-      if (auto) toast("Time is up - your answers were submitted.", "info");
+      if (autoReason === "malpractice") {
+        toast("Assessment terminated and auto-submitted due to repeated malpractice violations.", "error");
+      } else if (auto) {
+        toast("Time is up - your answers were submitted.", "info");
+      }
       uploadRecording();
     } catch (e) {
       doneRef.current = false;
@@ -722,6 +754,14 @@ function ExamRunner({ appId, onDone, toast }) {
       streamRef.current = stream;
       const lost = () => { if (!doneRef.current) { setCam("lost"); flag("camera_off"); } };
       stream.getVideoTracks().forEach((t) => { t.addEventListener("ended", lost); t.addEventListener("mute", lost); });
+      const micLost = () => { if (!doneRef.current) { setMicAlert(true); flag("mic_off"); } };
+      const audioTracks = stream.getAudioTracks();
+      if (!audioTracks.length) {
+        setMicAlert(true);
+      } else {
+        setMicAlert(false);
+        audioTracks.forEach((t) => { t.addEventListener("ended", micLost); t.addEventListener("mute", micLost); });
+      }
       setCam("on");
       return stream;
     } catch {
@@ -747,17 +787,53 @@ function ExamRunner({ appId, onDone, toast }) {
   useEffect(() => {
     let alive = true;
     (async () => {
-      const stream = await openCamera();
-      if (!alive) { if (stream) stream.getTracks().forEach((t) => t.stop()); return; }
-      if (stream) beginExam();
+      await openCamera();
+      if (!alive && streamRef.current) {
+        streamRef.current.getTracks().forEach((t) => t.stop());
+      }
     })();
-    return () => { alive = false; if (streamRef.current) streamRef.current.getTracks().forEach((t) => t.stop()); };
+    return () => {
+      alive = false;
+      exitExamFullscreen();
+      if (streamRef.current) streamRef.current.getTracks().forEach((t) => t.stop());
+    };
   }, [appId]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Re-check multi-monitor while waiting on pre-exam readiness screen
+  useEffect(() => {
+    if (exam) return undefined;
+    const syncScreen = () => setMultiScreen(isMultiMonitor());
+    window.addEventListener("resize", syncScreen);
+    const t = setInterval(syncScreen, 1500);
+    return () => {
+      window.removeEventListener("resize", syncScreen);
+      clearInterval(t);
+    };
+  }, [exam]);
+
+  // Enter fullscreen (required user gesture) and start the proctored assessment
+  const startLockedExam = async () => {
+    const ext = isMultiMonitor();
+    setMultiScreen(ext);
+    if (ext) {
+      toast("Disconnect any external or extended monitor before starting the assessment.", "error");
+      return;
+    }
+    if (!agreedRules) {
+      toast("Please confirm that all other tabs, calls, and screen-sharing apps are closed.", "error");
+      return;
+    }
+    const fsOk = await requestExamFullscreen();
+    if (!fsOk && !isFullscreenActive()) {
+      toast("Fullscreen permission was blocked. Allow fullscreen mode in your browser to begin.", "error");
+      return;
+    }
+    await beginExam();
+  };
 
   // Retry after the camera was blocked / switched off
   const retryCamera = async () => {
-    const stream = await openCamera();
-    if (stream && !exam) beginExam();
+    await openCamera();
   };
 
   // Record the webcam for the whole attempt (one segment per continuous camera session)
@@ -832,17 +908,64 @@ function ExamRunner({ appId, onDone, toast }) {
     return () => clearInterval(t);
   }, [exam, result, submit]);
 
-  // proctoring signals
+  // Strict anti-malpractice lockdown (fullscreen, window blur / Zoom overlay focus, tab switch,
+  // multi-monitor, and clipboard/capture/DevTools shortcuts)
   useEffect(() => {
     if (!exam || result) return undefined;
-    const onHide = () => { if (document.hidden) { setWarn((w) => w + 1); flag("tab_switch"); } };
-    const onPaste = (e) => { e.preventDefault(); flag("paste"); };
-    const onCopy = (e) => { e.preventDefault(); flag("copy"); };
-    document.addEventListener("visibilitychange", onHide);
-    document.addEventListener("paste", onPaste);
-    document.addEventListener("copy", onCopy);
-    return () => { document.removeEventListener("visibilitychange", onHide); document.removeEventListener("paste", onPaste); document.removeEventListener("copy", onCopy); };
-  }, [exam, result, flag]);
+    return attachExamLockdown({
+      active: true,
+      paused: Boolean(lockReason || cam === "lost" || confirmSubmit || doneRef.current),
+      onViolation: ({ kind, flagType, countsAsStrike }) => {
+        if (doneRef.current) return;
+        flag(flagType);
+        if (kind === "multi_monitor") setMultiScreen(true);
+        if (countsAsStrike) {
+          const next = warnRef.current + 1;
+          warnRef.current = next;
+          setWarn(next);
+          if (next >= MAX_MALPRACTICE_STRIKES) {
+            flag("malpractice_terminated");
+            setTerminatedForMalpractice(true);
+            setLockReason(null);
+            submit(true, "malpractice");
+            return;
+          }
+        }
+        setLockReason(kind);
+      },
+      onKeyBlocked: (type) => {
+        flag(type);
+        setKeyNotice(
+          type === "shortcut_or_capture"
+            ? "Screen capture, DevTools, and restricted shortcuts are blocked and logged for the employer."
+            : "Copy, cut, and paste are disabled during this proctored assessment and logged for the employer."
+        );
+        clearTimeout(keyNoticeTimerRef.current);
+        keyNoticeTimerRef.current = setTimeout(() => setKeyNotice(""), 4500);
+      },
+    });
+  }, [exam, result, lockReason, cam, confirmSubmit, flag, submit]);
+
+  useEffect(() => () => clearTimeout(keyNoticeTimerRef.current), []);
+
+  const resumeFromLockdown = async () => {
+    const ext = isMultiMonitor();
+    setMultiScreen(ext);
+    if (ext) {
+      toast("Multiple displays detected. Disconnect secondary screens before resuming.", "error");
+      return;
+    }
+    const fsOk = await requestExamFullscreen();
+    if (!fsOk && !isFullscreenActive()) {
+      toast("Please allow fullscreen mode to unlock and continue the assessment.", "error");
+      return;
+    }
+    if (typeof document !== "undefined" && !document.hasFocus()) {
+      toast("Click inside the assessment window and close other foreground apps (Zoom / Meet / WhatsApp) first.", "error");
+      return;
+    }
+    setLockReason(null);
+  };
 
   // autosave
   const saveTimer = useRef(null);
@@ -861,6 +984,11 @@ function ExamRunner({ appId, onDone, toast }) {
         <div style={{ maxWidth: 560, margin: "40px auto", background: "#fff", borderRadius: 14, padding: 28, textAlign: "center", border: "1px solid #E2E8F0" }}>
           <div style={{ fontSize: 44 }}>{result.passed ? <Icon n="target" size="1em" /> : <Icon n="fileText" size="1em" />}</div>
           <h2 style={{ margin: "8px 0", fontSize: 24, fontWeight: 800 }}>Your score: {result.score}%</h2>
+          {terminatedForMalpractice && (
+            <div style={{ background: "#FEF2F2", border: "1px solid #FECACA", color: "#991B1B", borderRadius: 10, padding: "10px 14px", fontSize: 12.5, fontWeight: 700, margin: "8px 0 12px" }}>
+              <Icon n="alert" /> Submitted automatically due to repeated malpractice violations ({warn}/{MAX_MALPRACTICE_STRIKES} warnings: fullscreen exit, tab switch, or external app focus). This incident has been recorded for the employer.
+            </div>
+          )}
           <Pill bg={result.passed ? "#DCFCE7" : "#FEE2E2"} color={result.passed ? "#166534" : "#B91C1C"}>{result.passed ? `Passed - pass mark ${result.cutoffPct}%` : `Below the ${result.cutoffPct}% pass mark`}</Pill>
           <div style={{ fontSize: 13, color: "#475569", margin: "14px 0" }}>{result.correct} of {result.total} correct. {result.passed ? "You've moved to the technical round - details will appear in Hiring Rounds." : "Thank you for taking it. The company keeps your profile for future openings."}</div>
           <div style={{ textAlign: "left", margin: "10px auto", maxWidth: 360 }}>
@@ -885,6 +1013,47 @@ function ExamRunner({ appId, onDone, toast }) {
           <div style={{ display: "flex", gap: 8, justifyContent: "center" }}>
             <Btn kind="gold" onClick={retryCamera}>Turn on camera &amp; start</Btn>
             <Btn kind="ghost" onClick={onDone}>Back</Btn>
+          </div>
+        </div>
+      </div>
+  ) : !exam && cam === "on" ? (
+      <div style={wrap}>
+        <div style={{ maxWidth: 620, margin: "32px auto", background: "#fff", borderRadius: 16, padding: 28, border: "1px solid #E2E8F0", boxShadow: "0 12px 32px -18px rgba(10,31,61,0.3)" }}>
+          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 16, flexWrap: "wrap", marginBottom: 16 }}>
+            <div>
+              <div style={{ fontSize: 11, fontWeight: 800, color: "#0E7490", letterSpacing: "0.08em", textTransform: "uppercase" }}>Proctored Lockdown Check</div>
+              <h2 style={{ margin: "4px 0", fontSize: 22, fontWeight: 800, color: "#0A1F3D" }}>Prepare Your Exam Environment</h2>
+            </div>
+            <div style={{ width: 96, height: 70, borderRadius: 10, overflow: "hidden", background: "#0F172A", border: "2px solid #22C55E" }}>
+              <video ref={videoRef} autoPlay muted playsInline style={{ width: "100%", height: "100%", objectFit: "cover", transform: "scaleX(-1)" }} />
+            </div>
+          </div>
+
+          <div style={{ display: "grid", gap: 10, marginBottom: 16 }}>
+            <div style={{ display: "flex", alignItems: "center", gap: 10, padding: "10px 12px", borderRadius: 10, background: "#ECFDF5", border: "1px solid #A7F3D0", color: "#065F46", fontSize: 13, fontWeight: 700 }}>
+              <Icon n="check" /> Camera &amp; Microphone active for continuous proctoring
+            </div>
+            <div style={{ display: "flex", alignItems: "center", gap: 10, padding: "10px 12px", borderRadius: 10, background: multiScreen ? "#FEF2F2" : "#ECFDF5", border: multiScreen ? "1px solid #FECACA" : "1px solid #A7F3D0", color: multiScreen ? "#991B1B" : "#065F46", fontSize: 13, fontWeight: 700 }}>
+              <Icon n={multiScreen ? "alert" : "check"} />
+              {multiScreen ? "External / secondary monitor detected. Disconnect extra displays to start." : "Single display verified (no secondary screen connected)"}
+            </div>
+            <div style={{ display: "flex", alignItems: "center", gap: 10, padding: "10px 12px", borderRadius: 10, background: "#EFF6FF", border: "1px solid #BFDBFE", color: "#1E3A8A", fontSize: 13, fontWeight: 700 }}>
+              <Icon n="shield" /> Mandatory Fullscreen Lock — other browser tabs, Zoom/Meet calls, and external apps are blocked
+            </div>
+          </div>
+
+          <div style={{ background: "#FFFBEB", border: "1px solid #FDE68A", borderRadius: 12, padding: "12px 14px", fontSize: 12.5, color: "#78350F", lineHeight: 1.55, marginBottom: 16 }}>
+            <b>Strict Malpractice Policy:</b> Close Zoom, Google Meet, Microsoft Teams, screen-sharing sessions, WhatsApp, and all other browser tabs before clicking Start. Exiting fullscreen, switching tabs, or letting another app take focus will immediately lock your questions, log a malpractice flag for the employer, and auto-submit after <b>{MAX_MALPRACTICE_STRIKES} violations</b>.
+          </div>
+
+          <label style={{ display: "flex", alignItems: "flex-start", gap: 10, padding: "10px 12px", borderRadius: 10, border: "1px solid #CBD5E1", background: "#F8FAFC", cursor: "pointer", fontSize: 13, fontWeight: 600, color: "#0F172A", marginBottom: 18 }}>
+            <input type="checkbox" checked={agreedRules} onChange={(e) => setAgreedRules(e.target.checked)} style={{ marginTop: 3 }} />
+            <span>I confirm all other tabs, Zoom/video calls, screen sharing, and external apps are closed, and I consent to strict fullscreen &amp; webcam proctoring.</span>
+          </label>
+
+          <div style={{ display: "flex", gap: 10, justifyContent: "space-between", flexWrap: "wrap" }}>
+            <Btn kind="ghost" onClick={onDone}>Cancel &amp; Go Back</Btn>
+            <Btn kind="gold" disabled={multiScreen || !agreedRules} onClick={startLockedExam}>Enter Fullscreen &amp; Start Assessment</Btn>
           </div>
         </div>
       </div>
@@ -952,7 +1121,54 @@ function ExamRunner({ appId, onDone, toast }) {
             </div>
           </div>
         )}
-        {warn > 0 && <div style={{ background: "#FEE2E2", border: "1px solid #FCA5A5", color: "#991B1B", padding: "8px 12px", borderRadius: 8, fontSize: 12.5, marginBottom: 10 }}><Icon n="alert" /> You left the assessment tab {warn} time{warn === 1 ? "" : "s"}. Every tab switch is recorded and shown to the employer.</div>}
+        {keyNotice && (
+          <div style={{ background: "#FEF2F2", border: "1px solid #F87171", color: "#991B1B", padding: "8px 12px", borderRadius: 8, fontSize: 12.5, marginBottom: 10, display: "flex", alignItems: "center", gap: 8 }}>
+            <Icon n="alert" />
+            <span>{keyNotice}</span>
+          </div>
+        )}
+        {lockReason && (
+          <div style={{ position: "fixed", inset: 0, zIndex: 9600, background: "rgba(15,23,42,0.94)", backdropFilter: "blur(6px)", display: "flex", alignItems: "center", justifyContent: "center", padding: 16 }}>
+            <div style={{ background: "#fff", borderRadius: 16, padding: 28, maxWidth: 480, width: "100%", textAlign: "center", border: "2px solid #DC2626", boxShadow: "0 24px 60px rgba(0,0,0,0.45)" }}>
+              <div style={{ width: 52, height: 52, margin: "0 auto 10px", borderRadius: "50%", background: "#FEE2E2", color: "#DC2626", display: "grid", placeItems: "center", fontSize: 24 }}>
+                <Icon n="alert" />
+              </div>
+              <div style={{ fontSize: 11, fontWeight: 800, color: "#DC2626", letterSpacing: "0.08em", textTransform: "uppercase" }}>
+                Malpractice Warning {warn} of {MAX_MALPRACTICE_STRIKES}{warn === MAX_MALPRACTICE_STRIKES - 1 ? " — FINAL WARNING" : ""}
+              </div>
+              <h3 style={{ margin: "6px 0 8px", fontSize: 20, fontWeight: 800, color: "#0F172A" }}>
+                {LOCKDOWN_TITLES[lockReason] || LOCKDOWN_TITLES.fullscreen}
+              </h3>
+              <p style={{ fontSize: 13.5, color: "#475569", lineHeight: 1.55, margin: "0 0 16px" }}>
+                {LOCKDOWN_DESCRIPTIONS[lockReason] || LOCKDOWN_DESCRIPTIONS.default}
+              </p>
+              <Btn kind="gold" onClick={resumeFromLockdown}>Re-enter Fullscreen &amp; Resume</Btn>
+            </div>
+          </div>
+        )}
+        {confirmSubmit && (
+          <div style={{ position: "fixed", inset: 0, zIndex: 9650, background: "rgba(15,23,42,0.82)", display: "flex", alignItems: "center", justifyContent: "center", padding: 16 }}>
+            <div style={{ background: "#fff", borderRadius: 14, padding: 24, maxWidth: 420, width: "100%", textAlign: "center", border: "1px solid #E2E8F0" }}>
+              <h3 style={{ margin: "0 0 8px", fontSize: 18, fontWeight: 800, color: "#0F172A" }}>Submit Assessment?</h3>
+              <p style={{ fontSize: 13.5, color: "#475569", margin: "0 0 18px" }}>
+                {answered < exam.questions.length
+                  ? `${exam.questions.length - answered} question(s) are unanswered. Submit anyway?`
+                  : "You have answered all questions. Submit your final answers now?"}
+              </p>
+              <div style={{ display: "flex", gap: 10, justifyContent: "center" }}>
+                <Btn kind="ghost" onClick={() => setConfirmSubmit(false)}>Keep Reviewing</Btn>
+                <Btn kind="gold" disabled={submitting} onClick={() => submit(false)}>Yes, Submit Exam</Btn>
+              </div>
+            </div>
+          </div>
+        )}
+        {micAlert && (
+          <div style={{ background: "#FEF2F2", border: "1px solid #F87171", color: "#991B1B", padding: "8px 12px", borderRadius: 8, fontSize: 12.5, marginBottom: 10, display: "flex", alignItems: "center", gap: 8 }}>
+            <span><Icon n="mic" /></span>
+            <span><b>Microphone interrupted or unavailable:</b> Ensure no video call or external app is using or muting your microphone. This is logged for the employer.</span>
+          </div>
+        )}
+        {warn > 0 && <div style={{ background: "#FEE2E2", border: "1px solid #FCA5A5", color: "#991B1B", padding: "8px 12px", borderRadius: 8, fontSize: 12.5, marginBottom: 10 }}><Icon n="alert" /> Malpractice strike {warn}/{MAX_MALPRACTICE_STRIKES} recorded (fullscreen exit, tab switch, or external app focus). Shared with the employer.</div>}
 
         <div style={{ background: "#fff", border: "1px solid #E2E8F0", borderRadius: 12, padding: 20 }}>
           <div style={{ fontSize: 11, fontWeight: 800, color: "#64748B", marginBottom: 6 }}>QUESTION {cur + 1} OF {exam.questions.length} · {q.topic}</div>
@@ -967,7 +1183,7 @@ function ExamRunner({ appId, onDone, toast }) {
             <Btn kind="ghost" disabled={cur === 0} onClick={() => setCur((c) => c - 1)}>← Previous</Btn>
             {cur < exam.questions.length - 1
               ? <Btn kind="navy" onClick={() => setCur((c) => c + 1)}>Next →</Btn>
-              : <Btn kind="gold" disabled={submitting} onClick={() => { if (answered < exam.questions.length && !window.confirm(`${exam.questions.length - answered} question(s) unanswered. Submit anyway?`)) return; submit(false); }}>Submit exam</Btn>}
+              : <Btn kind="gold" disabled={submitting} onClick={() => { if (answered < exam.questions.length) { setConfirmSubmit(true); return; } submit(false); }}>Submit exam</Btn>}
           </div>
         </div>
         <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 12 }}>

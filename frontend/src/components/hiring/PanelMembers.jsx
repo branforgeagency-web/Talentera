@@ -131,8 +131,8 @@ export default function PanelMembers({ onOpenHiring }) {
     if (new Date(iso) <= new Date()) return say("The interview must be in the future.", false);
     if (f.mode === "virtual" && !/^https?:\/\/\S+$/i.test(f.link.trim())) return say("Paste the meeting link starting with https://", false);
     let call;
-    if (r.activeRound === "hr") call = () => companyApi.post(`/company/hiring/applications/${r.id}/hr-schedule`, { mode: f.mode, type: f.hrType, scheduledAt: iso, meetingLink: f.mode === "virtual" ? f.link.trim() : "", phone: f.mode === "telephonic" ? f.phone.trim() : "" });
-    else if (sl.booked) call = () => companyApi.put(`/company/hiring/applications/${r.id}/technical-reschedule`, { scheduledAt: iso, mode: f.mode === "offline" ? "offline" : "virtual", meetingLink: f.link.trim() });
+    if (r.activeRound === "hr") call = () => companyApi.post(`/company/hiring/applications/${r.id}/hr-schedule`, { mode: f.mode, type: f.hrType, scheduledAt: iso, meetingLink: f.mode === "virtual" ? f.link.trim() : "", phone: f.mode === "telephonic" ? f.phone.trim() : "", address: f.mode === "offline" ? f.address.trim() : "" });
+    else if (sl.booked) call = () => companyApi.put(`/company/hiring/applications/${r.id}/technical-reschedule`, { scheduledAt: iso, mode: f.mode === "offline" ? "offline" : "virtual", meetingLink: f.link.trim(), address: f.mode === "offline" ? f.address.trim() : "" });
     else call = () => companyApi.post("/company/hiring/technical/allocate", { applicationIds: [r.id], mode: f.mode === "offline" ? "offline" : "virtual", scheduledAt: iso, meetingLink: f.link.trim() });
     const ok = await run(call, `${r.name}'s ${ROUND_LABEL[r.activeRound].toLowerCase()} interview is set for ${fmtDate(iso)}. The candidate has been notified.`);
     if (ok) setSched(null);
@@ -167,7 +167,7 @@ export default function PanelMembers({ onOpenHiring }) {
         const open = (r) => {
           const sl = r.slot;
           const at = sl.at ? new Date(new Date(sl.at).getTime() - new Date(sl.at).getTimezoneOffset() * 60000).toISOString().slice(0, 16) : "";
-          setSched({ r, mode: sl.mode || "virtual", at, link: sl.meetingLink || "", phone: sl.phone || "", hrType: sl.hrType || "standard" });
+          setSched({ r, mode: sl.mode || "virtual", at, link: sl.meetingLink || "", phone: sl.phone || "", address: sl.address || dash.officeAddress || "", hrType: sl.hrType || "standard" });
         };
         const tbl = (list, action) => (
           <div className="pm-table"><table>
@@ -357,6 +357,7 @@ export default function PanelMembers({ onOpenHiring }) {
             </select></Field>
             <Field label="DATE AND TIME"><input type="datetime-local" style={{ ...inputStyle, width: "100%" }} value={sched.at} onChange={(e) => setSched({ ...sched, at: e.target.value })} /></Field>
             {sched.mode === "virtual" && <Field label="MEETING LINK" style={{ gridColumn: "1 / -1" }}><input style={{ ...inputStyle, width: "100%" }} placeholder="https://meet.google.com/..." value={sched.link} onChange={(e) => setSched({ ...sched, link: e.target.value })} /></Field>}
+            {sched.mode === "offline" && (sched.r.activeRound === "hr" || sched.r.slot.booked) && <Field label="ADDRESS" style={{ gridColumn: "1 / -1" }}><input style={{ ...inputStyle, width: "100%" }} maxLength={300} value={sched.address} onChange={(e) => setSched({ ...sched, address: e.target.value })} /></Field>}
             {sched.mode === "telephonic" && <Field label="PHONE NUMBER TO CALL" style={{ gridColumn: "1 / -1" }}><input style={{ ...inputStyle, width: "100%" }} value={sched.phone} onChange={(e) => setSched({ ...sched, phone: e.target.value })} /></Field>}
             {sched.r.activeRound === "hr" && <Field label="INTERVIEW TYPE"><select style={{ ...inputStyle, width: "100%" }} value={sched.hrType} onChange={(e) => setSched({ ...sched, hrType: e.target.value })}><option value="standard">Standard HR interview</option><option value="additional">Additional discussion</option></select></Field>}
           </div>

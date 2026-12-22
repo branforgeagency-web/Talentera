@@ -122,13 +122,23 @@ export default function CollegeRegister() {
     <div className="tl-auth"
       style={{
         minHeight: "100vh",
-        background: "linear-gradient(135deg, #240815 0%, #441227 58%, #5E1B37 100%)",
+        background: "linear-gradient(135deg, #0A1F3D 0%, #12305C 100%)",
         display: "flex",
         flexDirection: "column",
         position: "relative",
         overflow: "hidden",
       }}
     >
+      {/* Blueprint 44px grid matching ForColleges (.t-coll) */}
+      <div
+        style={{
+          position: "absolute",
+          inset: 0,
+          backgroundImage: "linear-gradient(rgba(255,255,255,0.05) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,0.05) 1px, transparent 1px)",
+          backgroundSize: "44px 44px",
+          pointerEvents: "none",
+        }}
+      />
       {/* Background ambient glow orbs */}
       <div
         style={{
@@ -138,7 +148,7 @@ export default function CollegeRegister() {
           width: 480,
           height: 480,
           borderRadius: "50%",
-          background: "radial-gradient(circle, rgba(251,191,36,0.16) 0%, transparent 70%)",
+          background: "radial-gradient(circle, rgba(253,185,19,0.16) 0%, transparent 70%)",
           pointerEvents: "none",
         }}
       />
@@ -150,7 +160,7 @@ export default function CollegeRegister() {
           width: 480,
           height: 480,
           borderRadius: "50%",
-          background: "radial-gradient(circle, rgba(244,63,94,0.14) 0%, transparent 70%)",
+          background: "radial-gradient(circle, rgba(59,130,246,0.16) 0%, transparent 70%)",
           pointerEvents: "none",
         }}
       />
@@ -162,8 +172,8 @@ export default function CollegeRegister() {
           display: "flex",
           justifyContent: "space-between",
           alignItems: "center",
-          borderBottom: "1px solid rgba(251,191,36,0.16)",
-          background: "rgba(36,8,21,0.72)",
+          borderBottom: "1px solid rgba(255,255,255,0.12)",
+          background: "rgba(6,21,42,0.68)",
           backdropFilter: "blur(12px)",
           zIndex: 20,
         }}
@@ -185,9 +195,9 @@ export default function CollegeRegister() {
             />
             <span
               style={{
-                background: "rgba(251,191,36,0.16)",
-                color: "#FBBF24",
-                border: "1px solid rgba(251,191,36,0.38)",
+                background: "rgba(253,185,19,0.16)",
+                color: "#FDB913",
+                border: "1px solid rgba(253,185,19,0.38)",
                 padding: "3px 9px",
                 borderRadius: 6,
                 fontSize: 11,
@@ -224,7 +234,7 @@ export default function CollegeRegister() {
         <Link
           to="/college/login"
           style={{
-            color: "#FBBF24",
+            color: "#FDB913",
             textDecoration: "none",
             fontSize: 13,
             fontWeight: 700,
@@ -252,11 +262,11 @@ export default function CollegeRegister() {
           style={{
             width: "100%",
             maxWidth: 520,
-            background: "linear-gradient(135deg, #3A0E20 0%, #561832 100%)",
-            border: "1px solid rgba(251,191,36,0.22)",
+            background: "linear-gradient(135deg, #0A1F3D 0%, #1A2F4D 100%)",
+            border: "1px solid rgba(255,255,255,0.14)",
             borderRadius: 20,
             padding: "36px 40px",
-            boxShadow: "0 20px 60px rgba(36,8,21,0.55)",
+            boxShadow: "0 20px 60px rgba(6,21,42,0.58)",
           }}
         >
           <h3 style={{ fontFamily: "var(--font-display)", fontSize: 21, fontWeight: 800, color: "#FAF7F0", margin: "0 0 6px" }}>
@@ -326,7 +336,7 @@ export default function CollegeRegister() {
                   type="button"
                   onClick={handleSendOtp}
                   disabled={sendingOtp}
-                  style={{ padding: "0 16px", background: "rgba(251,191,36,0.16)", color: "#FBBF24", border: "1px solid rgba(251,191,36,0.5)", borderRadius: 10, fontWeight: 800, fontSize: 12.5, cursor: sendingOtp ? "not-allowed" : "pointer", fontFamily: "inherit", whiteSpace: "nowrap" }}
+                  style={{ padding: "0 16px", background: "rgba(253,185,19,0.16)", color: "#FDB913", border: "1px solid rgba(253,185,19,0.5)", borderRadius: 10, fontWeight: 800, fontSize: 12.5, cursor: sendingOtp ? "not-allowed" : "pointer", fontFamily: "inherit", whiteSpace: "nowrap" }}
                 >
                   {sendingOtp ? "Sending…" : otpSent ? "Resend OTP" : "Send OTP"}
                 </button>
@@ -395,8 +405,8 @@ export default function CollegeRegister() {
               style={{
                 marginTop: 6,
                 padding: "13px 28px",
-                background: "linear-gradient(135deg, #FDE047 0%, #F59E0B 100%)",
-                color: "#240815",
+                background: "linear-gradient(135deg, #FDB913 0%, #E5A82E 100%)",
+                color: "#0A1F3D",
                 border: "none",
                 borderRadius: 10,
                 fontWeight: 800,

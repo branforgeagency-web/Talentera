@@ -48,6 +48,10 @@ export default function LiveActivityFeed({ initialEvents = [], onSelectStudent, 
       case "interview_scheduled":
       case "interview_completed":
         return { bg: "#FEF3C7", color: "#B45309", icon: "fa-calendar-check", label: "Interview" };
+      case "stage_moved":
+        return { bg: "#DBEAFE", color: "#1D4ED8", icon: "fa-forward-step", label: "Next Round" };
+      case "job_changed":
+        return { bg: "#E0E7FF", color: "#4338CA", icon: "fa-shuffle", label: "Job Changed" };
       case "shortlisted":
         return { bg: "#F3E8FF", color: "#7E22CE", icon: "fa-star", label: "Shortlisted" };
       case "locked":
@@ -192,7 +196,7 @@ export default function LiveActivityFeed({ initialEvents = [], onSelectStudent, 
 
                   <div>
                     <div style={{ fontSize: 12, color: "#06152A" }}>
-                      <strong>{ev.candidateName}</strong> {ev.eventType === "offer_accepted" ? "accepted the offer from" : ev.eventType === "offer_declined" ? "declined the offer from" : ev.eventType === "on_hold" ? "put on hold by" : ev.eventType === "interview_rescheduled" ? "interview rescheduled by" : ev.eventType === "interview_cancelled" ? "interview cancelled by" : ev.eventType === "candidate_no_show" ? "did not attend the interview with" : ev.eventType === "employer_no_show" ? "interview missed by employer" : ev.eventType === "offer_extended" ? "received offer from" : ev.eventType === "interview_scheduled" ? "interview scheduled at" : ev.eventType === "locked" ? "profile locked by" : ev.eventType === "shortlisted" ? "shortlisted by" : ev.eventType === "rejected" ? "application closed / rejected by" : ev.eventType === "chatted" ? "chat initiated by" : "viewed by"}{" "}
+                      <strong>{ev.candidateName}</strong> {ev.eventType === "offer_accepted" ? "accepted the offer from" : ev.eventType === "offer_declined" ? "declined the offer from" : ev.eventType === "on_hold" ? "put on hold by" : ev.eventType === "interview_rescheduled" ? "interview rescheduled by" : ev.eventType === "interview_cancelled" ? "interview cancelled by" : ev.eventType === "candidate_no_show" ? "did not attend the interview with" : ev.eventType === "employer_no_show" ? "interview missed by employer" : ev.eventType === "offer_extended" ? "received offer from" : ev.eventType === "interview_scheduled" ? "interview scheduled at" : ev.eventType === "stage_moved" ? `moved to ${ev.eventMeta?.stageLabel || "the next round"} at` : ev.eventType === "job_changed" ? "was moved to another job at" : ev.eventType === "locked" ? "profile locked by" : ev.eventType === "shortlisted" ? "shortlisted by" : ev.eventType === "rejected" ? "application closed / rejected by" : ev.eventType === "chatted" ? "chat initiated by" : "viewed by"}{" "}
                       <strong style={{ color: ev.eventType === "rejected" ? "#DC2626" : "#2563EB" }}>{ev.companyName}</strong>
                       {ev.eventMeta?.salary && <span style={{ marginLeft: 6, color: "#15803D", fontWeight: 800 }}>({ev.eventMeta.salary})</span>}
                       {ev.eventMeta?.interviewTime && <span style={{ marginLeft: 6, color: "#B45309", fontWeight: 700 }}>· {ev.eventMeta.interviewTime}</span>}
@@ -200,12 +204,12 @@ export default function LiveActivityFeed({ initialEvents = [], onSelectStudent, 
                     </div>
                     {ev.eventType === "rejected" && (ev.eventMeta?.reason || ev.eventMeta?.details) && (
                       <div style={{ fontSize: 10.5, color: "#991B1B", background: "#FEF2F2", border: "1px solid #FECACA", borderRadius: 4, padding: "2px 6px", marginTop: 3, display: "inline-block" }}>
-                        <strong>Reason:</strong> {ev.eventMeta.reason || "Qualifications mismatch"}
+                        <strong>Reason:</strong> {ev.eventMeta.reason || "No reason recorded"}
                         {ev.eventMeta.details && <span style={{ color: "#7F1D1D", marginLeft: 4 }}>· {ev.eventMeta.details}</span>}
                       </div>
                     )}
                     <div style={{ fontSize: 10, color: "#64748B", marginTop: 2 }}>
-                      {ev.batchCode || "JAN-HCC-01"} · {ev.jobTitle || ev.courseTitle || "Medical Coder"}
+                      {[ev.batchCode, ev.jobTitle || ev.courseTitle].filter(Boolean).join(" · ")}
                     </div>
                   </div>
                 </div>

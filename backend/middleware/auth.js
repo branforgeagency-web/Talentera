@@ -16,6 +16,11 @@ const jwt = require("jsonwebtoken");
 // (never set it on a production server: anyone could otherwise sign in as a demo candidate, company, academy, college or staff user).
 const demoAuthOn = () => process.env.ALLOW_DEMO_AUTH === "true" && process.env.NODE_ENV !== "production";
 
+// One-click demo logins (candidate, company, academy, college, staff): on while testing, OFF on a production server.
+// DEMO_LOGIN=true / false overrides that. Never set it to true where real people's data is stored.
+const demoLoginOn = () => (process.env.DEMO_LOGIN === "true" ? true : process.env.DEMO_LOGIN === "false" ? false : process.env.NODE_ENV !== "production");
+const demoLoginGate = (req, res, next) => (demoLoginOn() ? next() : res.status(403).json({ message: "Demo login is switched off." }));
+
 const JWT_SECRET = process.env.JWT_SECRET;
 if (!JWT_SECRET) {
   throw new Error(
@@ -152,7 +157,7 @@ async function requireCompanyAuth(req, res, next) {
       // HR executives only reach the HR-round screens: their own candidates, the HR forms and the offer steps.
       if (sub.role === "hr_member") {
         const url = String(req.originalUrl || "").split("?")[0];
-        const ok = /^\/api\/company\/(auth\/me|hiring\/(overview|hr-desk\/|hr\/question-bank|offer-template(\/preview)?|applications\/[a-f0-9]{24}\/(hr-schedule|hr-questions|hr-submit|bgv|resume|education-docs|audit|offer\/(edit|submit|send)|offer-letter(-preview)?|relieving|joining)))/i.test(url);
+        const ok = /^\/api\/company\/(auth\/me|hiring\/(overview|hr-desk\/|hr\/question-bank|offer-template(\/preview)?|applications\/[a-f0-9]{24}\/(hr-schedule|interview-timer|hr-questions|hr-submit|bgv|resume|education-docs|audit|offer\/(edit|submit|send)|offer-letter(-preview)?|relieving|joining)))/i.test(url);
         if (!ok) return res.status(403).json({ message: "HR logins can only open the HR round and their offers." });
       }
       // Read-only logins can look but not change anything.
@@ -374,4 +379,4 @@ function signAcademyCoordinatorToken(academyId, coordinatorId, branchName, branc
   );
 }
 
-module.exports = { requireCompanyHead, signCompanyUserToken, signAcademyCoordinatorToken, requireAuth, requireCompanyAuth, requireAcademyAuth, requireStaffAuth, requireCollegeAuth, signToken, JWT_SECRET };
+module.exports = { demoLoginOn, demoLoginGate, requireCompanyHead, signCompanyUserToken, signAcademyCoordinatorToken, requireAuth, requireCompanyAuth, requireAcademyAuth, requireStaffAuth, requireCollegeAuth, signToken, JWT_SECRET };

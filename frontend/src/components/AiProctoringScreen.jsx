@@ -22,6 +22,16 @@ import {
   Volume2,
 } from "lucide-react";
 import { createMotionDetector, detectBackgroundMotion } from "../utils/proctorMotionDetector";
+import {
+  attachExamLockdown,
+  exitExamFullscreen,
+  isFullscreenActive,
+  isMultiMonitor,
+  LOCKDOWN_DESCRIPTIONS,
+  LOCKDOWN_TITLES,
+  MAX_MALPRACTICE_STRIKES,
+  requestExamFullscreen,
+} from "../utils/examLockdown";
 
 /**
  * AI Proctoring and Assessment Screen Component
@@ -172,6 +182,7 @@ export default function AiProctoringScreen({
   // Tab-Switching & Focus Anti-Cheat
   const [tabSwitchCount, setTabSwitchCount] = useState(0);
   const [tabSwitchWarningActive, setTabSwitchWarningActive] = useState(false);
+  const [lockReason, setLockReason] = useState(null);
 
   // ──────────────────────────────────────────────────────────────────────────
   // 3. CAMERA SETUP
@@ -508,6 +519,8 @@ export default function AiProctoringScreen({
       if (isSubmittingRef.current) return;
       isSubmittingRef.current = true;
       setIsSubmitting(true);
+      setLockReason(null);
+      exitExamFullscreen();
 
       const isViolation =
         reason.includes("Violation") ||
@@ -646,45 +659,74 @@ export default function AiProctoringScreen({
     [thresholds, triggerSubmit]
   );
 
+  useEffect(() => () => exitExamFullscreen(), []);
+
   // ──────────────────────────────────────────────────────────────────────────
-  // 8. TAB SWITCHING / FOCUS ANTI-CHEAT (INSTANT AUTO-SUBMIT ON TAB SWITCH)
+  // 8. TAB SWITCHING / FULLSCREEN / EXTERNAL APP ANTI-CHEAT LOCKDOWN
   // ──────────────────────────────────────────────────────────────────────────
   useEffect(() => {
-    function handleVisibility() {
-      if (document.hidden) {
-        tabSwitchCountRef.current += 1;
-        setTabSwitchCount((c) => c + 1);
-        attentionWarningsCountRef.current += 1;
-        setAttentionWarningsCount(attentionWarningsCountRef.current);
+    const graceMs = 1500;
+    const mountedAt = Date.now();
+    return attachExamLockdown({
+      active: !isSubmitting,
+      paused: Boolean(lockReason || isSubmittingRef.current),
+      onViolation: ({ kind, countsAsStrike }) => {
+        if (isSubmittingRef.current) return;
+        if (kind === "tab") {
+          tabSwitchCountRef.current += 1;
+          setTabSwitchCount(tabSwitchCountRef.current);
+          attentionWarningsCountRef.current += 1;
+          setAttentionWarningsCount(attentionWarningsCountRef.current);
+          setTabSwitchWarningActive(true);
+          setIsWarningActive(true);
+          setCurrentWarningMessage("ANTI-CHEAT VIOLATION: Tab switch detected! Auto-submitting assessment...");
+          exitExamFullscreen();
+          triggerSubmit("Anti-Cheat Policy Violation: Tab Switch Detected");
+          return;
+        }
+        // Allow initial browser fullscreen transition during the first 1.5s without charging a strike
+        if (kind === "fullscreen" && Date.now() - mountedAt < graceMs && !isFullscreenActive()) {
+          setLockReason("fullscreen");
+          return;
+        }
+        if (countsAsStrike) {
+          tabSwitchCountRef.current += 1;
+          setTabSwitchCount(tabSwitchCountRef.current);
+          attentionWarningsCountRef.current += 1;
+          setAttentionWarningsCount(attentionWarningsCountRef.current);
+          setTabSwitchWarningActive(true);
+          if (tabSwitchCountRef.current >= MAX_MALPRACTICE_STRIKES) {
+            exitExamFullscreen();
+            triggerSubmit("Anti-Cheat Policy Violation: Repeated Fullscreen Exit / External App Focus");
+            return;
+          }
+        }
+        setLockReason(kind);
+      },
+      onKeyBlocked: () => {
         setTabSwitchWarningActive(true);
         setIsWarningActive(true);
-        setCurrentWarningMessage("ANTI-CHEAT VIOLATION: Tab switch detected! Auto-submitting assessment...");
-        
-        // User requirement: "if tab swiched auto submit the asseesment"
-        triggerSubmit("Anti-Cheat Policy Violation: Tab Switch Detected");
-      }
+        setCurrentWarningMessage("Blocked shortcut, copy/paste, or screen-capture attempt detected and logged.");
+      },
+    });
+  }, [lockReason, isSubmitting, triggerSubmit]);
+
+  const handleResumeFullscreen = async () => {
+    if (isMultiMonitor()) {
+      setCurrentWarningMessage("External monitor detected. Disconnect secondary screens before resuming.");
+      return;
     }
-
-    function handleBlur() {
-      setTabSwitchWarningActive(true);
+    const ok = await requestExamFullscreen();
+    if (!ok && !isFullscreenActive()) {
+      setCurrentWarningMessage("Fullscreen permission is required to unlock questions.");
+      return;
     }
-
-    function handleFocus() {
-      setTimeout(() => {
-        setTabSwitchWarningActive(false);
-      }, 3000);
+    if (typeof document !== "undefined" && !document.hasFocus()) {
+      setCurrentWarningMessage("Close Zoom, video calls, and other foreground apps, then click inside this window.");
+      return;
     }
-
-    document.addEventListener("visibilitychange", handleVisibility);
-    window.addEventListener("blur", handleBlur);
-    window.addEventListener("focus", handleFocus);
-
-    return () => {
-      document.removeEventListener("visibilitychange", handleVisibility);
-      window.removeEventListener("blur", handleBlur);
-      window.removeEventListener("focus", handleFocus);
-    };
-  }, [triggerSubmit]);
+    setLockReason(null);
+  };
 
   // ──────────────────────────────────────────────────────────────────────────
   // 8. ASSESSMENT COUNTDOWN TIMER
@@ -1718,6 +1760,62 @@ export default function AiProctoringScreen({
           </div>
         </aside>
       </div>
+
+      {lockReason && (
+        <div
+          style={{
+            position: "fixed",
+            inset: 0,
+            zIndex: 100001,
+            backgroundColor: "rgba(2, 6, 23, 0.96)",
+            backdropFilter: "blur(8px)",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            padding: 20,
+          }}
+        >
+          <div
+            style={{
+              maxWidth: 480,
+              width: "100%",
+              backgroundColor: "#0f172a",
+              border: "2px solid #ef4444",
+              borderRadius: 16,
+              padding: 28,
+              textAlign: "center",
+              color: "#f8fafc",
+              boxShadow: "0 24px 60px rgba(0, 0, 0, 0.6)",
+            }}
+          >
+            <div style={{ display: "inline-flex", padding: "6px 14px", borderRadius: 999, backgroundColor: "rgba(239, 68, 68, 0.2)", color: "#fca5a5", fontSize: 11, fontWeight: 800, letterSpacing: "0.08em", marginBottom: 12 }}>
+              LOCKDOWN VIOLATION {Math.min(tabSwitchCount, MAX_MALPRACTICE_STRIKES)} OF {MAX_MALPRACTICE_STRIKES}
+            </div>
+            <h3 style={{ margin: "0 0 10px", fontSize: 20, fontWeight: 800, color: "#ffffff" }}>
+              {LOCKDOWN_TITLES[lockReason] || LOCKDOWN_TITLES.fullscreen}
+            </h3>
+            <p style={{ margin: "0 0 18px", fontSize: 13.5, color: "#cbd5e1", lineHeight: 1.55 }}>
+              {LOCKDOWN_DESCRIPTIONS[lockReason] || LOCKDOWN_DESCRIPTIONS.default}
+            </p>
+            <button
+              type="button"
+              onClick={handleResumeFullscreen}
+              style={{
+                padding: "11px 22px",
+                borderRadius: 10,
+                border: "none",
+                background: "linear-gradient(135deg, #f59e0b, #fbbf24)",
+                color: "#0f172a",
+                fontWeight: 800,
+                fontSize: 13.5,
+                cursor: "pointer",
+              }}
+            >
+              Enter Fullscreen &amp; Resume
+            </button>
+          </div>
+        </div>
+      )}
 
     </div>
   );

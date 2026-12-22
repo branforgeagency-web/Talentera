@@ -442,13 +442,13 @@ export default function AcademyKycForm({ academy, onKycUpdated, showToast }) {
       {/* HEADER SECTION */}
       <div
         style={{
-          background: "linear-gradient(135deg, #16103B 0%, #2B1E6E 100%)",
+          background: "linear-gradient(135deg, #071A35 0%, #0E2747 100%)",
           borderRadius: 16,
           padding: "26px 30px",
           color: "#fff",
           marginBottom: 24,
-          border: "1px solid rgba(167,139,250,0.35)",
-          boxShadow: "0 10px 30px -10px rgba(22,16,59,0.35)",
+          border: "1.5px solid rgba(253,185,19,0.45)",
+          boxShadow: "0 14px 32px -14px rgba(7,26,53,0.45)",
           display: "flex",
           justifyContent: "space-between",
           alignItems: "center",
@@ -463,8 +463,8 @@ export default function AcademyKycForm({ academy, onKycUpdated, showToast }) {
                 width: 36,
                 height: 36,
                 borderRadius: 10,
-                background: "rgba(167,139,250,0.22)",
-                color: "#C4B5FD",
+                background: "rgba(253,185,19,0.20)",
+                color: "#FDB913",
                 display: "flex",
                 alignItems: "center",
                 justifyContent: "center",

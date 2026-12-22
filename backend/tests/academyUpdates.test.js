@@ -3,6 +3,9 @@ process.env.JWT_SECRET = "test_jwt_secret_key_1234567890123456";
 const request = require("supertest");
 const express = require("express");
 
+jest.mock("../models/Company");
+jest.mock("../models/Job");
+jest.mock("../models/HiringSetup");
 jest.mock("../models/Academy");
 jest.mock("../models/AcademyBatch");
 jest.mock("../models/Candidate");

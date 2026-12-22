@@ -1,3 +1,4 @@
+import DemoOnly from "../components/DemoOnly.jsx";
 import React, { useEffect, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { useAuth } from "../context/AuthContext.jsx";
@@ -580,7 +581,8 @@ export default function Register() {
           </button>
         </form>
 
-        <div style={{ display: "flex", alignItems: "center", gap: 10, margin: "18px 0 12px" }}>
+        <DemoOnly>
+<div style={{ display: "flex", alignItems: "center", gap: 10, margin: "18px 0 12px" }}>
           <div style={{ flex: 1, height: 1, background: "rgba(255,255,255,0.12)" }} />
           <span style={{ fontSize: 10, fontWeight: 800, color: "rgba(255,255,255,0.45)", letterSpacing: "0.08em" }}>OR</span>
           <div style={{ flex: 1, height: 1, background: "rgba(255,255,255,0.12)" }} />
@@ -610,6 +612,7 @@ export default function Register() {
         >
           ⚡ Quick Demo Candidate Login →
         </button>
+</DemoOnly>
 
         {authMode === "login" && (
           <>
