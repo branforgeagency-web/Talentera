@@ -190,6 +190,23 @@ describe("demo login switch", () => {
     expect((await request(app).post("/api/staff/login").send({ username: "anita.reddy@talentera.in", password: "Password123" })).status).toBe(401);
     expect((await request(app).get("/api/public/features")).body).toEqual({ demoLogin: false });
   });
+  test("in production the staff developer login opens only with the server's access code", async () => {
+    process.env.NODE_ENV = "production";
+    const Staff = require("../models/Staff");
+    jest.spyOn(Staff, "findOne").mockReturnValue(q({ _id: AC, username: "demo", name: "Demo" }));
+    const go = (code) => request(app).post("/api/staff/demo-login").send({ code });
+    try {
+      process.env.STAFF_DEV_LOGIN_CODE = "short";
+      expect((await go("short")).status).toBe(403);
+      process.env.STAFF_DEV_LOGIN_CODE = "a-long-random-test-code";
+      expect((await go("wrong")).status).toBe(403);
+      expect((await go()).status).toBe(403);
+      const ok = await go("a-long-random-test-code");
+      expect(ok.status).toBe(200);
+      expect(ok.body.token).toBeTruthy();
+      expect((await request(app).post("/api/college/demo-login")).status).toBe(403);
+    } finally { delete process.env.STAFF_DEV_LOGIN_CODE; }
+  });
   test("on while testing", async () => {
     M.Academy.findOne = jest.fn(() => q({ _id: AC }));
     expect((await request(app).post("/api/academy/demo-login")).status).toBe(200);

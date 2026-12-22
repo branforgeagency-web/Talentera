@@ -1,4 +1,4 @@
-import DemoOnly from "../components/DemoOnly.jsx";
+import { demoOn } from "../components/DemoOnly.jsx";
 import React, { useState } from "react";
 import ForgotPasswordModal from "../components/ForgotPasswordModal.jsx";
 import { useNavigate, Link } from "react-router-dom";
@@ -15,6 +15,8 @@ export default function StaffLogin() {
   const [keepSignedIn, setKeepSignedIn] = useState(true);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  const [askCode, setAskCode] = useState(false); // developer login on a production server needs an access code
+  const [devCode, setDevCode] = useState("");
 
   const handleLogin = async (e) => {
     e.preventDefault();
@@ -46,9 +48,21 @@ export default function StaffLogin() {
   const handleDemoStaffLogin = async (e) => {
     if (e) e.preventDefault();
     setError("");
+    if (!askCode && !(await demoOn())) {
+      setAskCode(true);
+      return;
+    }
+    if (askCode && !devCode.trim()) {
+      setError("Enter the developer access code.");
+      return;
+    }
     setLoading(true);
     try {
-      const res = await fetch("/api/staff/demo-login", { method: "POST" });
+      const res = await fetch("/api/staff/demo-login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ code: devCode.trim() }),
+      });
       const data = await safeJson(res);
       if (res.ok && data.token) {
         localStorage.setItem("talentera_staff_token", data.token);
@@ -287,12 +301,25 @@ export default function StaffLogin() {
             </button>
 
             {/* Quick Developer Employee / Staff Login */}
-            <DemoOnly>
-<div style={{ display: "flex", alignItems: "center", gap: 10, margin: "6px 0 2px" }}>
+            <div style={{ display: "flex", alignItems: "center", gap: 10, margin: "6px 0 2px" }}>
               <div style={{ flex: 1, height: 1, background: "#E2E8F0" }} />
               <span style={{ fontSize: 11, fontWeight: 800, color: "#94A3B8", letterSpacing: "0.08em" }}>OR</span>
               <div style={{ flex: 1, height: 1, background: "#E2E8F0" }} />
             </div>
+
+            {askCode && (
+              <input
+                type="password"
+                aria-label="Developer access code"
+                placeholder="Developer access code"
+                autoComplete="off"
+                autoFocus
+                value={devCode}
+                onChange={(e) => setDevCode(e.target.value)}
+                onKeyDown={(e) => { if (e.key === "Enter") handleDemoStaffLogin(e); }}
+                style={{ width: "100%", boxSizing: "border-box", background: "#F8FAFC", border: "1.5px solid #E2E8F0", borderRadius: 10, padding: "14px", fontSize: 14, fontFamily: "inherit", color: "var(--navy)" }}
+              />
+            )}
 
             <button
               type="button"
@@ -314,11 +341,10 @@ export default function StaffLogin() {
                 gap: 8,
                 transition: "all 0.15s ease",
               }}
-              title="1-Click Developer Demo login as Senior Operations Auditor / Lead Employee"
+              title="Developer demo login as Senior Operations Auditor / Lead Employee"
             >
               <Icon name="zap" gap />Quick Developer Employee Login →
             </button>
-</DemoOnly>
           </form>
       <ForgotPasswordModal
         open={showFp}
