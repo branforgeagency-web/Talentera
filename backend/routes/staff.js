@@ -156,8 +156,25 @@ router.post("/login", authLimiter, async (req, res) => {
   }
 });
 
-// POST /api/staff/demo-login - 1-Click Sandbox Staff/Auditor Login
-router.post("/demo-login", (req, res, next) => require("../middleware/auth").demoLoginGate(req, res, next), async (req, res) => {
+// Where one-click demo logins are off (production), the developer login needs the access code set on the server
+// in STAFF_DEV_LOGIN_CODE. No code set, or one under 16 characters, means it stays closed.
+function staffDevLoginGate(req, res, next) {
+  if (require("../middleware/auth").demoLoginOn()) return next();
+  return authLimiter(req, res, () => {
+    const expected = String(process.env.STAFF_DEV_LOGIN_CODE || "").trim();
+    if (expected.length < 16) {
+      return res.status(403).json({ message: "Developer login is not set up on this server yet." });
+    }
+    const hash = (v) => crypto.createHash("sha256").update(String(v)).digest();
+    if (!crypto.timingSafeEqual(hash(req.body?.code || ""), hash(expected))) {
+      return res.status(403).json({ message: "That access code is not correct." });
+    }
+    return next();
+  });
+}
+
+// POST /api/staff/demo-login - Sandbox Staff/Auditor Login (one click while testing, access code in production)
+router.post("/demo-login", staffDevLoginGate, async (req, res) => {
   try {
     let staff = await Staff.findOne({
       $or: [{ username: DEMO_STAFF_EMAIL }, { email: DEMO_STAFF_EMAIL }],
