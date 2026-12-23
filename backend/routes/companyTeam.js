@@ -9,6 +9,8 @@ const logger = require("../utils/logger");
 const { releasePendingInterviews } = require("../utils/panelRelease");
 const { releaseHrCandidates } = require("../utils/hrAllocation");
 const { memberCode } = require("../utils/ids");
+const { upload } = require("../middleware/upload");
+const panelImport = require("../utils/panelImport");
 
 const router = express.Router();
 
@@ -30,12 +32,14 @@ const COMPANY_LOGIN_URL = `${APP_URL}/companies/register?tab=login`;
 
 /**
  * Dispatch credentials to newly added branch team member via Email & SMS.
+ * Returns whether the email was accepted for sending.
  */
 async function dispatchTeamCredentials({ name, email, mobile, password, branch, role, designation, companyName }) {
   const roleLabel = ROLE_NAMES[role] || role;
   const companyTitle = companyName || "Company";
 
   // 1. Transactional Email via Brevo
+  let emailSent = false;
   const emailHtml = wrapEmailTemplate(
     `Welcome to ${companyTitle} on Talentera`,
     `
@@ -64,12 +68,13 @@ async function dispatchTeamCredentials({ name, email, mobile, password, branch, 
   );
 
   try {
-    await sendTransactionalEmail({
+    const mail = await sendTransactionalEmail({
       to: email,
       toName: name,
       subject: `Your ${companyTitle} Talentera Portal Login Credentials`,
       html: emailHtml,
     });
+    emailSent = Boolean(mail && mail.sent);
     logger.info(`[TEAM LOGIN] Welcome email dispatched to ${email}`);
   } catch (err) {
     logger.warn(`[TEAM LOGIN] Welcome email failed for ${email}: ${err.message}`);
@@ -84,6 +89,7 @@ async function dispatchTeamCredentials({ name, email, mobile, password, branch, 
       logger.warn(`[TEAM LOGIN] Welcome SMS failed for ${mobile}: ${err.message}`);
     }
   }
+  return emailSent;
 }
 
 /**
@@ -232,6 +238,81 @@ router.post("/", async (req, res) => {
   } catch (err) {
     logger.error(`Create company team login error: ${err.message}`);
     res.status(500).json({ message: "Failed to create the login." });
+  }
+});
+
+// GET /api/company/team/panel/template - Excel template for Panel Member Registration
+router.get("/panel/template", async (_req, res) => {
+  try {
+    const buf = await panelImport.buildTemplate();
+    res.setHeader("Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+    res.setHeader("Content-Disposition", 'attachment; filename="Talentera-panel-members-template.xlsx"');
+    res.send(buf);
+  } catch (err) {
+    logger.error(`Panel template error: ${err.message}`);
+    res.status(500).json({ message: "Could not build the template." });
+  }
+});
+
+// POST /api/company/team/panel/import (multipart: doc) - register panel members from the filled template.
+// ?preview=1 only checks the rows. Without it, every row that passes gets a login with its own generated password,
+// sent to that member by email and SMS. Rows with a problem are never created, only reported.
+router.post("/panel/import", upload.array("doc", 1), async (req, res) => {
+  try {
+    // array(), because single() turns the workbook into CSV and the real row numbers would be lost
+    const file = (req.files || [])[0];
+    if (!file || !file.buffer) return res.status(400).json({ message: "Attach the filled Excel template." });
+    if (!/\.xlsx$/i.test(file.originalname || "")) return res.status(400).json({ message: "Please upload an Excel file (.xlsx). If yours is .xls or .csv, open it in Excel and save it as .xlsx." });
+    if (file.buffer.length > 2 * 1024 * 1024) return res.status(400).json({ message: "This file is larger than 2 MB. Please use the template." });
+    const { rows, error } = await panelImport.readMembers(file.buffer);
+    if (error) return res.status(400).json({ message: error });
+
+    const emails = rows.map((r) => r.email).filter(Boolean);
+    const [companies, users, panelCount, totalCount, head] = await Promise.all([
+      Company.find({ email: { $in: emails } }).select("email").lean(),
+      CompanyUser.find({ email: { $in: emails } }).select("email").lean(),
+      CompanyUser.countDocuments({ companyId: req.companyId, role: "panel_member" }),
+      CompanyUser.countDocuments({ companyId: req.companyId }),
+      Company.findById(req.companyId).select("contactName companyName").lean(),
+    ]);
+    const taken = new Set([...companies, ...users].map((u) => String(u.email).toLowerCase()));
+    let free = Math.max(0, Math.min(MAX_PANEL_MEMBERS - panelCount, MAX_LOGINS_TOTAL - totalCount));
+    const slotsLeft = free;
+    rows.forEach((r) => {
+      if (r.email && taken.has(r.email)) r.errors.push("This email already has a login");
+      if (r.errors.length) return;
+      if (free <= 0) r.errors.push(`Panel member limit reached (${MAX_PANEL_MEMBERS} per company)`);
+      else free -= 1;
+    });
+    const valid = rows.filter((r) => !r.errors.length);
+    if (req.query.preview === "1") return res.json({ rows, valid: valid.length, slotsLeft, limit: MAX_PANEL_MEMBERS });
+    if (!valid.length) return res.status(400).json({ message: "No row could be registered. Please correct the file and upload it again.", rows });
+
+    const companyName = head?.companyName || "Company";
+    const results = await Promise.all(valid.map(async (r) => {
+      const password = panelImport.newPassword();
+      try {
+        await CompanyUser.create({
+          companyId: req.companyId, role: "panel_member", name: r.name, email: r.email, mobile: r.mobile, designation: r.designation, branch: r.branch,
+          responsibility: r.rounds.length === 1 && r.rounds[0] === "hr" ? "HR" : "Technical", rounds: r.rounds, interviewLimit: r.interviewLimit, expertise: r.expertise, availability: r.availability,
+          passwordHash: await bcrypt.hash(password, 10), createdByName: (head && (head.contactName || head.companyName)) || "Head admin",
+        });
+      } catch (err) {
+        logger.warn(`Panel import row ${r.row} failed: ${err.message}`);
+        r.errors.push(err.code === 11000 ? "This email already has a login" : "Could not be saved. Please try this row again");
+        return null;
+      }
+      const emailSent = await dispatchTeamCredentials({ name: r.name, email: r.email, mobile: r.mobile, password, branch: r.branch, role: "panel_member", designation: r.designation, companyName }).catch(() => false);
+      return { row: r.row, name: r.name, email: r.email, emailSent };
+    }));
+    const created = results.filter(Boolean);
+    res.status(created.length ? 201 : 400).json({
+      message: `${created.length} panel member${created.length === 1 ? "" : "s"} registered.`,
+      created, failed: rows.filter((r) => r.errors.length),
+    });
+  } catch (err) {
+    logger.error(`Panel import error: ${err.message}`);
+    res.status(500).json({ message: "Could not import the panel members." });
   }
 });
 

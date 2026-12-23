@@ -18,7 +18,6 @@ const STAGES = [
   { num: "04", icon: "code", name: "Skill Assessment", desc: "Demonstrate your knowledge through medical coding and billing assessments based on relevant healthcare RCM skills." },
   { num: "05", icon: "video", name: "Audio / Video Introduction", desc: "Record a 60-second professional introduction to give employers a quick understanding of your communication and professional presence." },
   { num: "06", icon: "chart", name: "Live Chart Auditing", desc: "Demonstrate practical coding ability through ED, IP, and OP chart audit evaluations and receive an accuracy score." },
-  { num: "07", icon: "doc", name: "ATS Resume Score", desc: "Build an ATS-friendly medical coding resume that clearly highlights your experience, certifications, skills, and professional strengths." },
 ];
 
 const BENEFITS = [
@@ -26,7 +25,7 @@ const BENEFITS = [
   { tag: "Show what you really know", icon: "code", title: "Don't Just List Your Skills. Show Them.", desc: "Anyone can add \u201CMedical Coding\u201D to a resume. Talentera lets you showcase your coding assessments, chart audit performance, verified credentials, and professional experience, giving employers more information than a traditional resume alone." },
   { tag: "Spend less time on irrelevant applications", icon: "search", title: "Find Opportunities That Match Your Profile", desc: "Your time matters. A complete profile helps present your skills, certifications, experience, and career preferences when you're exploring medical coding and US Healthcare RCM opportunities." },
   { tag: "Explore more ways to work", icon: "home", title: "Remote, Hybrid & On-Site RCM Opportunities", desc: "Looking for flexibility? Depending on the employer and role, explore remote, hybrid, and on-site opportunities across medical coding, medical billing, risk adjustment, HCC coding, and other healthcare RCM roles." },
-  { tag: "Make your profile stand out", icon: "shield", title: "Earn Your Verified Candidate Badge", desc: "Complete all 8 verification stages and 100 verification points to earn your Talentera Verified Profile Badge. It gives employers a quick way to recognize that you've completed Talentera's verification process." },
+  { tag: "Make your profile stand out", icon: "shield", title: "Earn Your Verified Candidate Badge", desc: "Complete all 6 verification stages and 100 verification points to earn your Talentera Verified Profile Badge. It gives employers a quick way to recognize that you've completed Talentera's verification process." },
   { tag: "Your profile. Your privacy.", icon: "lock", title: "Stay in Control of Your Information", desc: "Exploring a new opportunity while you're currently employed? Use Talentera's available privacy controls to manage how your professional information is shared while you search for your next career opportunity." },
 ];
 
@@ -64,7 +63,7 @@ const TESTIMONIALS = [
 const FAQS = [
   { q: "Who can create a candidate profile on Talentera?", a: "Medical coders, medical billers, HCC coders, risk adjustment professionals, AR professionals, and other US Healthcare RCM professionals can create a Talentera candidate profile." },
   { q: "Do I need an AAPC or AHIMA certification to register?", a: "Not necessarily. You can create a profile based on your education, experience, and skills. If you have credentials such as CPC, CIC, COC, or AHIMA certifications, you can add them to your profile for verification." },
-  { q: "What does Talentera verify?", a: "Talentera verifies key parts of your professional profile through a 7-stage, 100-point verification process, including identity, education, certifications, skills, communication, chart auditing, resume quality, and your verified profile." },
+  { q: "What does Talentera verify?", a: "Talentera verifies key parts of your professional profile through a 6-stage, 100-point verification process: identity, education, certifications, skills, communication, and chart auditing. You can then build your resume from the verified details." },
   { q: "How can I prove my medical coding skills to employers?", a: "You can demonstrate your knowledge through skill assessments and live chart auditing. Your results can become part of your verified professional profile, giving employers more insight than a resume alone." },
   { q: "Can I find US healthcare jobs for medical coders on Talentera?", a: "Yes. Talentera helps candidates discover relevant US Healthcare RCM opportunities, including medical coding, medical billing, HCC, risk adjustment, AR, and other related roles." },
   { q: "Can I use Talentera while I am currently working?", a: "Yes. If you are looking for your next opportunity while employed, you can use Talentera's available privacy controls to manage how your professional information is shared." },
@@ -138,7 +137,7 @@ export default function ForCandidates() {
         pillIcon="user"
         title={<>Your career, <em>on one dashboard.</em></>}
         sub="Verify your profile, prove your skills and track every application in one place."
-        desc="Complete the 7-stage verification, prove your skills with real chart audits, and open the door to US healthcare jobs for medical coders. Zero fees. Full privacy."
+        desc="Complete the 6-stage verification, prove your skills with real chart audits, and open the door to US healthcare jobs for medical coders. Zero fees. Full privacy."
         ctas={[
           { label: "Start your candidate journey", to: "/register" },
           { label: "Login to portal", to: "/login", kind: "line" },
@@ -156,7 +155,7 @@ export default function ForCandidates() {
             active={0}
             items={[
               { icon: "user", label: "My Profile", badge: "92/100" },
-              { icon: "target", label: "Career Readiness", badge: "5/8" },
+              { icon: "target", label: "Career Readiness", badge: "5/6" },
               { icon: "building", label: "My Companies" },
               { icon: "search", label: "Browse Jobs", badge: "24" },
               { icon: "users", label: "Hiring Rounds" },
@@ -168,7 +167,7 @@ export default function ForCandidates() {
             <div className="dpw-head"><div><h4>Welcome back, Arun</h4><small>Sample view</small></div><span className="dpw-chip ok">Almost verified</span></div>
             <div className="dpw-score">
               <div className="dpw-ring" style={{ "--v": 92 }}><b>92<small>/100</small></b></div>
-              <div><h5>Profile score</h5><p>Finish your resume to reach 100 points.</p></div>
+              <div><h5>Profile score</h5><p>Finish your live charts to reach 100 points.</p></div>
             </div>
             <div className="dpw-grid c3 dpw-block">
               <Kpi label="Applications" value="6" sub="2 shortlisted" />
@@ -179,7 +178,7 @@ export default function ForCandidates() {
               <div className="dpw-label">Badges earned</div>
               <div className="dpw-badges">
                 {["Aadhaar", "Academy", "Certification", "Assessment", "Video"].map((b) => <span key={b}><Ic n="check" size={11} sw={3} /> {b}</span>)}
-                <span className="todo">Resume</span>
+                <span className="todo">Live Charts</span>
               </div>
             </div>
           </DashWindow>
@@ -233,13 +232,13 @@ export default function ForCandidates() {
         </div>
       </section>
 
-      {/* 7 stages */}
+      {/* 6 stages */}
       <section className="lp-section lp-alt" id="how-it-works">
         <div className="lp-wrap dp-split">
           <div className="dp-sticky lp-rv">
-            <div className="lp-eyebrow">The 7-stage verification process</div>
-            <h2 className="lp-h2">7 stages. 100 verification points. One trusted profile.</h2>
-            <p className="lp-lead">Talentera&rsquo;s verification covers your identity, education, certifications, skills, communication, coding ability and resume, helping you present your qualifications with greater clarity to hiring teams.</p>
+            <div className="lp-eyebrow">The 6-stage verification process</div>
+            <h2 className="lp-h2">6 stages. 100 verification points. One trusted profile.</h2>
+            <p className="lp-lead">Talentera&rsquo;s verification covers your identity, education, certifications, skills, communication and coding ability, helping you present your qualifications with greater clarity to hiring teams.</p>
             <div className="lp-cta">
               <Link to="/register" className="lp-btn lp-btn-gold">Complete your 100-point verification <Ic n="arrow" size={18} /></Link>
             </div>
@@ -277,7 +276,7 @@ export default function ForCandidates() {
         <div className="lp-wrap">
           <Head
             eyebrow="Badges on your dashboard"
-            title="Collect a badge for every stage you verify"
+            title="Collect badges as you verify your profile"
             lead="Each badge is visible to hiring companies, so your profile shows proof instead of claims."
           />
           <div className="dp-badges">

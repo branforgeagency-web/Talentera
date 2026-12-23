@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 import companyApi from "../../api/companyClient";
 import { Card, Pill, Btn, Field, Modal, Table, td, inputStyle, fmtDay } from "./hiringUi.jsx";
+import { ScoresFeedback } from "./ScoresFeedback.jsx";
 import { downloadDocx } from "./ExtraRounds.jsx";
 
 const errMsg = (e, d) => e?.response?.data?.message || d;
@@ -68,10 +69,12 @@ function ReviewModal({ app, onClose, act, toast }) {
     if (r) onClose();
   };
   const last = flowOf(app);
+  const [scores, setScores] = useState(false);
   return (
-    <Modal title={`Review offer - ${app.candidate?.name || "candidate"}`} onClose={onClose} width={620}>
+    <Modal title={`Review offer - ${app.candidate?.name || "candidate"}`} onClose={onClose} width={scores ? 720 : 620}>
       <Facts a={app} />
-      <div style={{ marginTop: 10 }}><Btn small kind="ghost" onClick={() => viewLetter(app.id, toast)}>Preview letter</Btn></div>
+      <div style={{ marginTop: 10, display: "flex", gap: 8 }}><Btn small kind="ghost" onClick={() => viewLetter(app.id, toast)}>Preview letter</Btn><Btn small kind="gold" onClick={() => setScores((v) => !v)}>{scores ? "Hide scores and feedback" : "Scores and feedback"}</Btn></div>
+      {scores && <div style={{ marginTop: 12 }}><ScoresFeedback app={app} /></div>}
       {last.comment && <div style={{ marginTop: 10, fontSize: 12, color: "#64748B" }}>Last comment: {last.comment}</div>}
       <Field label="COMMENT (REQUIRED FOR CHANGES OR REJECT)" style={{ marginTop: 12 }}>
         <textarea rows={3} value={comment} onChange={(e) => setComment(e.target.value)} placeholder="e.g. CTC is too high for this role" style={{ ...inputStyle, width: "100%" }} />

@@ -177,6 +177,8 @@ function shapeApp(app, titles) {
     hr: h.hr || null,
     custom: h.custom || null,
     customDone: h.customDone || null,
+    // the interviewers' own feedback, for the admin's final decision
+    ...(["approval", "offered"].includes(h.stage) ? { panelFeedback: h.panelFeedback || [], customRounds: h.customRounds || [] } : {}),
     approval: h.approval || null,
     offerFlow: h.offerFlow || null,
     offer: h.offer || null,
@@ -2227,7 +2229,8 @@ companyRouter.post("/applications/:id/hr-schedule", async (req, res) => {
   }
 });
 
-// POST /applications/:id/interview-timer { action: "start" | "end" } - an HR executive times their own HR interview
+// POST /applications/:id/interview-timer { action: "join" | "start" | "end" } - an HR executive times their own HR interview.
+// "join" = they opened the interview room: the clock starts and the candidate's side sees that HR has joined.
 // (panel members use /panel/:id/start and /end). The admin sees the duration per recruiter and round.
 companyRouter.post("/applications/:id/interview-timer", async (req, res) => {
   try {
@@ -2235,10 +2238,12 @@ companyRouter.post("/applications/:id/interview-timer", async (req, res) => {
     const [app] = await loadApps(req.companyId, { ids: [req.params.id] });
     if (!app || app.hiring?.stage !== "hr") return res.status(400).json({ message: "This candidate is not in the HR round." });
     const who = { round: "hr", memberId: String(req.companyUser._id), member: req.companyUser.name };
-    if (!["start", "end"].includes(req.body.action)) return res.status(400).json({ message: "Choose start or end." });
-    const t = req.body.action === "start" ? IT.startTime(app.hiring, { ...who, scheduledAt: app.hiring.hr?.interview?.scheduledAt }) : IT.endTime(app.hiring, who);
+    const { action } = req.body;
+    if (!["join", "start", "end"].includes(action)) return res.status(400).json({ message: "Choose join, start or end." });
+    if (action !== "end" && app.hiring.hr) app.hiring.hr.panelJoinedAt = app.hiring.hr.panelJoinedAt || new Date().toISOString();
+    const t = action !== "end" ? IT.startTime(app.hiring, { ...who, scheduledAt: app.hiring.hr?.interview?.scheduledAt }) : IT.endTime(app.hiring, who);
     if (!t) return res.status(400).json({ message: "Start the interview first." });
-    H.audit(app, req.companyUser.name, `HR interview ${req.body.action === "start" ? "started" : "ended"}`, "");
+    H.audit(app, req.companyUser.name, `HR interview ${{ join: "room joined", start: "started", end: "ended" }[action]}`, "");
     app.markModified("hiring");
     await app.save();
     res.json({ time: { ...t, minutes: IT.minutesOf(t) } });
@@ -3620,6 +3625,13 @@ candidateRouter.post("/exams/:id/recording", upload.single("video"), handleUploa
   }
 });
 
+/** Tell the interviewers (HR executive or panel members) that the candidate is waiting in the room. Best effort. */
+function notifyCandidateJoined(app, r, label) {
+  const ids = [r.hrId, ...(Array.isArray(r.assignedMemberIds) ? r.assignedMemberIds : []), r.assignedMemberId].filter((x) => /^[a-f0-9]{24}$/i.test(String(x || "")));
+  const name = app.candidateId?.stage1?.fullName || "The candidate";
+  return pushInbox(ids, { title: "Candidate joined the interview", message: `${name} is in the ${label} room. Join the interview room now.` });
+}
+
 // POST /technical/:id/join - candidate opened the video interview; this is what proves attendance
 candidateRouter.post("/technical/:id/join", async (req, res) => {
   try {
@@ -3631,6 +3643,7 @@ candidateRouter.post("/technical/:id/join", async (req, res) => {
       H.audit(app, "Candidate", "Joined interview", "");
       app.markModified("hiring");
       await app.save();
+      await notifyCandidateJoined(app, t, "technical interview").catch(() => {});
     }
     res.json({ joinedAt: t.joinedAt });
   } catch (err) {
@@ -3656,6 +3669,7 @@ candidateRouter.post("/interviews/:id/join", async (req, res) => {
       H.audit(app, "Candidate", "Joined interview", round === "custom" ? (r.name || "Extra round") : round);
       app.markModified("hiring");
       await app.save();
+      await notifyCandidateJoined(app, r, round === "custom" ? (r.name || "extra round") : round === "hr" ? "HR interview" : "technical interview").catch(() => {});
     }
     res.json({ joinedAt: r.joinedAt });
   } catch (err) {

@@ -64,18 +64,49 @@ async function notifyHr(user, count, companyName) {
 }
 
 /**
+ * The HR round interviewer a technical interviewer chose while recommending the candidate (hiring.preferredHr).
+ * Kept on the application because the candidate may enter the HR round later (another interviewer still has to submit, or the admin decides).
+ * It is used once, whichever way the candidate enters the HR round.
+ */
+function takePreferred(app) {
+  const h = H.ensureHiring(app);
+  const pref = h.preferredHr || null;
+  if (pref) delete h.preferredHr;
+  return pref;
+}
+
+/** Companies without HR logins: the chosen person is a panel member who takes HR rounds. */
+async function assignPreferredPanel(app, companyId, pref) {
+  const m = await CompanyUser.findOne({ _id: pref.id, companyId, role: "panel_member", active: true });
+  if (!m) { H.audit(app, "System", "Chosen HR interviewer not available", pref.name || ""); return; }
+  const h = H.ensureHiring(app), id = String(m._id);
+  h.hr = { ...(h.hr || {}), assignedMemberId: id, assignedMemberName: m.name, assignedMemberIds: [id], assignedMemberNames: [m.name], status: (h.hr && h.hr.status) || "pending" };
+  H.audit(app, pref.by || "Interviewer", "HR interviewer chosen", m.name);
+  const c = app.candidateId;
+  await pushInbox([id], { title: "New HR interview", message: `${(c && c.stage1 && c.stage1.fullName) || "A candidate"} is allocated to you for the HR round by ${pref.by || "the technical interviewer"}.` });
+}
+
+/**
  * Called when a candidate enters the HR round. Returns true when HR logins exist and the candidate was handled
  * (assigned, proposed or left unassigned); false when the company has no HR logins (the caller keeps the legacy owner list).
  */
 async function allocateOnEntry(app, companyId, setup, companyName) {
   const users = await hrLogins(companyId);
+  const pref = takePreferred(app);
+  if (pref && pref.kind === "panel") await assignPreferredPanel(app, companyId, pref);
   if (!users.length) return false;
   const h = H.ensureHiring(app);
   const mode = modeOf(setup);
   const load = await hrLoadMap(companyId);
-  const pick = mode === "manual" ? null : pickHrLogin(app.candidateId, users, load);
+  const chosen = pref && pref.kind !== "panel" ? users.find((u) => String(u._id) === String(pref.id)) : null;
+  const useChosen = chosen && !isFull(chosen, load);
+  if (pref && pref.kind !== "panel" && !useChosen) H.audit(app, "System", "Chosen HR not available", `${pref.name || "HR"} - ${chosen ? "at the interview limit" : "login switched off or removed"}; using the usual allocation`);
+  const pick = mode === "manual" || useChosen ? null : pickHrLogin(app.candidateId, users, load);
   h.hr = { ...(h.hr || {}), hrId: "", hrName: "", hrMemberId: "", hrRole: "", status: "pending", allocMode: mode, allocStatus: "unassigned", proposedHrId: "", proposedHrName: "", proposedReason: "" };
-  if (mode === "auto" && pick) {
+  if (useChosen) {
+    assignHr(app, chosen, pref.by || "Interviewer", "chosen by the interviewer");
+    notifyHr(chosen, 1, companyName).catch((e) => logger.warn(`HR notify failed: ${e.message}`));
+  } else if (mode === "auto" && pick) {
     assignHr(app, pick.user, "System", `automatic - ${pick.reason}`);
     notifyHr(pick.user, 1, companyName).catch((e) => logger.warn(`HR notify failed: ${e.message}`));
   } else if (mode === "confirm" && pick) {

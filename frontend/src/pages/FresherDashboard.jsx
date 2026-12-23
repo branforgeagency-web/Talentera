@@ -899,7 +899,7 @@ export default function FresherDashboard({ profile: propProfile, onEditStage }) 
             type="button"
             onClick={() => handleOpenStagesWizard(1)}
             className="btn-open-stages-topbar"
-            title="Open Candidate 7 Stages Verification Wizard"
+            title="Open Candidate Verification Wizard"
           >
             <span className="stages-icon-pulse"><i className="fa-solid fa-bolt" /></span>
             <span>Initial Registration</span>
@@ -998,7 +998,7 @@ export default function FresherDashboard({ profile: propProfile, onEditStage }) 
           <div
             className="sb-stage-wizard-banner"
             onClick={() => handleOpenStagesWizard(1)}
-            title="Click to open Candidate 7 Stages Verification Dashboard"
+            title="Click to open Candidate Verification Dashboard"
           >
             <div className="sb-swb-top">
               <div className="sb-swb-icon-wrap"><i className="fa-solid fa-bolt" /></div>
@@ -1142,7 +1142,7 @@ export default function FresherDashboard({ profile: propProfile, onEditStage }) 
                 type="button"
                 onClick={() => handleOpenStagesWizard(1)}
                 className="btn-open-stages-hero"
-                title="Launch the Candidate 7 Stages Verification Dashboard"
+                title="Launch the Candidate Verification Dashboard"
               >
                 <span><i className="fa-solid fa-bolt" style={{ marginRight: 6 }} />Open Initial Registration</span>
                 <span className="hero-btn-pill">{coreStagesCompleted}/{totalStageCount} Done</span>
@@ -1229,14 +1229,14 @@ export default function FresherDashboard({ profile: propProfile, onEditStage }) 
         <div>
           <div className="page-eyebrow">Verified Profile · Auto-updates when you improve any stage</div>
           <h1 className="page-title">My Profile</h1>
-          <p className="page-sub">Everything companies see about you — pulled live from your 7 verification stages. Click any stage to edit directly in the 7 stages wizard.</p>
+          <p className="page-sub">Everything companies see about you — pulled live from your 6 verification stages and your resume. Click any stage to edit it.</p>
         </div>
         <button
           type="button"
           onClick={() => handleOpenStagesWizard(1)}
           className="btn-open-stages-hero"
           style={{ background: 'var(--grad-navy-dark)', color: '#FFFFFF', border: '1.5px solid var(--gold)', boxShadow: '0 4px 14px rgba(10, 37, 64, 0.3)' }}
-          title="Open Candidate 7 Stages Verification Wizard"
+          title="Open Candidate Verification Wizard"
         >
           <span style={{ color: 'var(--gold-lite)' }}><i className="fa-solid fa-bolt" /></span>
           <span>Open Initial Registration</span>
@@ -1284,7 +1284,7 @@ export default function FresherDashboard({ profile: propProfile, onEditStage }) 
             <><i className="fa-solid fa-shield-halved" style={{ marginRight: 8, color: "var(--red)" }} />Verification Badges</>
             <span className="badge-sec-tag">CORE STAGES</span>
           </div>
-          <div className="badge-sec-sub">These come directly from your 8 verification stages and are what companies check first.</div>
+          <div className="badge-sec-sub">These come directly from your profile and verification stages and are what companies check first.</div>
           <div className="badge-grid">
             {visibleBadgeCriteria.map((b) => (
               <div className={"badge " + (b.earned ? "earned priority" : "locked")} key={b.key}>
@@ -1398,7 +1398,7 @@ export default function FresherDashboard({ profile: propProfile, onEditStage }) 
         <div className="card" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '18px 24px', background: 'var(--grad-hero)', color: '#FFFFFF', borderRadius: '16px', marginTop: '20px', border: '1.5px solid rgba(245, 166, 35, 0.45)', flexWrap: 'wrap', gap: '14px' }}>
           <div>
             <div style={{ fontWeight: 800, fontSize: '15.5px' }}><><i className="fa-solid fa-rocket" style={{ marginRight: 8 }} />Unlock All 8 Verification Badges</></div>
-            <div style={{ fontSize: '12.5px', color: 'rgba(255, 255, 255, 0.85)', marginTop: '4px' }}>Complete or improve your scores in the candidate 7 stages verification dashboard.</div>
+            <div style={{ fontSize: '12.5px', color: 'rgba(255, 255, 255, 0.85)', marginTop: '4px' }}>Complete or improve your scores in your verification stages.</div>
           </div>
           <button
             type="button"
@@ -1411,13 +1411,13 @@ export default function FresherDashboard({ profile: propProfile, onEditStage }) 
       </div>
 
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', margin: '24px 0 14px' }}>
-        <h3 style={{"fontSize":"16px","fontWeight":"800","color":"var(--navy)","margin":0}}>Your 8 Verification Stages</h3>
+        <h3 style={{"fontSize":"16px","fontWeight":"800","color":"var(--navy)","margin":0}}>Your Verification Stages</h3>
         <button
           type="button"
           onClick={() => handleOpenStagesWizard(1)}
           style={{ fontSize: '12.5px', fontWeight: 800, color: 'var(--navy)', background: 'var(--grad-gold-soft)', border: '1px solid var(--gold)', padding: '5px 12px', borderRadius: '8px', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: '5px' }}
         >
-          <span><i className="fa-solid fa-bolt" style={{ marginRight: 6 }} />Launch 7-Stage Wizard</span>
+          <span><i className="fa-solid fa-bolt" style={{ marginRight: 6 }} />Open verification stages</span>
           <span>→</span>
         </button>
       </div>
@@ -1539,10 +1539,10 @@ export default function FresherDashboard({ profile: propProfile, onEditStage }) 
       <div className="stage-detail">
         <div className="stage-detail-head">
           <div className="stage-detail-title">
-            <div className="stage-detail-num">07</div>
+            <div className="stage-detail-num"><i className="fa-solid fa-file-lines" /></div>
             <div><div className="stage-detail-name">Resume Studio · {completedStages.includes(7) ? 'Resume Built & Verified' : 'Not Completed'}</div><div className="stage-detail-tag">0 pts · {completedStages.includes(7) ? 'Built' : 'Pending'}</div></div>
           </div>
-          <div className="stage-detail-actions"><button className="btn-secondary" onClick={() => handleOpenStagesWizard(7)}><><i className="fa-solid fa-file-lines" style={{ marginRight: 6 }} />Open Stage 07 Resume</></button></div>
+          <div className="stage-detail-actions"><button className="btn-secondary" onClick={() => handleOpenStagesWizard(7)}><><i className="fa-solid fa-file-lines" style={{ marginRight: 6 }} />Open Resume</></button></div>
         </div>
         <div className="stage-fields">
           <div className="field"><div className="k">Objective</div><div className="v">{profile?.stage7?.objective ? `${profile.stage7.objective.slice(0, 50)}...` : 'Not set'}</div></div>
@@ -1555,10 +1555,10 @@ export default function FresherDashboard({ profile: propProfile, onEditStage }) 
       <div className="stage-detail">
         <div className="stage-detail-head">
           <div className="stage-detail-title">
-            <div className="stage-detail-num">08</div>
+            <div className="stage-detail-num"><i className="fa-solid fa-briefcase" /></div>
             <div><div className="stage-detail-name">Placement &amp; Hiring · {isProfileLive(profile) ? 'Live For Hiring' : (completedStages.includes(8) ? 'Preferences Configured' : 'Not Completed')}</div><div className="stage-detail-tag">0 pts · {completedStages.includes(8) ? 'Ready' : 'Pending'}</div></div>
           </div>
-          <div className="stage-detail-actions"><button className="btn-secondary" onClick={() => handleOpenStagesWizard(7)}><><i className="fa-solid fa-location-dot" style={{ marginRight: 6 }} />Open Stage 07 · Go Live</></button></div>
+          <div className="stage-detail-actions"><button className="btn-secondary" onClick={() => handleOpenStagesWizard(7)}><><i className="fa-solid fa-location-dot" style={{ marginRight: 6 }} />Open Go Live</></button></div>
         </div>
         <div className="stage-fields">
           <div className="field"><div className="k">Status</div><div className="v">{isProfileLive(profile) ? 'Live For Hiring' : 'Not Live'}</div></div>

@@ -38,7 +38,7 @@ export default function PanelInterviewerPicker({ appId, stage, onChange, label =
   if (denied) return null;
   const full = (m) => m.interviewLimit > 0 && m.assigned >= m.interviewLimit;
   return (
-    <div style={compact ? {} : { background: "#F8FAFC", border: "1px solid #E2E8F0", borderRadius: 10, padding: 12, marginBottom: 14 }}>
+    <div style={compact ? { maxWidth: 190 } : { background: "#F8FAFC", border: "1px solid #E2E8F0", borderRadius: 10, padding: 12, marginBottom: 14 }}>
       {!compact && <div style={{ fontSize: 12, fontWeight: 800, color: "#334155", marginBottom: 8 }}>{label}</div>}
       <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
         {assigned.map((m) => (
@@ -47,8 +47,8 @@ export default function PanelInterviewerPicker({ appId, stage, onChange, label =
             <button type="button" disabled={busy} title={`Remove ${m.name}`} onClick={() => remove(m.id)} style={{ border: 0, background: "transparent", color: "#94A3B8", cursor: "pointer", fontWeight: 800 }}>×</button>
           </span>
         ))}
-        <select value="" disabled={busy || !data} onChange={(e) => add(e.target.value)} style={{ ...inputStyle, padding: "5px 8px", fontSize: 12, minWidth: 190, width: "auto" }}>
-          <option value="">{count ? "+ Add another interviewer…" : "Allocate to panel member…"}</option>
+        <select value="" disabled={busy || !data} onChange={(e) => add(e.target.value)} style={{ ...inputStyle, padding: "6px 8px", fontSize: 12, textOverflow: "ellipsis", ...(compact ? { width: 160 } : { minWidth: 190, maxWidth: "100%" }) }}>
+          <option value="">{compact ? (count ? "+ Add interviewer" : "Choose interviewer") : count ? "+ Add another interviewer…" : "Allocate to panel member…"}</option>
           {eligible.map((m) => <option key={m.id} value={m.id} disabled={full(m)}>{m.name}{m.email ? ` · ${m.email}` : ""} ({m.assigned}/{m.interviewLimit || "no limit"}){full(m) ? " - full" : ""}</option>)}
         </select>
       </div>

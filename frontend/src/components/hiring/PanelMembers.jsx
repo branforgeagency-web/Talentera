@@ -4,6 +4,7 @@ import { useCompanyAuth } from "../../context/CompanyAuthContext.jsx";
 import { Btn, Field, Modal, Pill, inputStyle, fmtDate } from "./hiringUi.jsx";
 import PanelAllocation from "./PanelAllocation.jsx";
 import PanelInterviewerPicker from "./PanelInterviewerPicker.jsx";
+import PanelExcelUpload from "./PanelExcelUpload.jsx";
 import Icon from "../icons/Icon.jsx";
 import "../../styles/companyMain.css";
 
@@ -148,6 +149,7 @@ export default function PanelMembers({ onOpenHiring }) {
     switch (sec) {
       case "register": return (
         <div className="ro-dark" style={{ background: "#fff", color: "#0A1F3D", border: "1px solid #EDE5D4" }}>
+          <PanelExcelUpload onDone={load} />
           <Head title="Register a new interviewer" hint={`${members.length} OF 10 ADDED`} />
           <p style={{ color: "#64748B", fontSize: 13, margin: "0 0 14px" }}>Add the 5-6 interviewers for this company and define what each of them handles. A member can take more than one round.</p>
           <MemberForm value={form} onChange={setForm} isNew />

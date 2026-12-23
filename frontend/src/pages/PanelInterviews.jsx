@@ -8,6 +8,9 @@ import RatingSelect from "../components/hiring/RatingSelect.jsx";
 import PanelAddRound, { blankExtraRound, extraRoundProblem, extraRoundPayload } from "../components/hiring/PanelAddRound.jsx";
 import { ratingGuide } from "../utils/hrRating";
 import { isOverdue, waLink } from "../utils/panelOverdue";
+import JobDescription from "../components/hiring/JobDescription.jsx";
+import HrChoice from "../components/hiring/HrChoice.jsx";
+import JoinRoom, { isDueNow, useJoinPolling } from "../components/hiring/JoinRoom.jsx";
 import { INTERVIEW_TYPES, fmtMinutes, scheduleProblem, typeOfInterview } from "../utils/interviewType";
 import { openProtectedFile } from "../components/hiring/openProtectedFile.js";
 import "../styles/panelDashboard.css";
@@ -108,7 +111,7 @@ function defaultBankFor(it) {
   return "Medical Coding";
 }
 
-function InterviewCard({ it, criteria, checklistQs = [], qaBank = [], questionBankPresets = {}, hrCats = [], hrPass = 60, canAddRound = true, officeAddress = "", reload }) {
+function InterviewCard({ it, criteria, checklistQs = [], qaBank = [], questionBankPresets = {}, hrCats = [], hrPass = 60, canAddRound = true, officeAddress = "", hrChoices = [], hrMode, job, reload }) {
   const fb = it.myFeedback;
   const [open, setOpen] = useState(false);
   const [scores, setScores] = useState(() => Object.fromEntries(criteria.map((c) => [c, fb?.scores?.[c] ?? 5])));
@@ -267,6 +270,7 @@ function InterviewCard({ it, criteria, checklistQs = [], qaBank = [], questionBa
   };
   const [final, setFinal] = useState(!!fb?.recommendFinal);
   const [nextZoom, setNextZoom] = useState("");
+  const [nextHr, setNextHr] = useState(it.chosenHr?.id || "");
   const [extra, setExtra] = useState(blankExtraRound);
   const addingRound = rec === "advance" && extra.on;
   const [msg, setMsg] = useState("");
@@ -313,8 +317,8 @@ function InterviewCard({ it, criteria, checklistQs = [], qaBank = [], questionBa
         recommendation: rec,
         reason,
         recommendFinal: final,
-        ...(it.round === "technical" && rec === "advance" ? { moveToHr: true, ...(nextZoom.trim() ? { nextMeetingLink: nextZoom.trim() } : {}) } : {}),
-        ...(it.round === "custom" && rec === "advance" ? { autoAdvance: true, ...(nextZoom.trim() ? { nextMeetingLink: nextZoom.trim() } : {}) } : {}),
+        ...(it.round === "technical" && rec === "advance" ? { moveToHr: true, nextHrId: nextHr, ...(nextZoom.trim() ? { nextMeetingLink: nextZoom.trim() } : {}) } : {}),
+        ...(it.round === "custom" && rec === "advance" ? { autoAdvance: true, nextHrId: nextHr, ...(nextZoom.trim() ? { nextMeetingLink: nextZoom.trim() } : {}) } : {}),
         ...(it.round === "hr" && advance && rec === "advance" ? { moveToApproval: true } : {}),
         ...(addingRound ? { addRound: extraRoundPayload(extra) } : {}),
       });
@@ -327,7 +331,7 @@ function InterviewCard({ it, criteria, checklistQs = [], qaBank = [], questionBa
           : added
           ? `Feedback saved - extra round "${added.name}" added for this candidate and assigned to ${(added.assignedMemberNames || []).join(", ") || "you"}.`
           : it.round === "technical" && rec === "advance" && nxt && nxt !== "technical"
-          ? `Feedback saved — candidate automatically moved to ${nxt === "hr" ? "HR Round" : nxt === "approval" ? "Final Approval" : "next round"}.`
+          ? `Feedback saved — candidate automatically moved to ${nxt === "hr" ? `HR Round${r.data.hrName ? ` with ${r.data.hrName}` : ""}` : nxt === "approval" ? "Final Approval" : "next round"}.`
           : it.round === "custom" && rec === "advance" && nxt && nxt !== "custom"
             ? `Feedback saved — candidate automatically moved to ${nxt === "hr" ? "HR Round" : nxt === "approval" ? "Final Approval" : "next round"}.`
             : advance && it.round === "hr"
@@ -341,7 +345,7 @@ function InterviewCard({ it, criteria, checklistQs = [], qaBank = [], questionBa
   const moveToHrDirect = async () => {
     setBusy(true); setMsg("");
     try {
-      await companyApi.post(`/company/hiring/panel/${it.id}/move-to-hr`, { reason: reason || fb?.reason, notes, ...(nextZoom.trim() ? { nextMeetingLink: nextZoom.trim() } : {}) });
+      await companyApi.post(`/company/hiring/panel/${it.id}/move-to-hr`, { reason: reason || fb?.reason, notes, ...(nextHr ? { nextHrId: nextHr } : {}), ...(nextZoom.trim() ? { nextMeetingLink: nextZoom.trim() } : {}) });
       setMsg("Moved to HR round. Candidate and Admin dashboard updated.");
       reload();
     } catch (e) { setMsg(e.response?.data?.message || "Could not move candidate to the HR round."); }
@@ -355,10 +359,11 @@ function InterviewCard({ it, criteria, checklistQs = [], qaBank = [], questionBa
           <Avatar name={c.name} />
           <div>
             <div style={{ fontWeight: 800, fontSize: 15 }}>{c.name}</div>
-            <div className="pd-muted">{c.code ? `${c.code}` : ""}{c.code && it.jobTitle ? " · " : ""}{it.jobTitle || ""}{it.durationMin ? ` · ${it.durationMin} min interview` : ""}</div>
+            <div className="pd-muted">{c.code ? `${c.code}` : ""}{it.durationMin ? ` · ${it.durationMin} min interview` : ""}</div>
             <div className="pd-muted">{profileLine(c)}</div>
             <div className="pd-muted">{eduLine(c)}</div>
             {(c.email || c.mobile) && <div className="pd-muted">{[c.email, c.mobile].filter(Boolean).join(" · ")}</div>}
+            <JobDescription title={it.jobTitle} role={job} />
             <ReferrerBadge referral={it.referral} style={{ marginTop: 5 }} />
             {c.hasResume && it.active && <button type="button" className="pd-btn ghost sm" onClick={() => openProtectedFile(companyApi, `/company/hiring/panel/${it.id}/resume`)}>View resume</button>}
           </div>
@@ -369,7 +374,7 @@ function InterviewCard({ it, criteria, checklistQs = [], qaBank = [], questionBa
           {s.scheduledAt && <div>{when(s.scheduledAt)}{s.mode ? ` · ${MODE[s.mode] || s.mode}` : ""}</div>}
           {s.meetingLink ? (
             <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-end", gap: 2 }}>
-              {overdue ? <span className="pd-muted" title="The scheduled time has passed">Scheduled time passed</span> : s.joinOpen ? <a className="pd-link" href={s.meetingLink} target="_blank" rel="noreferrer" onClick={() => companyApi.post(`/company/hiring/panel/${it.id}/join`).catch(() => {})}>Join meeting →</a> : <span className="pd-muted" title="This round is over for this candidate">Meeting closed</span>}
+              {overdue ? <span className="pd-muted" title="The scheduled time has passed">Scheduled time passed</span> : s.joinOpen ? null : <span className="pd-muted" title="This round is over for this candidate">Meeting closed</span>}
               <span style={{ fontSize: 11, color: "#475569", maxWidth: 260, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }} title={s.meetingLink}>{s.meetingLink}</span>
             </div>
           ) : (it.active && !s.office ? <div className="pd-muted">Interview type not set yet</div> : null)}
@@ -428,8 +433,9 @@ function InterviewCard({ it, criteria, checklistQs = [], qaBank = [], questionBa
         {it.active && <button type="button" className="pd-btn ghost sm" onClick={() => setOpen((v) => !v)}>{open ? "Close" : fb ? "Edit feedback" : "Give feedback"}</button>}
         {it.active && it.round === "technical" && fb?.recommendation === "advance" && <button type="button" className="pd-btn gold sm" disabled={busy} onClick={moveToHrDirect}>{busy ? "Moving…" : "Move to HR round →"}</button>}
         {it.active && <button type="button" className="pd-btn ghost sm" onClick={openSchedule}>{linkOpen ? "Hide interview type" : s.meetingLink || s.office ? "Edit interview type" : "+ Set interview type"}</button>}
-        {it.active && !fb && !time?.endedAt && <button type="button" className="pd-btn ghost sm" disabled={timeBusy} onClick={() => timer(time ? "end" : "start")}>{time ? "End interview" : "Start interview"}</button>}
-        {time?.minutes != null ? <span className="pd-muted">Duration: <b>{fmtMinutes(time.minutes)}</b></span> : time && !time.endedAt ? <span className="pd-muted">Started {timeOf(time.startedAt)}</span> : null}
+        {it.active && !fb
+          ? <JoinRoom link={s.joinOpen ? s.meetingLink : ""} mode={s.mode} scheduledAt={s.scheduledAt} candidateJoinedAt={s.candidateJoinedAt} time={time} busy={timeBusy} onJoin={() => timer("join")} onStart={() => timer("start")} onEnd={() => timer("end")} />
+          : time?.minutes != null ? <span className="pd-muted">Duration: <b>{fmtMinutes(time.minutes)}</b></span> : null}
         {!it.active && <span className="pd-muted">Round closed by admin</span>}
       </div>
       {linkMsg && <div className={`pd-msg ${linkMsg.includes("interview saved") ? "ok" : "bad"}`} style={{ marginTop: 8 }}>{linkMsg}</div>}
@@ -577,6 +583,7 @@ function InterviewCard({ it, criteria, checklistQs = [], qaBank = [], questionBa
               <input className="pd-input" value={nextZoom} onChange={(e) => setNextZoom(e.target.value)} placeholder="https://us04web.zoom.us/j/... (or leave blank to share later)" />
             </>
           )}
+          {rec === "advance" && it.round !== "hr" && it.canChooseHr && <HrChoice list={hrChoices} mode={hrMode} value={nextHr} onChange={setNextHr} />}
           {rec === "advance" && <label style={{ display: "block", marginTop: 10, fontSize: 13 }}><input type="checkbox" checked={final} onChange={(e) => setFinal(e.target.checked)} /> Also recommend this candidate for final selection</label>}
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 14 }}>
             <button type="button" className="pd-btn gold" disabled={busy || !rec || !scoreReady} onClick={() => save(false)}>
@@ -737,6 +744,8 @@ export default function PanelInterviews() {
   };
 
   const items = data?.items || [];
+  // While an interview is due, "Candidate joined" appears without refreshing the page
+  useJoinPolling(items.some((i) => i.active && i.schedule.joinOpen && isDueNow(i.schedule.scheduledAt)), load);
   const crit = data?.criteria || [];
   const cut = data?.cutoffs || {};
   const examCut = cut.exam ?? 65;
@@ -767,11 +776,8 @@ export default function PanelInterviews() {
   const progress = counts.assigned ? Math.round((counts.done / counts.assigned) * 100) : 0;
     const key = (i) => i.id + i.round;
   const noneYet = <Empty title="No candidates allocated yet">Your admin will allocate interviews to you. You will get an email and a notification as soon as that happens.</Empty>;
-  const startInterview = async (i) => {
-    try { await companyApi.post(`/company/hiring/panel/${i.id}/start`); load(); } catch (e) { setErr(e.response?.data?.message || "Could not start the interview."); return; }
-    goTab(i.round);
-  };
-  const cards = (list) => (list.length ? list.map((it) => <InterviewCard key={key(it)} it={it} criteria={crit} checklistQs={data?.checklistQuestions || []} qaBank={data?.qaQuestions || []} questionBankPresets={data?.questionBankPresets || {}} hrCats={data?.hrCategories || []} hrPass={data?.hrPassMark || 60} canAddRound={data?.canAddRounds !== false} officeAddress={data?.officeAddress || ""} reload={load} />) : noneYet);
+  const joinRoom = (i, action = "join") => companyApi.post(`/company/hiring/panel/${i.id}/${action}`).then(load).catch((e) => setErr(e.response?.data?.message || "Could not save the interview time."));
+  const cards = (list) => (list.length ? list.map((it) => <InterviewCard key={key(it)} it={it} criteria={crit} checklistQs={data?.checklistQuestions || []} qaBank={data?.qaQuestions || []} questionBankPresets={data?.questionBankPresets || {}} hrCats={data?.hrCategories || []} hrPass={data?.hrPassMark || 60} canAddRound={data?.canAddRounds !== false} officeAddress={data?.officeAddress || ""} hrChoices={data?.hrChoices || []} hrMode={data?.hrAllocMode} job={data?.jobs?.[it.jobId]} reload={load} />) : noneYet);
   const feedbacks = items.flatMap((i) => (i.allFeedback || []).map((f) => ({ ...f, name: i.candidate.name, id: i.id })));
   const shortlist = items.filter((i) => (i.allFeedback || []).some((f) => f.final) || ["approval", "offered"].includes(i.stage));
   const upcoming = items.filter((i) => i.active && i.schedule.scheduledAt).sort((a, b) => String(a.schedule.scheduledAt).localeCompare(String(b.schedule.scheduledAt))).slice(0, 5);
@@ -900,6 +906,7 @@ export default function PanelInterviews() {
                     <div className="pd-name">{i.candidate.name}</div>
                     <div className="pd-muted">{profileLine(i.candidate) || "—"}</div>
                     <div className="pd-muted">{eduLine(i.candidate)}</div>
+                    <JobDescription title={i.jobTitle} role={data?.jobs?.[i.jobId]} />
                     <ReferrerBadge referral={i.referral} style={{ marginTop: 5 }} />
                   </div>
                   <RoundPill r={i.round} name={i.roundName} />
@@ -916,7 +923,7 @@ export default function PanelInterviews() {
                   {i.active && <span className={`pd-pill ${i.interviewStatus === "Completed" ? "selected" : "pending"}`}>{i.interviewStatus}</span>}
                   {!i.active && i.stage !== "rejected" ? <span className="pd-muted">moved on</span>
                     : i.active && i.interviewStatus !== "Completed"
-                      ? <button type="button" className="pd-btn gold sm" onClick={() => startInterview(i)}>{i.interviewStatus === "In Progress" ? "Continue interview" : "Start interview"}</button>
+                      ? <button type="button" className="pd-btn gold sm" onClick={() => goTab(i.round)}>{i.interviewStatus === "In Progress" ? "Continue interview" : "Open interview"}</button>
                       : <button type="button" className="pd-btn ghost sm" onClick={() => goTab(i.round)}>Open round →</button>}
                 </div>
               </div>
@@ -945,7 +952,10 @@ export default function PanelInterviews() {
                           </div>
                         )}
                       </div>
-                      {i.schedule.meetingLink ? (isOverdue(i) ? <span className="pd-muted">Scheduled time passed - open the card to reschedule or contact the candidate</span> : i.schedule.joinOpen ? <a className="pd-link" href={i.schedule.meetingLink} target="_blank" rel="noreferrer" onClick={() => companyApi.post(`/company/hiring/panel/${i.id}/join`).catch(() => {})}>Join meeting →</a> : <span className="pd-muted" title="This round is over for this candidate">Meeting closed</span>) : <span className="pd-muted">{i.schedule.office ? ` ${i.schedule.office}` : "—"}</span>}
+                      {!i.schedule.meetingLink ? <span className="pd-muted">{i.schedule.office ? ` ${i.schedule.office}` : "—"}</span>
+                        : !i.schedule.joinOpen ? <span className="pd-muted" title="This round is over for this candidate">Meeting closed</span>
+                          : isOverdue(i) && !i.schedule.candidateJoinedAt ? <span className="pd-muted">Scheduled time passed - open the card to reschedule or contact the candidate</span>
+                            : <JoinRoom link={i.schedule.meetingLink} mode={i.schedule.mode} scheduledAt={i.schedule.scheduledAt} candidateJoinedAt={i.schedule.candidateJoinedAt} time={i.myTime} onJoin={() => { joinRoom(i); }} onEnd={() => window.confirm(`End the interview with ${i.candidate.name}? This records its duration.`) && joinRoom(i, "end")} />}
                     </div>
                   </div>
                 ))}

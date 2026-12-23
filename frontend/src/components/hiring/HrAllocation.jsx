@@ -116,12 +116,12 @@ export function HrOwnerCell({ app, logins, toast, reload, locked }) {
     setBusy(false);
   };
   return (
-    <div style={{ display: "grid", gap: 4 }}>
+    <div style={{ display: "grid", gap: 6, justifyItems: "start" }}>
       {h.hrId ? <span style={{ fontWeight: 700 }}>{h.hrName}</span>
         : proposed ? <Pill bg="#DBEAFE" color="#1D4ED8">Suggested: {h.proposedHrName}</Pill>
         : <Pill bg="#FEF3C7" color="#92400E">Unassigned</Pill>}
       {logins.length > 0 && !locked && (
-        <select disabled={busy} value="" onChange={(e) => choose(e.target.value)} style={{ ...inputStyle, padding: "4px 6px", fontSize: 11.5, maxWidth: 190 }}>
+        <select disabled={busy} value="" onChange={(e) => choose(e.target.value)} style={{ ...inputStyle, padding: "6px 8px", fontSize: 12, width: 145, textOverflow: "ellipsis" }}>
           <option value="">{h.hrId ? "Change HR" : proposed ? `Confirm ${h.proposedHrName} or choose` : "Choose HR"}</option>
           {logins.map((l) => <option key={l.id} value={l.id}>{l.name}{l.city ? ` · ${l.city}` : ""} ({l.load}{l.limit ? `/${l.limit}` : ""})</option>)}
         </select>

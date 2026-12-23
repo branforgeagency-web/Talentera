@@ -21,9 +21,9 @@ describe("landing pages", () => {
     expect(html).not.toMatch(EMOJI);
   });
 
-  it("candidates page shows the 7 stages, hubs, FAQ and register links", () => {
+  it("candidates page shows the 6 stages, hubs, FAQ and register links", () => {
     const html = render(<ForCandidates />, "/candidates");
-    for (const t of ["on one dashboard.", "Inside your candidate dashboard", "Career Readiness", "Aadhaar Identity Verified", "Fresher dashboard", "Identity Verification", "ATS Resume Score", "342 companies. 14 states.", "Does getting verified guarantee me a job?", 'href="/register"', 'href="/login"']) expect(html).toContain(t);
+    for (const t of ["on one dashboard.", "Inside your candidate dashboard", "Career Readiness", "Aadhaar Identity Verified", "Fresher dashboard", "Identity Verification", "6 stages. 100 verification points.", "342 companies. 14 states.", "Does getting verified guarantee me a job?", 'href="/register"', 'href="/login"']) expect(html).toContain(t);
     expect(html).not.toMatch(EMOJI);
   });
 
