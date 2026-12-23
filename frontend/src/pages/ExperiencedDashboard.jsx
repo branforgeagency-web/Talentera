@@ -367,32 +367,22 @@ export default function ExperiencedDashboard({ profile: propProfile, onEditStage
     profile: <><circle cx="12" cy="8" r="4" /><path d="M4 21c0-4.4 3.6-8 8-8s8 3.6 8 8" /></>,
     documents: <><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" /></>,
     resumes: <><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z" /><path d="M14 3v5h5" /><path d="M9 13h6M9 17h6" /></>,
+    companydetails: <><path d="M3 21V7a2 2 0 0 1 2-2h6v16" /><path d="M11 11h8a2 2 0 0 1 2 2v8" /><path d="M2 21h20" /><path d="M6 9h2M6 13h2M14 15h3" /></>,
+    academydirectory: <><path d="M22 10v6M2 10l10-5 10 5-10 5z" /><path d="M6 12v5c3 3 9 3 12 0v-5" /></>,
+    ceuwebinars: <><rect x="2" y="4" width="20" height="14" rx="2" /><path d="M8 21h8M12 18v3" /><polygon points="10 8 15 11 10 14 10 8" /></>,
     companies: <><path d="M4 21V5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v16" /><path d="M16 9h2a2 2 0 0 1 2 2v10" /><path d="M2 21h20" /><path d="M8 7h4M8 11h4M8 15h4" /></>,
     applications: <><rect x="5" y="4" width="14" height="17" rx="2" /><path d="M9 4V3h6v1" /><path d="M9 11l2 2 4-4" /><path d="M9 17h6" /></>,
     invites: <><rect x="3" y="5" width="18" height="14" rx="2" /><path d="M3 7l9 6 9-6" /></>,
     feedback: <><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z" /><path d="M8.5 11h7M8.5 14.5h4" /></>,
   };
   const renderSubTabs = (items) => (
-    <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', marginBottom: '18px', borderBottom: '1px solid rgba(15,23,42,0.08)', paddingBottom: '12px' }}>
+    <div className="cd-subtabs">
       {items.map(([key, label]) => (
         <button
           key={key}
           type="button"
           onClick={() => setActiveTab(key)}
-          style={{
-            display: 'inline-flex',
-            alignItems: 'center',
-            gap: '7px',
-            padding: '8px 16px',
-            borderRadius: '999px',
-            fontSize: '13px',
-            fontWeight: 700,
-            cursor: 'pointer',
-            border: activeTab === key ? '1px solid var(--gold)' : '1px solid rgba(15,23,42,0.12)',
-            background: activeTab === key ? 'var(--grad-gold)' : 'var(--white)',
-            color: 'var(--navy-deep)',
-            boxShadow: activeTab === key ? '0 3px 10px rgba(245,166,35,0.3)' : 'none',
-          }}
+          className={`cd-subtab${activeTab === key ? ' active' : ''}`}
         >
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{SUBTAB_ICONS[key]}</svg>
           {label}
@@ -402,7 +392,6 @@ export default function ExperiencedDashboard({ profile: propProfile, onEditStage
               Upload docs
             </span>
           )}
-          <style>{'@keyframes docPulse { 0%,100% { box-shadow: 0 0 0 0 rgba(245,158,11,.5); } 50% { box-shadow: 0 0 0 6px rgba(245,158,11,0); } }'}</style>
         </button>
       ))}
     </div>
@@ -1262,7 +1251,7 @@ export default function ExperiencedDashboard({ profile: propProfile, onEditStage
 
       <div className="sec">
         <div className="sec-head"><div className="sec-title"><div className="mod-ico"><i className="fa-solid fa-bullseye" /></div>Priority Actions</div></div>
-        <div className="card" style={{"background":"linear-gradient(135deg,var(--gold-pale),#FFF9E0)","borderColor":"var(--gold)"}}>
+        <div className="card cd-priority-card">
           {(hiredApplications.length > 0 || pendingInvites.length > 0 || stagesLeft > 0 || profileScore < 100) ? (
           <div style={{"display":"grid","gridTemplateColumns":"1fr 1fr 1fr","gap":"12px"}}>
             {hiredApplications.length > 0 ? (

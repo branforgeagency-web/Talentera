@@ -4,6 +4,7 @@ const Company = require("../models/Company");
 const CompanyUser = require("../models/CompanyUser");
 const { requireCompanyAuth, requireCompanyHead } = require("../middleware/auth");
 const { sendTransactionalEmail, wrapEmailTemplate } = require("../utils/email");
+const K = require("../utils/emailKit");
 const { sendTransactionalSms } = require("../utils/sms");
 const logger = require("../utils/logger");
 const { releasePendingInterviews } = require("../utils/panelRelease");
@@ -25,6 +26,14 @@ const ROLE_NAMES = {
   panel_member: "Interview Panel Member",
   hr_member: "HR Executive",
 };
+// Shown in the welcome email: what each role can do (same rules as middleware/auth.js and utils/companyAccess.js)
+const ROLE_INTRO = {
+  branch_admin: ["Post jobs and manage applicants.", "Allocate candidates to interviewers.", "Approve the final selection and offers."],
+  recruiter: ["Post jobs and shortlist applicants.", "Send assessments and schedule interviews."],
+  viewer: ["View jobs, applicants and hiring progress. This login cannot make changes."],
+  panel_member: ["See the candidates and job descriptions allocated to you.", "Schedule and conduct interviews.", "Submit scores, feedback and your recommendation."],
+  hr_member: ["See the candidates allocated to you for the HR round.", "Schedule the interview and fill in the HR scorecard.", "Prepare the offer and send it after approval."],
+};
 const emailRe = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 const APP_URL = require("../utils/appUrl").appUrl();
@@ -41,37 +50,18 @@ async function dispatchTeamCredentials({ name, email, mobile, password, branch, 
   // 1. Transactional Email via Brevo
   let emailSent = false;
   const emailHtml = wrapEmailTemplate(
-    `Welcome to ${companyTitle} on Talentera`,
-    `
-      <p style="color: #475569; font-size: 15px; line-height: 1.5; margin-top: 0;">
-        Hello <strong>${name}</strong>,
-      </p>
-      <p style="color: #475569; font-size: 14px; line-height: 1.5;">
-        You have been added as a <strong>${roleLabel}</strong> for <strong>${companyTitle}</strong> (${branch} branch) on the Talentera Hiring Portal.
-      </p>
-      <div style="background-color: #F8FAFC; border: 1px solid #E2E8F0; border-radius: 8px; padding: 16px 20px; margin: 18px 0;">
-        <p style="margin: 0 0 8px; font-size: 13.5px; color: #0F172A;"><strong>Company:</strong> ${companyTitle}</p>
-        <p style="margin: 0 0 8px; font-size: 13.5px; color: #0F172A;"><strong>Branch:</strong> ${branch}</p>
-        <p style="margin: 0 0 8px; font-size: 13.5px; color: #0F172A;"><strong>Role:</strong> ${roleLabel}</p>
-        ${designation ? `<p style="margin: 0 0 8px; font-size: 13.5px; color: #0F172A;"><strong>Designation:</strong> ${designation}</p>` : ""}
-        <p style="margin: 0 0 8px; font-size: 13.5px; color: #0F172A;"><strong>Login Email:</strong> <code style="background: #E2E8F0; padding: 2px 6px; border-radius: 4px; font-size: 13px;">${email}</code></p>
-        <p style="margin: 0 0 8px; font-size: 13.5px; color: #0F172A;"><strong>Temporary Password:</strong> <code style="background: #E2E8F0; padding: 2px 6px; border-radius: 4px; font-weight: bold; color: #0A1F3D; font-size: 13px;">${password}</code></p>
-        <p style="margin: 0; font-size: 13.5px; color: #0F172A;"><strong>Portal URL:</strong> <a href="${COMPANY_LOGIN_URL}" style="color: #1D4ED8; word-break: break-all;">${COMPANY_LOGIN_URL}</a></p>
-      </div>
-      <p style="margin: 22px 0 16px; text-align: center;">
-        <a href="${COMPANY_LOGIN_URL}" style="display: inline-block; background-color: #0A1F3D; color: #ffffff; padding: 12px 24px; font-weight: 700; font-size: 14px; text-decoration: none; border-radius: 8px;">Log In to Company Portal &rarr;</a>
-      </p>
-      <p style="color: #64748B; font-size: 12px; line-height: 1.5; margin-bottom: 0;">
-        For security, we recommend changing your password after your first login.
-      </p>
-    `
+    `Welcome to ${K.esc(companyTitle)} on Talentera`,
+    `${K.hello(name, "Team member")}${K.para(`<strong>${K.esc(companyTitle)}</strong> has added you to its hiring team on Talentera as <strong>${K.esc(roleLabel)}</strong>. Your login is ready.`)}${K.details("Your login details", [
+      ["Company", companyTitle], ["Branch", branch], ["Role", roleLabel], ["Designation", designation], ["Login email", email], ["Temporary password", K.mono(password)], ["Login page", COMPANY_LOGIN_URL],
+    ])}${ROLE_INTRO[role] ? K.steps("What you can do", ROLE_INTRO[role], { ordered: false }) : ""}${K.steps("Keep your account safe", ["Change this password after your first login.", "Do not share your login details with anyone, including colleagues."], { ordered: false })}`,
+    { cta: { label: "Log in to Talentera", url: COMPANY_LOGIN_URL }, preheader: `${companyTitle} has added you as ${roleLabel}` }
   );
 
   try {
     const mail = await sendTransactionalEmail({
       to: email,
       toName: name,
-      subject: `Your ${companyTitle} Talentera Portal Login Credentials`,
+      subject: `Your Talentera login details - ${companyTitle}`,
       html: emailHtml,
     });
     emailSent = Boolean(mail && mail.sent);
@@ -99,30 +89,18 @@ async function dispatchPasswordReset({ name, email, mobile, newPassword, branch,
   const companyTitle = companyName || "Company";
 
   const emailHtml = wrapEmailTemplate(
-    `Your ${companyTitle} Login Password Has Been Reset`,
-    `
-      <p style="color: #475569; font-size: 15px; line-height: 1.5; margin-top: 0;">
-        Hello <strong>${name}</strong>,
-      </p>
-      <p style="color: #475569; font-size: 14px; line-height: 1.5;">
-        Your password for the <strong>${companyTitle}</strong> (${branch} branch) Talentera Hiring Portal has been updated by the administrator.
-      </p>
-      <div style="background-color: #F8FAFC; border: 1px solid #E2E8F0; border-radius: 8px; padding: 16px 20px; margin: 18px 0;">
-        <p style="margin: 0 0 8px; font-size: 13.5px; color: #0F172A;"><strong>Login Email:</strong> <code style="background: #E2E8F0; padding: 2px 6px; border-radius: 4px; font-size: 13px;">${email}</code></p>
-        <p style="margin: 0 0 8px; font-size: 13.5px; color: #0F172A;"><strong>New Password:</strong> <code style="background: #E2E8F0; padding: 2px 6px; border-radius: 4px; font-weight: bold; color: #0A1F3D; font-size: 13px;">${newPassword}</code></p>
-        <p style="margin: 0; font-size: 13.5px; color: #0F172A;"><strong>Portal URL:</strong> <a href="${COMPANY_LOGIN_URL}" style="color: #1D4ED8; word-break: break-all;">${COMPANY_LOGIN_URL}</a></p>
-      </div>
-      <p style="margin: 22px 0 16px; text-align: center;">
-        <a href="${COMPANY_LOGIN_URL}" style="display: inline-block; background-color: #0A1F3D; color: #ffffff; padding: 12px 24px; font-weight: 700; font-size: 14px; text-decoration: none; border-radius: 8px;">Log In to Company Portal &rarr;</a>
-      </p>
-    `
+    "Your password has been changed",
+    `${K.hello(name, "Team member")}${K.para(`Your company administrator has set a new password for your <strong>${K.esc(companyTitle)}</strong> login on Talentera. Your earlier password will not work any more.`)}${K.details("Your new login details", [
+      ["Company", companyTitle], ["Branch", branch], ["Login email", email], ["New password", K.mono(newPassword)], ["Login page", COMPANY_LOGIN_URL],
+    ])}${K.note("If you did not expect this change, please contact your company administrator.", "warn")}${K.steps("Keep your account safe", ["Change this password after you log in.", "Do not share your login details with anyone, including colleagues."], { ordered: false })}`,
+    { cta: { label: "Log in to Talentera", url: COMPANY_LOGIN_URL }, preheader: "Your administrator has set a new password" }
   );
 
   try {
     await sendTransactionalEmail({
       to: email,
       toName: name,
-      subject: `Your ${companyTitle} Talentera Portal Password Has Been Updated`,
+      subject: `Your Talentera password has been changed - ${companyTitle}`,
       html: emailHtml,
     });
   } catch (err) {

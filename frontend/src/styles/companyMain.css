@@ -1,5 +1,5 @@
 /* Company main dashboard — same navy / gold / cream theme as the registration dashboard */
-.cm-shell{display:flex;height:100vh;overflow:hidden;background:radial-gradient(1200px 500px at 85% -10%,rgba(229,168,46,.10),transparent 60%),#FAF7F2;font-family:var(--font-body,"Manrope",sans-serif);color:#0A1F3D}
+.cm-shell{display:flex;height:100vh;overflow:hidden;background-color:#F8F8F8;background-image:url("/candidate-dashboard-bg.jpg");background-size:640px auto;background-repeat:repeat;background-position:center top;font-family:var(--font-body,"Manrope",sans-serif);color:#0A1F3D}
 .cm-side{width:262px;flex:0 0 262px;margin:14px 0 14px 14px;height:calc(100vh - 28px);overflow-y:auto;display:flex;flex-direction:column;padding:20px 14px 16px;border-radius:20px;color:#fff;position:relative;
   background:linear-gradient(165deg,#06152a 0%,#0a1f3d 58%,#15294a 100%);box-shadow:0 18px 40px -18px rgba(10,31,61,.55)}
 .cm-side::before{content:"";position:absolute;inset:0;border-radius:20px;pointer-events:none;opacity:.5;background:radial-gradient(260px 200px at 0% 100%,rgba(229,168,46,.22),transparent 70%),linear-gradient(rgba(255,255,255,.035) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,.035) 1px,transparent 1px);background-size:auto,26px 26px,26px 26px}

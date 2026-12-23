@@ -100,6 +100,7 @@ async function jobDescriptionMap(companyId, jobIds) {
   } catch (err) { logger.warn(`Job descriptions skipped: ${err.message}`); }
   return out;
 }
+const K = require("../utils/emailKit");
 const { eduDocsForCompany, eduDocsOf, eduUnlocked } = require("../utils/educationDocs");
 
 const router = express.Router();
@@ -158,7 +159,11 @@ async function notifyMember(member, count, company) {
   if (!member.email || !count) return;
   sendTransactionalEmail({
     to: member.email, toName: member.name, subject: `${count} candidate${count === 1 ? "" : "s"} allocated to you for interview`,
-    html: wrapEmailTemplate("New interviews allocated", `<p>Hi ${member.name},</p><p>${company?.companyName || "Your company"} has allocated <strong>${count}</strong> candidate${count === 1 ? "" : "s"} to you. Sign in to Talentera and open <strong>My Interviews</strong> to see them and submit your feedback.</p>`, { cta: { label: "Open My Interviews", url: `${appUrl()}/companies/register?tab=login` } }),
+    html: wrapEmailTemplate("New interviews allocated", `${K.hello(member.name, "Interviewer")}${K.para(`<strong>${K.esc(company?.companyName || "Your company")}</strong> has allocated new interviews to you.`)}${K.details("Allocation details", [["Company", company?.companyName], ["Candidates allocated", String(count)], ["Your login email", member.email]])}${K.steps("What to do", [
+      "Sign in and open <strong>My Candidates</strong> to see each profile and job description.",
+      "Set the interview type, date and time, and add the meeting link. The candidate is informed automatically.",
+      "Submit your scores and recommendation after the interview.",
+    ])}`, { preheader: `${count} candidate${count === 1 ? "" : "s"} waiting for your interview`, cta: { label: "Open My Candidates", url: `${appUrl()}/companies/register?tab=login` } }),
   }).catch((e) => logger.warn(`Panel member email failed: ${e.message}`));
 }
 
@@ -530,7 +535,6 @@ router.put("/panel/:id/meeting-link", requireCompanyAuth, panelOnly, async (req,
     const email = app.candidateId && app.candidateId.email;
     const name = app.candidateId && app.candidateId.stage1 && app.candidateId.stage1.fullName;
     const whenText = finalWhen ? new Date(finalWhen).toLocaleString("en-IN", { timeZone: "Asia/Kolkata", dateStyle: "medium", timeStyle: "short" }) : "";
-    const esc = (v) => String(v || "").replace(/</g, "&lt;");
     await H.notifyCandidate(app, {
       title: `${roundLabel} meeting link - ${companyName}`,
       message: `Your ${roundLabel.toLowerCase()} meeting link with ${companyName}${whenText ? ` (${whenText})` : ""} is ready: ${link}`,
@@ -538,7 +542,7 @@ router.put("/panel/:id/meeting-link", requireCompanyAuth, panelOnly, async (req,
       companyName,
       email,
       name,
-      emailHtml: `<p style="color:#475569;font-size:15px;line-height:1.5;">Hi ${esc(name || "there")},</p><p style="color:#475569;font-size:15px;line-height:1.5;">Your interviewer (<strong>${esc(by)}</strong>) has shared the meeting link for your <strong>${esc(roundLabel)}</strong> with <strong>${esc(companyName)}</strong>.</p><p style="margin:12px 0;">${whenText ? `<strong>Date &amp; time:</strong> ${esc(whenText)}<br/>` : ""}<strong>Meeting link:</strong> <a href="${esc(link)}">${esc(link)}</a></p><p style="color:#475569;font-size:13px;">You can also tap <strong>Join video interview</strong> under Hiring Rounds in your Talentera dashboard.</p>`,
+      emailHtml: (ctx) => interviewEmailHtml({ name, round, roundLabel, companyName, whenText, link, interviewer: by, company: ctx.companyInfo, role: ctx.role, intro: `The meeting link for your <strong>${K.esc(roundLabel)}</strong> with <strong>${K.esc(companyName)}</strong> is ready. Please find the details below.` }),
     });
 
     res.json({ meetingLink: link, scheduledAt: finalWhen });
@@ -693,7 +697,6 @@ router.post("/panel/:id/reschedule", requireCompanyAuth, panelOnly, async (req, 
     const companyName = (company && company.companyName) || "employer";
     const candName = (app.candidateId && app.candidateId.stage1 && app.candidateId.stage1.fullName) || (app.candidateId && app.candidateId.email) || "Candidate";
     const whenText = H.formatIst ? H.formatIst(whenIso, { dateStyle: "medium", timeStyle: "short" }) : whenIso;
-    const esc = (v) => String(v || "").replace(/</g, "&lt;");
     const link = r.meetingLink || (r.interview && r.interview.meetingLink) || app.interviewMeetingLink || "";
     const place = (r.mode || (r.interview && r.interview.mode)) === "offline" ? r.office || (r.interview && (r.interview.office || r.interview.location)) || "" : "";
     try {
@@ -704,7 +707,7 @@ router.post("/panel/:id/reschedule", requireCompanyAuth, panelOnly, async (req, 
         companyName,
         email: app.candidateId && app.candidateId.email,
         name: app.candidateId && app.candidateId.stage1 && app.candidateId.stage1.fullName,
-        emailHtml: `<p style="color:#475569;font-size:15px;line-height:1.5;">Hi ${esc(candName)},</p><p style="color:#475569;font-size:15px;line-height:1.5;">Your <strong>${esc(roundLabel)}</strong> with <strong>${esc(companyName)}</strong> could not take place at the earlier time and has been rescheduled to <strong>${esc(whenText)}</strong>.${place ? ` Address: <strong>${esc(place)}</strong>` : link ? ` Meeting link: <a href="${esc(link)}">${esc(link)}</a>` : ""}</p>`,
+        emailHtml: (ctx) => interviewEmailHtml({ name: candName, round, roundLabel, companyName, whenText, walkIn: Boolean(place), address: place, link, code: place && round === "technical" ? r.checkinToken : "", company: ctx.companyInfo, role: ctx.role, intro: `Your <strong>${K.esc(roundLabel)}</strong> with <strong>${K.esc(companyName)}</strong> could not take place at the earlier time. It has been moved to a new slot. We are sorry for the inconvenience.` }),
       });
     } catch (e) { logger.warn(`Panel reschedule candidate notice failed: ${e.message}`); }
     try {
@@ -963,7 +966,6 @@ async function enterNextStageFromPanel({ app, setup, companyId, afterKey, reason
     const name = app.candidateId && app.candidateId.stage1 && app.candidateId.stage1.fullName;
     const nextLabel = nxt === "approval" ? "final approval" : nxt === "hr" ? "HR round" : ((h.custom && h.custom.name) || "next round");
     const linkSuffix = nextMeetingLink && nxt !== "approval" ? ` Meeting link: ${nextMeetingLink}` : "";
-    const esc = (v) => String(v || "").replace(/</g, "&lt;");
     await H.notifyCandidate(app, {
       title: `${roundTitle} complete - ${companyName}`,
       message: nxt === "approval" ? `You cleared the ${roundTitle.toLowerCase()}. Your profile is now with management for final approval.` : `You have moved to the ${nextLabel}.${linkSuffix || " We'll share the details shortly."}`,
@@ -971,7 +973,7 @@ async function enterNextStageFromPanel({ app, setup, companyId, afterKey, reason
       email,
       name,
       ...(nextMeetingLink && nxt !== "approval" ? {
-        emailHtml: `<p style="color:#475569;font-size:15px;line-height:1.5;">Hi ${esc(name || "there")},</p><p style="color:#475569;font-size:15px;line-height:1.5;">You cleared the <strong>${esc(roundTitle.toLowerCase())}</strong> with <strong>${esc(companyName)}</strong> and moved to the <strong>${esc(nextLabel)}</strong>.</p><p style="margin:12px 0;"><strong>Meeting link:</strong> <a href="${esc(nextMeetingLink)}">${esc(nextMeetingLink)}</a></p>`,
+        emailHtml: (ctx) => interviewEmailHtml({ name, round: nxt === "hr" ? "hr" : "custom", roundLabel: nextLabel, companyName, link: nextMeetingLink, company: ctx.companyInfo, role: ctx.role, intro: `<strong>Congratulations!</strong> You have cleared the <strong>${K.esc(roundTitle.toLowerCase())}</strong> with <strong>${K.esc(companyName)}</strong> and moved to the <strong>${K.esc(nextLabel)}</strong>.` }),
       } : {}),
     });
   } catch (_) { /* notification failure shouldn't block progression */ }
@@ -1104,6 +1106,7 @@ async function startAdhocRound({ app, companyId, afterKey, reason, actorUser, ro
         ? `You cleared the ${roundTitle.toLowerCase()}. A ${def.name.toLowerCase()} (${schedule.modeLabel}) is next, on ${whenText}.${schedule.meetingLink ? ` Meeting link: ${schedule.meetingLink}` : ""}`
         : `You cleared the ${roundTitle.toLowerCase()}. A ${def.name.toLowerCase()} is next - we'll share the details shortly.`,
       type: schedule ? "interview_scheduled" : undefined,
+      ...(schedule ? { emailHtml: (ctx) => interviewEmailHtml({ name: app.candidateId?.stage1?.fullName, round: "custom", roundLabel: def.name, companyName, whenText, walkIn: schedule.mode === "offline", phoneCall: schedule.mode === "phone", phone: schedule.phone, address: schedule.location, link: schedule.meetingLink, durationMin: def.durationMin, instructions: def.description, company: ctx.companyInfo, role: ctx.role, intro: `<strong>Congratulations!</strong> You have cleared the <strong>${K.esc(roundTitle.toLowerCase())}</strong> with <strong>${K.esc(companyName)}</strong>. The next step is the <strong>${K.esc(def.name)}</strong>.` }) } : {}),
       companyName, email: app.candidateId && app.candidateId.email, name: app.candidateId && app.candidateId.stage1 && app.candidateId.stage1.fullName,
     });
   } catch (_) { /* notification failure shouldn't block progression */ }
@@ -1307,7 +1310,6 @@ async function attachTechnicalZoomFromPanel({ app, companyId, link, whenIso, by 
     const email = app.candidateId && app.candidateId.email;
     const name = app.candidateId && app.candidateId.stage1 && app.candidateId.stage1.fullName;
     const whenText = whenIso ? new Date(whenIso).toLocaleString("en-IN", { timeZone: "Asia/Kolkata", dateStyle: "medium", timeStyle: "short" }) : "";
-    const esc = (v) => String(v || "").replace(/</g, "&lt;");
     await H.notifyCandidate(app, {
       title: `Moved to Technical round & meeting link - ${companyName}`,
       message: `You have moved to the Technical round with ${companyName}${whenText ? ` (${whenText})` : ""}. Zoom / meeting link: ${link}`,
@@ -1315,7 +1317,7 @@ async function attachTechnicalZoomFromPanel({ app, companyId, link, whenIso, by 
       companyName,
       email,
       name,
-      emailHtml: `<p style="color:#475569;font-size:15px;line-height:1.5;">Hi ${esc(name || "there")},</p><p style="color:#475569;font-size:15px;line-height:1.5;">You have moved to the <strong>Technical round</strong> with <strong>${esc(companyName)}</strong>.</p><p style="margin:12px 0;">${whenText ? `<strong>Date &amp; time:</strong> ${esc(whenText)}<br/>` : ""}<strong>Zoom / meeting link:</strong> <a href="${esc(link)}">${esc(link)}</a></p>`,
+      emailHtml: (ctx) => interviewEmailHtml({ name, round: "technical", roundLabel: "Technical round", companyName, whenText, link, company: ctx.companyInfo, role: ctx.role, intro: `<strong>Congratulations!</strong> You have moved to the <strong>Technical round</strong> with <strong>${K.esc(companyName)}</strong>. Please find the details below.` }),
     });
   } catch (_) { /* best-effort candidate notice */ }
 }

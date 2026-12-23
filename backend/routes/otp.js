@@ -1,6 +1,7 @@
 const express = require("express");
 const axios = require("axios");
 const logger = require("../utils/logger");
+const K = require("../utils/emailKit");
 const { otpLimiter } = require("../middleware/rateLimit");
 
 const router = express.Router();
@@ -74,16 +75,7 @@ router.post("/send", otpLimiter, async (req, res) => {
           sender: { name: senderName, email: senderEmail },
           to: [{ email }],
           subject: "Your Talentera Verification OTP Code",
-          htmlContent: `
-            <div style="font-family: Arial, sans-serif; max-width: 500px; margin: 0 auto; padding: 24px; border: 1px solid #E2E8F0; border-radius: 12px; background-color: #ffffff;">
-              <h2 style="color: #0A1F3D; margin-top: 0; font-size: 22px;">Talentera Verification Code</h2>
-              <p style="color: #475569; font-size: 15px; line-height: 1.5;">Use the following 6-digit OTP code to complete your verification:</p>
-              <div style="background: #0A1F3D; color: #E5A82E; padding: 18px; text-align: center; border-radius: 10px; font-size: 32px; font-weight: bold; letter-spacing: 6px; margin: 24px 0;">
-                ${generatedOtp}
-              </div>
-              <p style="color: #64748B; font-size: 13px; margin-bottom: 0;">This OTP code is valid for 10 minutes. If you did not request this code, please ignore this email.</p>
-            </div>
-          `,
+          htmlContent: K.wrap("Your verification code", K.codeBody({ intro: "Use this code to verify your email address on Talentera.", value: generatedOtp }), { preheader: "Your code is valid for 10 minutes" }),
         },
         {
           headers: {

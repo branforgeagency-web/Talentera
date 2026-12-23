@@ -37,6 +37,7 @@ const IT = require("../utils/interviewTimes");
 const JM = require("../utils/jobMove");
 const SD = require("../utils/shortlistDetails");
 const { interviewEmailHtml } = require("../utils/interviewEmail");
+const K = require("../utils/emailKit");
 const { validateRelieving, applyRelievingToHistory, summarizeReviews } = require("../utils/employmentLinks");
 const { buildOfferLetterHtml, buildOfferEmailHtml, makeLetterNo, validateJoiningDate, validateOfferProposal, offerExpired, day: formatOfferDay } = require("../utils/offerLetter");
 const { HR_QUESTION_BANK, MAX_QUESTIONS, MIN_RECOMMENDED, buildQuestionList, HR_CATEGORIES, MARK_MAX, DEFAULT_HR_CUTOFF, scoreHrAssessment, hrFlags, manualsOf, MAX_MANUAL } = require("../utils/hrQuestions");
@@ -425,11 +426,13 @@ async function completeExam(app, { score, correct, total, topicBreakdown, source
   const cand = app.candidateId && app.candidateId._id ? app.candidateId : await Candidate.findById(app.candidateId).select("email stage1").lean();
   const email = cand?.email;
   const name = cand?.stage1?.fullName;
-  const topicRows = (topicBreakdown || []).map((t) => `<tr><td style="padding:4px 10px;border-bottom:1px solid #E2E8F0;">${t.topic}</td><td style="padding:4px 10px;border-bottom:1px solid #E2E8F0;font-weight:700;">${t.correct}/${t.total}</td></tr>`).join("");
-  const scoreHtml = `<p style="color:#475569;font-size:15px;line-height:1.5;">Hi ${name || "there"},</p>
-    <p style="color:#475569;font-size:15px;line-height:1.5;">Your <strong>${companyName}</strong> assessment is complete. Your score: <strong>${score}%</strong> (pass mark ${cutoff}%).</p>
-    ${topicRows ? `<table style="border-collapse:collapse;margin:12px 0;font-size:13px;"><tr><th align="left" style="padding:4px 10px;">Topic</th><th align="left" style="padding:4px 10px;">Correct</th></tr>${topicRows}</table>` : ""}
-    <p style="color:#475569;font-size:15px;line-height:1.5;">${h.exam.passed ? "You cleared Round 1 - your next round is coming up." : "Thank you for your time. You did not reach the pass mark this time, and we will keep your profile in our future talent pool."}</p>`;
+  const scoreHtml = ({ role } = {}) => `${K.hello(name)}${K.para(h.exam.passed
+    ? `<strong>Congratulations!</strong> You have cleared the assessment for <strong>${K.esc(companyName)}</strong>.`
+    : `Thank you for taking the assessment for <strong>${K.esc(companyName)}</strong>. Your score did not reach the pass mark this time, so we are not able to move your application forward for this opening.`)}${K.details("Your result", [
+    ["Position", role && role.title], ["Assessment", h.exam.title], ["Your score", `${score}%`], ["Pass mark", `${cutoff}%`], ["Correct answers", total ? `${correct} of ${total}` : ""], ["Result", h.exam.passed ? "Cleared" : "Below the pass mark"],
+  ])}${K.details("Score by topic", (topicBreakdown || []).map((t) => [t.topic, `${t.correct} of ${t.total}`]))}${K.steps(h.exam.passed ? "What happens next" : "What you can do next", h.exam.passed
+    ? ["The company will confirm the details of your next round.", "You will get an email as soon as it is scheduled. Until then, no action is needed."]
+    : ["Revise the topics with a low score. You can practise in the Learning section of your dashboard.", "Your profile stays active, and you can apply for other openings on Talentera."], { ordered: false })}`;
 
   if (h.exam.passed) {
     const nxt = H.nextRound(H.forJob(await getSetup(app.companyId), app.jobId), "exam");
@@ -446,7 +449,7 @@ async function completeExam(app, { score, correct, total, topicBreakdown, source
     H.audit(app, "System", "Auto-decision", `Below cutoff - polite auto-reject, kept in future pool`);
     await H.notifyCandidate(app, {
       title: `Your ${companyName} assessment result`,
-      message: `You scored ${score}% (pass mark ${cutoff}%). You were not moved forward this time, but we'll keep your profile for future openings.`,
+      message: `You scored ${score}% (pass mark ${cutoff}%). We are not able to move your application forward this time. We will keep your profile for future openings.`,
       companyName, email, name, emailHtml: scoreHtml,
     });
   }
@@ -486,15 +489,15 @@ async function completeExam(app, { score, correct, total, topicBreakdown, source
     if (companyUser?.email) {
       await sendTransactionalEmail({
         to: companyUser.email,
-        subject: `[Candidate Assessment] ${candName} scored ${score}% - ${h.exam.passed ? "Cleared Round 1 (Ready for Technical Round)" : "Below Cutoff"}`,
-        html: `<p style="color:#0F172A;font-size:15px;line-height:1.5;">Dear ${companyUser.companyName || "Hiring Team"},</p>
-          <p style="color:#475569;font-size:14px;line-height:1.5;"><strong>${candName}</strong> has submitted the Round 1 assessment for <strong>${roleTitle}</strong>.</p>
-          <div style="background:#F8FAFC;border:1px solid #E2E8F0;border-radius:8px;padding:12px 16px;margin:14px 0;">
-            <p style="margin:0 0 6px;font-size:14px;"><strong>Score:</strong> ${score}% (Pass Mark: ${cutoff}%)</p>
-            <p style="margin:0;font-size:14px;"><strong>Result:</strong> <span style="color:${h.exam.passed ? '#15803D' : '#B91C1C'};font-weight:700;">${h.exam.passed ? "PASSED - MOVED TO TECHNICAL ROUND" : "BELOW CUTOFF"}</span></p>
-          </div>
-          <p style="color:#475569;font-size:14px;line-height:1.5;">${h.exam.passed ? "You can verify the assessment results in your Hiring Flow dashboard and proceed with allocating interview panels for the technical round." : "The candidate did not meet the pass mark and has been recorded in your pipeline."}</p>
-          <p style="margin-top:16px;"><a href="${require("../utils/appUrl").appUrl()}/companies/hiring?tab=${h.exam.passed ? "technical" : "exams"}" style="display:inline-block;padding:10px 18px;background:#0A1F3D;color:#fff;text-decoration:none;border-radius:6px;font-weight:700;">Verify Results &amp; Proceed →</a></p>`,
+        toName: companyUser.companyName,
+        subject: `Assessment result: ${candName} scored ${score}% (${h.exam.passed ? "cleared" : "below pass mark"})`,
+        html: wrapEmailTemplate(h.exam.passed ? "A candidate has cleared the assessment" : "A candidate has completed the assessment",
+          `${K.hello(companyUser.companyName, "Hiring Team")}${K.para(`<strong>${K.esc(candName)}</strong> has completed the assessment for <strong>${K.esc(roleTitle)}</strong>.`)}${K.details("Assessment result", [
+            ["Candidate", candName], ["Position", roleTitle], ["Assessment", h.exam.title], ["Score", `${score}% (pass mark ${cutoff}%)`], ["Correct answers", total ? `${correct} of ${total}` : ""], ["Result", h.exam.passed ? "Cleared" : "Below the pass mark"],
+          ])}${K.steps("What you can do next", h.exam.passed
+            ? ["Check the answers and any exam warnings in <strong>Hiring</strong>.", "Allocate an interviewer for the next round."]
+            : ["No action is needed. The candidate has been told the result politely.", "You can approve a retake if they ask for one."], { ordered: false })}`,
+          { cta: { label: "Open Hiring", url: `${require("../utils/appUrl").appUrl()}/companies/hiring?tab=${h.exam.passed ? "technical" : "exams"}` }, preheader: `${candName} scored ${score}% for ${roleTitle}` }),
       }).catch((emailErr) => logger.warn(`Recruiter assessment email failed: ${emailErr.message}`));
     }
   } catch (notifErr) {
@@ -1223,7 +1226,7 @@ companyRouter.post("/applications/change-job", async (req, res) => {
         title: `Your ${companyName} application moved to ${toTitle}`,
         message: `${companyName} moved your application from ${fromTitle} to ${toTitle}. ${next}`,
         type: "hiring_update", companyName, email: app.candidateId?.email, name: app.candidateId?.stage1?.fullName,
-        emailHtml: `<p style="margin:0 0 12px;">Dear ${safe(app.candidateId?.stage1?.fullName || "Candidate")},</p><p style="margin:0 0 14px;"><strong>${safe(companyName)}</strong> moved your application from <strong>${safe(fromTitle)}</strong> to <strong>${safe(toTitle)}</strong>. ${safe(next)}</p>${detailsHtml}`,
+        emailHtml: `${K.hello(app.candidateId?.stage1?.fullName)}${K.para(`<strong>${safe(companyName)}</strong> has moved your application to another opening that suits your profile.`)}${K.details("What changed", [["Earlier position", fromTitle], ["New position", toTitle]])}${K.note(safe(next), "info")}${detailsHtml}`,
       });
       if (holders.length) await pushInbox([...new Set(holders.map(String))], { title: "Candidate moved to another opening", message: `${name} moved from ${fromTitle} to ${toTitle}. The earlier interview allocation is cancelled.` });
     }
@@ -1861,7 +1864,7 @@ companyRouter.post("/applications/:id/technical-complete", async (req, res) => {
       await H.notifyCandidate(app, { title: `Technical round complete - ${company?.companyName || "employer"}`, message: nxt === "approval" ? "You cleared the technical round. Your profile is now with management for final approval." : `You cleared the technical round. The ${roundWord(nxt, setup)} is next - we'll be in touch shortly.`, companyName: company?.companyName || "", email, name });
     } else {
       setRejectedWithReason(app, "technical", reason);
-      await H.notifyCandidate(app, { title: `Update on your ${company?.companyName || "employer"} application`, message: "Thank you for interviewing with us. You were not moved forward after the technical round, but we'll keep your profile for future openings.", companyName: company?.companyName || "", email, name });
+      await H.notifyCandidate(app, { title: `Update on your ${company?.companyName || "employer"} application`, message: "Thank you for interviewing with us. After careful review of the technical round, we are not able to move your application forward for this opening. We will keep your profile for future openings.", companyName: company?.companyName || "", email, name });
     }
     app.markModified("hiring");
     await app.save();
@@ -2086,7 +2089,7 @@ companyRouter.post("/applications/:id/offer/review", async (req, res) => {
       H.audit(app, by, "Offer rejected", `Reason of rejection: ${comment}`);
       const co = await Company.findById(req.companyId).select("companyName").lean().catch(() => null);
       const companyName = (co && co.companyName) || "the employer";
-      await H.notifyCandidate(app, { title: `Update on your ${companyName} application`, message: "Thank you for going through every round with us. You were not selected for this opening, but we'll keep your profile for future roles.", companyName, email: app.candidateId?.email, name: app.candidateId?.stage1?.fullName });
+      await H.notifyCandidate(app, { title: `Update on your ${companyName} application`, message: "Thank you for going through every round with us. After careful review, we are not able to offer you this position. We will keep your profile for future roles.", companyName, email: app.candidateId?.email, name: app.candidateId?.stage1?.fullName });
       if (hrOwner) pushInbox([hrOwner], { title: "Offer rejected", message: `${candName}: ${comment}` }).catch(() => {});
     }
     app.markModified("hiring");
@@ -2214,13 +2217,16 @@ companyRouter.post("/applications/:id/hr-schedule", async (req, res) => {
     await app.save();
     const name = app.candidateId?.stage1?.fullName;
     const whenText = H.formatIst(at);
-    const row = (k, v) => (v ? `<tr><td style="padding:6px 12px 6px 0;color:#64748B;font-size:13px;vertical-align:top;white-space:nowrap;">${k}</td><td style="padding:6px 0;color:#0F172A;font-size:14px;font-weight:600;">${String(v).replace(/</g, "&lt;")}</td></tr>`: "");
     await H.notifyCandidate(app, {
       title: `HR interview scheduled - ${company?.companyName || "employer"}`,
       message: `Your ${iv.typeLabel.toLowerCase()} (${iv.modeLabel}) is on ${whenText}. See Hiring Rounds for details.`,
       type: "interview_scheduled", companyName: company?.companyName || "",
       email: app.candidateId?.email, name,
-      emailHtml: `<p style="color:#475569;font-size:15px;line-height:1.5;">Hi ${name || "there"},</p><p style="color:#475569;font-size:15px;line-height:1.5;">Your HR interview with <strong>${company?.companyName || "the employer"}</strong> is confirmed.</p><table style="border-collapse:collapse;margin:12px 0;">${row("Interview", iv.typeLabel)}${row("Mode", iv.modeLabel)}${row("Date & time", whenText)}${row("Meeting link", iv.meetingLink)}${row("Phone", iv.phone)}${row("Location", iv.office)}${row("Documents to carry", iv.documentsToCarry)}${row("Interviewer", app.hiring.hr.hrName)}</table>`,
+      emailHtml: (ctx) => interviewEmailHtml({
+        name, round: "hr", roundLabel: iv.typeLabel, companyName: company?.companyName, whenText, walkIn: mode === "offline", phoneCall: mode === "telephonic", phone: iv.phone, address: iv.office, link: iv.meetingLink,
+        documents: iv.documentsToCarry, interviewer: app.hiring.hr.hrName, durationMin: setup.hrDurationMin, company: ctx.companyInfo, role: ctx.role,
+        intro: `Your <strong>HR interview</strong> with <strong>${K.esc(company?.companyName || "the employer")}</strong> is confirmed. Please be ready to talk about your experience, expected salary, notice period and preferred shifts.`,
+      }),
     });
     { const r = app.hiring.hr || {}; pushInbox(Array.isArray(r.assignedMemberIds) && r.assignedMemberIds.length ? r.assignedMemberIds : [r.assignedMemberId], { title: "HR interview scheduled", message: `${app.candidateId?.stage1?.fullName || "Candidate"} - ${r.interview?.scheduledAt ? H.formatIst(r.interview.scheduledAt, { dateStyle: "medium", timeStyle: "short" }) : "time updated"}.` }); }
     res.json({ hr: app.hiring.hr });
@@ -2356,10 +2362,10 @@ companyRouter.post("/applications/:id/hr-submit", async (req, res) => {
       await H.notifyCandidate(app, { title: `HR round complete - ${company?.companyName || "employer"}`, message: `Your HR round is complete. ${afterHr === "approval" ? "Your profile is now with management for final approval." : `The ${roundWord(afterHr, hrSetup)} is next - we'll share the schedule soon.`} Background verification: ${BGV_METHODS[bgvKey].label} - ${BGV_METHODS[bgvKey].candidateNote}`, companyName: company?.companyName || "", email, name });
     } else if (decision === "hold") {
       H.setStage(app, "hold");
-      await H.notifyCandidate(app, { title: `Update from ${company?.companyName || "employer"}`, message: "Your application is on hold for now. We'll update you as soon as there is movement.", companyName: company?.companyName || "", email, name });
+      await H.notifyCandidate(app, { title: `Update from ${company?.companyName || "employer"}`, message: "Your application is on hold for now. We will update you as soon as the process moves ahead.", companyName: company?.companyName || "", email, name });
     } else {
       setRejectedWithReason(app, "hr", app.hiring.hr.decisionReason || app.hiring.hr.notes || "Not recommended after HR round");
-      await H.notifyCandidate(app, { title: `Update on your ${company?.companyName || "employer"} application`, message: "Thank you for your time. You were not moved forward after the HR round, but we'll keep your profile for future openings.", companyName: company?.companyName || "", email, name });
+      await H.notifyCandidate(app, { title: `Update on your ${company?.companyName || "employer"} application`, message: "Thank you for your time. After careful review of the HR round, we are not able to move your application forward for this opening. We will keep your profile for future openings.", companyName: company?.companyName || "", email, name });
     }
     app.markModified("hiring");
     await app.save();
@@ -2486,6 +2492,10 @@ companyRouter.post("/applications/:id/custom-schedule", async (req, res) => {
       message: `Your ${c.name.toLowerCase()} (${iv.modeLabel}) is on ${whenText}. See Hiring Rounds for details.`,
       type: "interview_scheduled", companyName: company?.companyName || "",
       email: app.candidateId?.email, name: app.candidateId?.stage1?.fullName,
+      emailHtml: (ctx) => interviewEmailHtml({
+        name: app.candidateId?.stage1?.fullName, round: "custom", roundLabel: c.name, companyName: company?.companyName, whenText, walkIn: iv.mode === "offline", phoneCall: iv.mode === "phone", phone: iv.phone,
+        address: iv.office || iv.location, link: iv.meetingLink, durationMin: c.durationMin, instructions: c.description, company: ctx.companyInfo, role: ctx.role, updated: rescheduled,
+      }),
     });
     res.json({ custom: c });
   } catch (err) { res.status(500).json((logger.error(`custom schedule failed: ${err && err.message}`), { message: "Could not schedule this round." })); }
@@ -2516,10 +2526,10 @@ companyRouter.post("/applications/:id/custom-submit", async (req, res) => {
       await H.notifyCandidate(app, { title: `${c.name} complete - ${co}`, message: nxt === "approval" ? `You cleared the ${c.name.toLowerCase()}. Your profile is now with management for final approval.` : `You cleared the ${c.name.toLowerCase()}. The ${roundWord(nxt, setup)} is next - we'll share the details soon.`, companyName: co, email, name });
     } else if (D.decision === "hold") {
       H.setStage(app, "hold");
-      await H.notifyCandidate(app, { title: `Update from ${co}`, message: "Your application is on hold for now. We'll update you as soon as there is movement.", companyName: co, email, name });
+      await H.notifyCandidate(app, { title: `Update from ${co}`, message: "Your application is on hold for now. We will update you as soon as the process moves ahead.", companyName: co, email, name });
     } else {
       setRejectedWithReason(app, "custom", D.reason || D.remarks || `Not selected in ${c.name || "custom"} round`, { roundName: c.name });
-      await H.notifyCandidate(app, { title: `Update on your ${co} application`, message: `Thank you for your time. You were not moved forward after the ${c.name.toLowerCase()}, but we'll keep your profile for future openings.`, companyName: co, email, name });
+      await H.notifyCandidate(app, { title: `Update on your ${co} application`, message: `Thank you for your time. After careful review of the ${c.name.toLowerCase()}, we are not able to move your application forward for this opening. We will keep your profile for future openings.`, companyName: co, email, name });
     }
     app.markModified("hiring");
     await app.save();
@@ -2817,7 +2827,7 @@ companyRouter.post("/applications/:id/reconsider", async (req, res) => {
     } else {
       setRejectedWithReason(app, "hold", note || "Not moved forward after hold");
       H.audit(app, "Company HR", "Hold closed - rejected", note);
-      await H.notifyCandidate(app, { title: `Update on your ${companyName} application`, message: "Thank you for your patience. You were not moved forward, but we'll keep your profile for future openings.", companyName, email, name });
+      await H.notifyCandidate(app, { title: `Update on your ${companyName} application`, message: "Thank you for your patience. After careful review, we are not able to move your application forward for this opening. We will keep your profile for future openings.", companyName, email, name });
     }
     app.markModified("hiring");
     await app.save();
@@ -2881,7 +2891,7 @@ async function releaseOffer(app, { offerIn = {}, joinOverride = null, probation 
     companyName,
     email,
     name,
-    emailHtml: html,
+    emailHtml: html, signs: true,
   });
   return { role, ctc, joinDate };
 }
@@ -2951,7 +2961,7 @@ companyRouter.post("/approval/bulk", async (req, res) => {
         setRejectedWithReason(app, "approval", actionReason);
         H.audit(app, byName, "Rejected at approval", `Reason of rejection: ${actionReason}`);
         await app.save();
-        await H.notifyCandidate(app, { title: `Update on your ${companyName} application`, message: "Thank you for going through every round with us. You were not selected for this opening, but we'll keep your profile for future roles.", companyName, email, name });
+        await H.notifyCandidate(app, { title: `Update on your ${companyName} application`, message: "Thank you for going through every round with us. After careful review, we are not able to offer you this position. We will keep your profile for future roles.", companyName, email, name });
       }
       return { id: app._id };
     }, 10);
@@ -3758,13 +3768,11 @@ candidateRouter.post("/interviews/:id/reschedule-request", async (req, res) => {
             to: u.email,
             toName: u.name || "Panel Member",
             subject: `Reschedule Request: ${candName} (${roundLabel})`,
-            html: wrapEmailTemplate(
-              `Interview Reschedule Request`,
-              `<p style="margin:0 0 12px;">Hi ${REF.escapeHtml(u.name || "Interviewer")},</p>
-               <p style="margin:0 0 12px;"><strong>${REF.escapeHtml(candName)}</strong> has requested to reschedule the <strong>${REF.escapeHtml(roundLabel)}</strong> for <strong>${REF.escapeHtml(roleTitle)}</strong> (originally ${REF.escapeHtml(whenText)}).</p>
-               <p style="margin:0 0 12px;padding:10px 14px;background:#FFFBEB;border:1px solid #FDE68A;border-radius:8px;color:#78350F;"><strong>Reason:</strong> ${REF.escapeHtml(fullReason)}</p>
-               <p style="margin:0;">Please coordinate a new time in Panel Members → Interview Scheduling or your Panel Dashboard.</p>`
-            ),
+            html: wrapEmailTemplate("Interview reschedule request",
+              `${K.hello(u.name, "Interviewer")}${K.para(`<strong>${K.esc(candName)}</strong> has asked for a new time for an interview with you. Please choose a new slot so the candidate can be informed.`)}${K.details("Interview details", [
+                ["Candidate", candName], ["Position", roleTitle], ["Round", roundLabel], ["Current time", whenText], ["Reason", fullReason],
+              ])}${K.steps("What to do", ["Open the candidate in your dashboard and choose a new date and time.", "The candidate is informed automatically once you save it."])}`,
+              { cta: { label: "Open my dashboard", url: `${require("../utils/appUrl").appUrl()}/companies/register?tab=login` }, preheader: `${candName} asked to reschedule the ${roundLabel}` }),
           }).catch((e) => logger.warn(`Panel reschedule email failed: ${e.message}`));
         }
       }
@@ -3844,7 +3852,11 @@ candidateRouter.post("/offers/:id/respond", async (req, res) => {
         to: company.email,
         toName: company.companyName || "there",
         subject: title,
-        html: wrapEmailTemplate(title, `<p style="color:#475569;font-size:15px;line-height:1.5;">${message}</p>`),
+        html: wrapEmailTemplate(K.esc(title), `${K.hello(company.companyName, "Hiring Team")}${K.para(K.esc(accept ? `${candName} has accepted your offer.` : `${candName} has declined your offer.`))}${K.details("Offer details", [
+          ["Candidate", candName], ["Position", offer.role], ["Annual CTC", offer.ctc ? `${offer.ctc} LPA` : ""], ["Joining date", offer.joinDate ? new Date(offer.joinDate).toLocaleDateString("en-IN", { day: "numeric", month: "long", year: "numeric" }) : ""], ["Offer letter no.", offer.letterNo], ["Response", accept ? "Accepted" : "Declined"],
+        ])}${K.steps("What you can do next", accept
+          ? ["Share the joining and onboarding details with the candidate.", "Update the joining status in <strong>Hiring</strong> on the joining date."]
+          : ["Contact the candidate if you want to discuss the offer again.", "Consider the next-best candidates for this opening."], { ordered: false })}${runnerLine ? K.note(K.esc(runnerLine.trim()), "info") : ""}`, { cta: { label: "Open Hiring", url: `${require("../utils/appUrl").appUrl()}/companies/hiring?tab=offers` }, preheader: message }),
       }).catch((e) => logger.warn(`Offer response email failed: ${e.message}`));
     }
   } catch (notifyErr) {

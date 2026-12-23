@@ -1,5 +1,6 @@
 const axios = require("axios");
 const logger = require("./logger");
+const kit = require("./emailKit");
 
 const BREVO_URL = "https://api.brevo.com/v3/smtp/email";
 
@@ -35,6 +36,7 @@ async function sendTransactionalEmail({ to, toName, subject, html, fromName, fro
     to: [{ email: to, name: toName || undefined }],
     subject,
     htmlContent: html,
+    textContent: kit.toText(html),
   };
   if (replyTo && String(replyTo).includes("@")) {
     payload.replyTo = { email: String(replyTo).trim(), name: replyToName || undefined };
@@ -60,35 +62,7 @@ async function sendTransactionalEmail({ to, toName, subject, html, fromName, fro
   }
 }
 
-// Wraps a title + inner HTML in the same visual shell used by the OTP
-// emails, so lifecycle emails look consistent with the rest of the product.
-function wrapEmailTemplate(title, bodyHtml, opts = {}) {
-  const cta = opts && opts.cta && opts.cta.url ? opts.cta : null;
-  const pre = opts && opts.preheader ? `<div style="display:none;max-height:0;overflow:hidden;opacity:0;">${opts.preheader}</div>` : "";
-  const footerNote = opts && opts.footerNote ? opts.footerNote : "This is an automated message from Talentera. Please do not reply to this email.";
-  const button = cta
-    ? `<table role="presentation" cellpadding="0" cellspacing="0" style="margin:22px 0 4px;"><tr><td style="background:#F5B41A;border-radius:8px;"><a href="${cta.url}" style="display:inline-block;padding:12px 26px;font-family:Arial,Helvetica,sans-serif;font-size:14px;font-weight:700;color:#0F172A;text-decoration:none;">${cta.label || "Open Talentera"}</a></td></tr></table>`
-    : "";
-  return `
-    ${pre}
-    <div style="background:#F1F5F9;padding:28px 12px;font-family:Arial,Helvetica,sans-serif;">
-      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;margin:0 auto;background:#ffffff;border:1px solid #E2E8F0;border-radius:12px;overflow:hidden;">
-        <tr><td style="background:#0A1F3D;padding:18px 28px;">
-          <span style="font-size:20px;font-weight:800;color:#ffffff;letter-spacing:.3px;">Talent<span style="color:#F5B41A;">era</span></span>
-        </td></tr>
-        <tr><td style="padding:28px 28px 8px;">
-          <h2 style="margin:0 0 14px;color:#0A1F3D;font-size:20px;line-height:1.3;">${title}</h2>
-          <div style="color:#334155;font-size:14.5px;line-height:1.6;">${bodyHtml}</div>
-          ${button}
-        </td></tr>
-        <tr><td style="padding:18px 28px 24px;">
-          <div style="border-top:1px solid #E2E8F0;padding-top:14px;color:#94A3B8;font-size:11.5px;line-height:1.5;">
-            ${footerNote}<br/>Talentera &middot; The Era of Talent Begins Here
-          </div>
-        </td></tr>
-      </table>
-    </div>
-  `;
-}
+// The frame every email uses (header, title, body, button, sign-off, footer). Building blocks for the body are in utils/emailKit.js.
+const wrapEmailTemplate = kit.wrap;
 
 module.exports = { sendTransactionalEmail, wrapEmailTemplate, isBrevoConfigured };

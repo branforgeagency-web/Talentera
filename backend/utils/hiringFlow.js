@@ -1,5 +1,7 @@
 // Shared helpers for the batch hiring flow (routes/hiring.js).
 const crypto = require("crypto");
+const mongoose = require("mongoose");
+const { candidateCode } = require("./ids");
 const Notification = require("../models/Notification");
 const { sendTransactionalEmail, wrapEmailTemplate } = require("./email");
 const logger = require("./logger");
@@ -158,7 +160,7 @@ function compositeScore(app, talenteraScore = 0) {
 }
 
 // In-app notification + (best-effort) email to a candidate.
-async function notifyCandidate(app, { title, message, type = "hiring_update", companyName = "", email, name, emailHtml } ) {
+async function notifyCandidate(app, { title, message, type = "hiring_update", companyName = "", email, name, emailHtml, steps, signs } ) {
   try {
     await Notification.create({
       recipientType: "candidate",
@@ -172,16 +174,30 @@ async function notifyCandidate(app, { title, message, type = "hiring_update", co
     logger.warn(`Hiring notification failed: ${err.message}`);
   }
   if (email) {
-    sendTransactionalEmail({
-      to: email,
-      toName: name || "there",
-      subject: title,
-      html: wrapEmailTemplate(title, emailHtml || `<p style="margin:0 0 12px;">Dear ${name || "Candidate"},</p><p style="margin:0 0 12px;">${message}</p>`, {
-        cta: { label: "Open Hiring Rounds", url: `${require("./appUrl").appUrl()}/login` },
-        preheader: message,
-      }),
-    }).catch((err) => logger.warn(`Hiring email failed for ${email}: ${err.message}`));
+    // taken now, because the application may move on while the company and job details are being read
+    const h = app.hiring || {};
+    const snapshot = { stage: h.stage, roundName: h.custom && h.custom.name, code: candidateCode(app.candidateId?._id || app.candidateId), on: formatIst(new Date(), { dateStyle: "medium" }) };
+    sendHiringEmail(app, { title, message, companyName, email, name, emailHtml, steps, signs, snapshot }).catch((err) => logger.warn(`Hiring email failed for ${email}: ${err.message}`));
   }
+}
+
+/** emailHtml: a ready body, or a function that builds it from { companyInfo, role }. signs: the body already ends with its own sign-off. */
+async function sendHiringEmail(app, { title, message, companyName, email, name, emailHtml, steps, signs, snapshot }) {
+  const HE = require("./hiringEmail");
+  const ctx = mongoose.connection.readyState === 1 ? await HE.hiringContext(app) : {};
+  const co = companyName && companyName !== "employer" ? companyName : (ctx.company && ctx.company.companyName) || "";
+  const body = typeof emailHtml === "function" ? emailHtml(ctx) : emailHtml || HE.updateBody({ name, message, companyName: co, role: ctx.role, snapshot, steps });
+  return sendTransactionalEmail({
+    to: email,
+    toName: name || "there",
+    subject: title,
+    html: wrapEmailTemplate(escapeHtml(title), body, {
+      cta: { label: "Open Hiring Rounds", url: `${require("./appUrl").appUrl()}/login` },
+      preheader: message,
+      signoffHtml: signs ? false : HE.companySignoff(co, ctx.company),
+      footerNote: `You are receiving this email because you applied${co ? ` to ${escapeHtml(co)}` : ""} through Talentera. This is an automated message, so please do not reply to it.`,
+    }),
+  });
 }
 
 // Run `fn` over items with a small concurrency limit (offers fire "in parallel" without flooding Mongo / Brevo).
@@ -248,75 +264,28 @@ function escapeHtml(val) {
 }
 
 function buildExamInviteEmail({ candidateName, companyName, examTitle, durationMin, cutoffPct, deadlineText, external = false, isRetake = false, roleTitle = "", detailsHtml = "" }) {
-  const safeCo = companyName || "the employer";
-  const safeName = candidateName || "Candidate";
-  const safeTitle = examTitle || "Assessment";
-  const hCo = escapeHtml(safeCo);
-  const hName = escapeHtml(safeName);
-  const hTitle = escapeHtml(safeTitle);
-  const hDeadline = escapeHtml(deadlineText || "");
+  const K = require("./emailKit");
+  const co = companyName || "the employer";
+  const examName = examTitle || "Assessment";
   const forRole = roleTitle ? ` for the ${roleTitle} role` : "";
-  const hForRole = roleTitle ? ` for the <strong>${escapeHtml(roleTitle)}</strong> role` : "";
+  const title = isRetake ? `Assessment retake approved - ${co}` : `You are shortlisted for the assessment - ${co}`;
 
-  const title = isRetake
-    ? `Assessment Retake Approved — ${safeCo}`
-    : `Congratulations! You're Shortlisted for the Assessment — ${safeCo}`;
-
-  if (external) {
-    const message = isRetake
-      ? `Your retake request for "${safeTitle}" with ${safeCo} has been approved${deadlineText ? ` (complete before ${deadlineText})` : ""}. ${safeCo} will share how to access the assessment. Click here to get ready for the assessment.`
-      : `Congratulations! You have been shortlisted by ${safeCo}${forRole}. Your assessment is "${safeTitle}"${deadlineText ? ` (complete before ${deadlineText})` : ""}. ${safeCo} will share how to take the assessment, and your result will appear here.`;
-    const emailHtml = `
-      <p style="margin:0 0 12px;">Dear ${hName},</p>
-      <p style="margin:0 0 14px;"><strong>Congratulations!</strong> You have been shortlisted by <strong>${hCo}</strong>${hForRole}. Your next step is the <strong>${hTitle}</strong> assessment.</p>
-      ${detailsHtml}
-      <div style="background:#F8FAFC;border:1px solid #E2E8F0;border-radius:10px;padding:14px 16px;margin:0 0 14px;">
-        <div style="font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:0.05em;color:#475569;margin-bottom:8px;">Assessment Details</div>
-        <table role="presentation" cellpadding="0" cellspacing="0" style="width:100%;font-size:13.5px;color:#0F172A;">
-          <tr><td style="padding:3px 0;color:#64748B;width:130px;">Assessment</td><td style="padding:3px 0;font-weight:700;">${hTitle}</td></tr>
-          ${durationMin ? `<tr><td style="padding:3px 0;color:#64748B;">Duration</td><td style="padding:3px 0;font-weight:700;">${Number(durationMin)} minutes</td></tr>` : ""}
-          ${deadlineText ? `<tr><td style="padding:3px 0;color:#64748B;">Deadline</td><td style="padding:3px 0;font-weight:700;">${hDeadline}</td></tr>` : ""}
-        </table>
-      </div>
-      <p style="margin:0 0 10px;"><strong>${hCo}</strong> will share the instructions/link to complete this assessment. Use a laptop/desktop in a quiet, noise-free environment, and check your Hiring Rounds tab for updates.</p>
-    `;
-    return { title, message, emailHtml };
-  }
-
-  const message = isRetake
-    ? `Your retake for "${safeTitle}" with ${safeCo} is ready (${durationMin} min, deadline ${deadlineText}). Use a laptop/desktop, keep your camera on, and ensure a quiet, noise-free space. Click here to get ready for the assessment.`
-    : `Congratulations! You have been shortlisted by ${safeCo}${forRole}. Your assessment is "${safeTitle}" (${durationMin} min, deadline ${deadlineText}). Use a laptop/desktop, keep your camera on, and ensure a quiet, noise-free space. Click here to get ready for the assessment.`;
-
-  const emailHtml = `
-    <p style="margin:0 0 12px;">Dear ${hName},</p>
-    <p style="margin:0 0 14px;">
-      ${isRetake
-        ? `Good news — <strong>${hCo}</strong> has approved your assessment retake request.`
-        : `<strong>Congratulations!</strong> You have been shortlisted by <strong>${hCo}</strong>${hForRole}. The online assessment round is next.`
-      } Please review the details and instructions below before starting.
-    </p>
-    ${detailsHtml}
-    <div style="background:#EFF6FF;border:1px solid #BFDBFE;border-radius:10px;padding:14px 16px;margin:0 0 14px;">
-      <div style="font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:0.05em;color:#1E40AF;margin-bottom:8px;">Assessment Overview</div>
-      <table role="presentation" cellpadding="0" cellspacing="0" style="width:100%;font-size:13.5px;color:#0F172A;">
-        <tr><td style="padding:3px 0;color:#475569;width:130px;">Assessment</td><td style="padding:3px 0;font-weight:700;">${hTitle}</td></tr>
-        ${durationMin ? `<tr><td style="padding:3px 0;color:#475569;">Duration</td><td style="padding:3px 0;font-weight:700;">${Number(durationMin)} minutes</td></tr>` : ""}
-        ${cutoffPct ? `<tr><td style="padding:3px 0;color:#475569;">Pass Mark</td><td style="padding:3px 0;font-weight:700;">${Number(cutoffPct)}%</td></tr>` : ""}
-        ${deadlineText ? `<tr><td style="padding:3px 0;color:#475569;">Complete Before</td><td style="padding:3px 0;font-weight:700;color:#B45309;">${hDeadline}</td></tr>` : ""}
-      </table>
-    </div>
-    <div style="background:#F8FAFC;border:1px solid #E2E8F0;border-radius:10px;padding:14px 16px;margin:0 0 14px;">
-      <div style="font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:0.05em;color:#0F172A;margin-bottom:8px;">Important Instructions</div>
-      <ul style="margin:0;padding-left:18px;color:#334155;font-size:13.5px;line-height:1.65;">
-        <li><strong>Use a laptop or desktop system</strong> with a stable internet connection (avoid mobile phones).</li>
-        <li><strong>Keep your camera (webcam) on</strong> throughout the assessment — camera access is required before your timer begins.</li>
-        <li><strong>Choose a quiet, well-lit, noise-free environment</strong> with no background voices or interruptions.</li>
-        <li><strong>One uninterrupted attempt:</strong> avoid switching browser tabs, minimizing the window, or copying/pasting.</li>
-      </ul>
-    </div>
-    <p style="margin:0 0 6px;">Click below to open Hiring Rounds, review the checklist, and get ready for your assessment. Best of luck!</p>
-  `;
-  return { title, message, emailHtml };
+  const intro = isRetake
+    ? `<strong>${escapeHtml(co)}</strong> has approved your request to retake the assessment${escapeHtml(forRole)}. Please read the details below before you start.`
+    : `<strong>Congratulations!</strong> <strong>${escapeHtml(co)}</strong> has shortlisted you${escapeHtml(forRole)}. The next step is the assessment round. Please read the details below before you start.`;
+  const table = K.details("Assessment details", [
+    ["Assessment", examName], ["Position", roleTitle], ["Duration", durationMin ? `${Number(durationMin)} minutes` : ""],
+    ["Pass mark", !external && cutoffPct ? `${Number(cutoffPct)}%` : ""], ["Complete before", deadlineText ? `${deadlineText} (IST)` : ""],
+    ["Where", external ? `${co} will share how to take it` : "Hiring Rounds in your Talentera dashboard"],
+  ]);
+  const rules = external
+    ? [`<strong>${escapeHtml(co)}</strong> will send you the link or instructions to take this assessment.`, "Use a laptop or desktop in a quiet place with a stable internet connection.", "Your result will appear under <strong>Hiring Rounds</strong>."]
+    : ["Use a <strong>laptop or desktop</strong> with a stable internet connection, not a mobile phone.", "Keep your <strong>camera and microphone on</strong> for the whole assessment. Access is needed before the timer starts.",
+      "Sit alone in a quiet, well-lit place. Keep your phone away.", "Do not switch tabs, leave full screen, or copy and paste. These are recorded and shared with the company.", "Complete it in one sitting. The timer does not stop once you start."];
+  const message = external
+    ? `${isRetake ? `Your retake request for "${examName}" with ${co} has been approved` : `Congratulations! You have been shortlisted by ${co}${forRole}. Your assessment is "${examName}"`}${deadlineText ? ` (complete before ${deadlineText})` : ""}. ${co} will share how to take the assessment, and your result will appear here.`
+    : `${isRetake ? `Your retake for "${examName}" with ${co} is ready` : `Congratulations! You have been shortlisted by ${co}${forRole}. Your assessment is "${examName}"`} (${durationMin} min, deadline ${deadlineText}). Use a laptop/desktop, keep your camera on, and ensure a quiet, noise-free space. Click here to get ready for the assessment.`;
+  return { title, message, emailHtml: `${K.hello(candidateName)}${K.para(intro)}${table}${K.steps("Important instructions", rules, { ordered: false })}${detailsHtml}${K.para("We wish you all the best.")}` };
 }
 
 function formatIst(value, opts = { dateStyle: "full", timeStyle: "short" }) {

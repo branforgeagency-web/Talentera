@@ -348,6 +348,15 @@
   overflow-x: hidden;
 }
 
+.staff-main-area > main {
+  background-color: var(--st-bg-main, #FAF7F2);
+  background-image: url("/candidate-dashboard-bg.jpg");
+  background-size: 640px auto;
+  background-repeat: repeat;
+  background-position: center top;
+  background-blend-mode: multiply;
+}
+
 /* ---------- Sidebar: brand ---------- */
 
 .staff-sidebar-brand {

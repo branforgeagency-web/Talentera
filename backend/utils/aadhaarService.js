@@ -3,6 +3,7 @@ const axios = require("axios");
 const { cashfreeVerificationService } = require("./cashfreeVerificationService");
 const { messageCentralService } = require("./messageCentralService");
 const logger = require("./logger");
+const K = require("./emailKit");
 
 /**
  * Helper: Dispatch Real SMS OTP via MSG91 REST API to candidate's mobile phone
@@ -60,16 +61,7 @@ async function sendRealEmailOtp(email, otp, maskedAadhaar) {
           sender: { name: senderName, email: senderEmail },
           to: [{ email: cleanMail }],
           subject: "Your Talentera Aadhaar Verification OTP Code",
-          htmlContent: `
-            <div style="font-family: Arial, sans-serif; max-width: 500px; margin: 0 auto; padding: 24px; border: 1px solid #E2E8F0; border-radius: 12px; background-color: #ffffff;">
-              <h2 style="color: #071A35; margin-top: 0; font-size: 22px;">Aadhaar Verification OTP Code</h2>
-              <p style="color: #475569; font-size: 15px; line-height: 1.5;">Use the following 6-digit OTP code to verify your Aadhaar card (<strong>${maskedAadhaar}</strong>) via Cashfree Verification Suite:</p>
-              <div style="background: #071A35; color: #C8A96B; padding: 18px; text-align: center; border-radius: 10px; font-size: 32px; font-weight: bold; letter-spacing: 6px; margin: 24px 0;">
-                ${otp}
-              </div>
-              <p style="color: #64748B; font-size: 13px; margin-bottom: 0;">This OTP code is valid for 10 minutes. If you did not request this code, please ignore this message.</p>
-            </div>
-          `,
+          htmlContent: K.wrap("Your Aadhaar verification code", K.codeBody({ intro: `Use this code to verify your Aadhaar (<strong>${K.esc(maskedAadhaar)}</strong>) on Talentera.`, value: otp }), { preheader: "Your code is valid for 10 minutes" }),
         },
         {
           headers: {

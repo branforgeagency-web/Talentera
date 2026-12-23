@@ -11,6 +11,7 @@ const Job = require("../models/Job");
 const Notification = require("../models/Notification");
 const logger = require("./logger");
 const { sendTransactionalEmail, wrapEmailTemplate } = require("./email");
+const K = require("./emailKit");
 const { appUrl } = require("./appUrl");
 
 const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -51,13 +52,8 @@ async function notifyOne(candidate, job) {
     });
   } catch (e) { logger.warn(`[INTERN] bell failed: ${e.message}`); return false; }
   if (candidate.email) {
-    const rows = [["Company", job.companyName], ["Contact Email", job.companyEmail], ["Location", [job.location, job.workMode].filter(Boolean).join(" · ")], ["Duration", job.duration], ["Stipend", job.stipend], ["Field", job.specialty], ["Openings", job.openings]]
-      .filter(([, v]) => v)
-      .map(([k, v]) => `<tr><td style="padding:6px 12px 6px 0;color:#64748B;font-size:13px;">${k}</td><td style="padding:6px 0;color:#0F172A;font-size:13px;font-weight:600;">${esc(v)}</td></tr>`).join("");
-    const body = `<p style="color:#334155;font-size:14px;">Hi ${esc(candidate.stage1?.fullName || "there")},</p>
-<p style="color:#334155;font-size:14px;line-height:1.6;">A new internship opportunity is now open on Talentera.</p>
-<div style="border:1px solid #E2E8F0;border-radius:10px;padding:14px 16px;margin:14px 0;"><div style="font-size:16px;font-weight:800;color:#0A1F3D;margin-bottom:6px;">${esc(job.title)}</div><table style="border-collapse:collapse;">${rows}</table></div>
-<p style="color:#94A3B8;font-size:11px;">You are receiving this because you chose to get internship alerts. You can turn this off in Settings.</p>`;
+    const rows = [["Company", job.companyName], ["Contact Email", job.companyEmail], ["Location", [job.location, job.workMode].filter(Boolean).join(" · ")], ["Duration", job.duration], ["Stipend", job.stipend], ["Field", job.specialty], ["Openings", job.openings]];
+    const body = `${K.hello(candidate.stage1?.fullName)}${K.para("A new internship is now open on Talentera.")}${K.details(job.title, rows)}${K.steps("How to apply", ["Read the full details, including the duration and stipend.", "Check that your profile is complete.", "Apply early, as openings can close once they are filled."])}${K.para(`<span style="font-size:12.5px;color:#64748B;">You are receiving this because you chose to get internship alerts. You can turn this off in Settings.</span>`)}`;
     sendTransactionalEmail({
       to: candidate.email,
       toName: candidate.stage1?.fullName,

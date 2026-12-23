@@ -251,7 +251,6 @@ export default function CompanyDashboardSetup() {
         display: "flex",
         flexDirection: "column",
         overflow: "hidden",
-        background: "#FAF7F2",
         color: "var(--navy)",
         fontFamily: "var(--font-body)",
       }}

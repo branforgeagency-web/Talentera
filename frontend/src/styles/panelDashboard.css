@@ -1,4 +1,11 @@
 /* Interviewer Panel Dashboard (pages/PanelInterviews.jsx) */
+body:has(.pd-page) {
+  background-color: #F8F8F8;
+  background-image: url("/candidate-dashboard-bg.jpg");
+  background-size: 640px auto;
+  background-repeat: repeat;
+  background-position: center top;
+}
 .pd-page { max-width: 1080px; margin: 0 auto; padding: 20px 16px 48px; font-family: var(--font-body, "Manrope", sans-serif); color: #042F38; }
 
 /* ---------- Hero ---------- */

@@ -1,6 +1,7 @@
 const Candidate = require("../models/Candidate");
 const Notification = require("../models/Notification");
 const { sendTransactionalEmail, wrapEmailTemplate } = require("./email");
+const K = require("./emailKit");
 const { sendWhatsAppMessage } = require("./whatsapp");
 const logger = require("./logger");
 
@@ -65,35 +66,11 @@ async function dispatchRenewalReminder(candidate, certInfo) {
 
   // 1. Transactional Email via Brevo
   const emailHtml = wrapEmailTemplate(
-    `Action Required: Your AAPC Membership & Credential Renews in 1 Month`,
-    `
-      <p style="color: #475569; font-size: 15px; line-height: 1.5; margin-top: 0;">
-        Dear <strong>${candidateName}</strong>,
-      </p>
-      <p style="color: #475569; font-size: 14.5px; line-height: 1.5;">
-        This is an official reminder that your <strong>AAPC Membership &amp; Credential</strong> is due for renewal in <strong>1 month (${monthName} ${expiryYear})</strong>.
-      </p>
-      <div style="background-color: #F8FAFC; border: 1px solid #E2E8F0; border-radius: 8px; padding: 16px 20px; margin: 18px 0;">
-        <p style="margin: 0 0 8px; font-size: 13.5px; color: #0F172A;"><strong>Certification:</strong> ${certName} (${certCode})</p>
-        ${memberId ? `<p style="margin: 0 0 8px; font-size: 13.5px; color: #0F172A;"><strong>Member / License ID:</strong> <code style="background:#E2E8F0;padding:2px 6px;border-radius:4px;">${memberId}</code></p>` : ""}
-        <p style="margin: 0 0 8px; font-size: 13.5px; color: #0F172A;"><strong>Issuing Authority:</strong> AAPC (American Academy of Professional Coders)</p>
-        <p style="margin: 0 0 8px; font-size: 13.5px; color: #0F172A;"><strong>Expiry Window:</strong> <span style="color: #B91C1C; font-weight: 700;">${monthName} ${expiryYear} (1 Month Remaining)</span></p>
-        <p style="margin: 0; font-size: 13.5px; color: #0F172A;"><strong>Official Renewal Portal:</strong> <a href="${renewalUrl}" target="_blank" style="color: #1D4ED8; font-weight: 700;">${renewalUrl}</a></p>
-      </div>
-      <div style="background-color: #EFF6FF; border-left: 4px solid #3B82F6; padding: 12px 16px; margin: 16px 0; border-radius: 4px;">
-        <p style="margin: 0; font-size: 13px; color: #1E40AF; line-height: 1.5;">
-          <strong>Why timely renewal matters:</strong> Keeping your AAPC membership active preserves your verified credential badge on Talentera, maintains your active standing in employer searches, and safeguards your CEU compliance.
-        </p>
-      </div>
-      <p style="margin: 24px 0 16px; text-align: center;">
-        <a href="${renewalUrl}" target="_blank" style="display: inline-block; background-color: #0A1F3D; color: #ffffff; padding: 12px 26px; font-weight: 700; font-size: 14px; text-decoration: none; border-radius: 8px;">
-          Renew Membership on Official AAPC Portal &rarr;
-        </a>
-      </p>
-      <p style="color: #64748B; font-size: 12px; line-height: 1.5; margin-bottom: 0;">
-        Once renewed with AAPC, log in to your Talentera dashboard and update your expiry year in <strong>Stage 03 (Certification)</strong> to maintain your continuous verified status.
-      </p>
-    `
+    "Your AAPC membership is due for renewal",
+    `${K.hello(candidateName)}${K.para(`This is a reminder that your AAPC membership and credential are due for renewal in <strong>${K.esc(`${monthName} ${expiryYear}`)}</strong>, about one month from now.`)}${K.details("Your certification", [
+      ["Certification", `${certName} (${certCode})`], ["Member / licence ID", memberId], ["Issued by", "AAPC (American Academy of Professional Coders)"], ["Valid until", `${monthName} ${expiryYear}`], ["Renewal website", renewalUrl],
+    ])}${K.steps("What to do", ["Renew your membership on the AAPC website.", "Check that your CEUs are complete for this period.", "Log in to Talentera and update the new expiry date under <strong>Certifications</strong>."])}${K.note("An active membership keeps your verified certification badge on Talentera, which employers check when they shortlist.", "info")}`,
+    { cta: { label: "Renew on the AAPC website", url: renewalUrl }, preheader: `${certCode} is due for renewal in ${monthName} ${expiryYear}` }
   );
 
   let emailSent = false;
@@ -101,7 +78,7 @@ async function dispatchRenewalReminder(candidate, certInfo) {
     const res = await sendTransactionalEmail({
       to: email,
       toName: candidateName,
-      subject: `Action Required: Your AAPC Membership & Credential (${certCode}) Renews in 1 Month`,
+      subject: `Reminder: your AAPC membership (${certCode}) is due for renewal in ${monthName} ${expiryYear}`,
       html: emailHtml,
     });
     emailSent = res.sent;

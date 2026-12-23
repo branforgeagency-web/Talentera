@@ -17,6 +17,7 @@ const logger = require("../utils/logger");
 const { TALENTERA_PASS_PERCENTAGE } = require("../utils/talenteraScore");
 const { computeCandidateReadiness } = require("../utils/studentReadiness");
 const { sendTransactionalEmail, wrapEmailTemplate } = require("../utils/email");
+const K = require("../utils/emailKit");
 
 const APP_URL = require("../utils/appUrl").appUrl();
 
@@ -242,61 +243,18 @@ async function sendPanelMemberWelcomeEmail({ member, college, tempPassword }) {
   const collegeLoginUrl = `${APP_URL}/college/login`;
 
   const emailHtml = wrapEmailTemplate(
-    `Welcome to ${collegeName} Placement Panel`,
-    `
-      <p style="color: #1E293B; font-size: 15px; line-height: 1.6; margin-bottom: 16px;">
-        Hello <strong>${memberName}</strong>,
-      </p>
-      <p style="color: #475569; font-size: 14.5px; line-height: 1.6; margin-bottom: 16px;">
-        You have been registered as a <strong>${designation}</strong> on the <strong>Talentera College Placement Portal</strong> for <strong>${collegeName}</strong>.
-      </p>
-      <p style="color: #475569; font-size: 14px; line-height: 1.6; margin-bottom: 16px;">
-        Your separate login credentials have been generated so you can log in, coordinate student enrollments, monitor assessment readiness, and manage campus recruitment drives.
-      </p>
-
-      <div style="background: #F8FAFC; border: 1px solid #E2E8F0; border-radius: 8px; padding: 16px 20px; margin: 20px 0;">
-        <h4 style="margin: 0 0 12px 0; color: #0A1F3D; font-size: 14px; text-transform: uppercase; letter-spacing: 0.5px;">Your Placement Panel Credentials</h4>
-        <table style="width: 100%; border-collapse: collapse; font-size: 13.5px; color: #334155;">
-          <tr>
-            <td style="padding: 6px 0; width: 140px; font-weight: 600; color: #64748B;">Institution:</td>
-            <td style="padding: 6px 0; font-weight: 700; color: #0F172A;">${collegeName}</td>
-          </tr>
-          <tr>
-            <td style="padding: 6px 0; font-weight: 600; color: #64748B;">Portal Login URL:</td>
-            <td style="padding: 6px 0;"><a href="${collegeLoginUrl}" style="color: #2563EB; font-weight: 600; text-decoration: underline;">${collegeLoginUrl}</a></td>
-          </tr>
-          <tr>
-            <td style="padding: 6px 0; font-weight: 600; color: #64748B;">Login Email:</td>
-            <td style="padding: 6px 0; font-weight: 700; color: #0F172A;">${member.email}</td>
-          </tr>
-          <tr>
-            <td style="padding: 6px 0; font-weight: 600; color: #64748B;">Temporary Password:</td>
-            <td style="padding: 6px 0;"><code style="background: #E2E8F0; padding: 3px 8px; border-radius: 4px; font-weight: 800; color: #0A1F3D; font-size: 14px; letter-spacing: 0.5px;">${tempPassword}</code></td>
-          </tr>
-          <tr>
-            <td style="padding: 6px 0; font-weight: 600; color: #64748B;">Role / Designation:</td>
-            <td style="padding: 6px 0; color: #0F172A; font-weight: 600;">${designation}</td>
-          </tr>
-        </table>
-      </div>
-
-      <div style="text-align: center; margin: 28px 0 20px;">
-        <a href="${collegeLoginUrl}" style="background: #0A1F3D; color: #F5B41A; padding: 13px 28px; border-radius: 8px; text-decoration: none; font-weight: 800; font-size: 15px; display: inline-block;">
-          Log In to College Placement Portal &rarr;
-        </a>
-      </div>
-
-      <p style="color: #64748B; font-size: 12px; line-height: 1.5; margin-top: 20px; border-top: 1px solid #E2E8F0; padding-top: 14px;">
-        For security, we recommend changing your password after your first login.
-      </p>
-    `
+    `Welcome to the ${K.esc(collegeName)} placement portal`,
+    `${K.hello(memberName)}${K.para(`You have been added as <strong>${K.esc(designation)}</strong> to the Talentera College Placement Portal of <strong>${K.esc(collegeName)}</strong>. You can manage student enrolments, follow assessment readiness and coordinate campus recruitment.`)}${K.details("Your login details", [
+      ["Institution", collegeName], ["Designation", designation], ["Login email", member.email], ["Temporary password", K.mono(tempPassword)], ["Login page", collegeLoginUrl],
+    ])}${K.steps("Keep your account safe", ["Change this password after your first login.", "Do not share your login details with anyone, including colleagues."], { ordered: false })}`,
+    { cta: { label: "Log in to the portal", url: collegeLoginUrl }, preheader: `Your login for the ${collegeName} placement portal` }
   );
 
   try {
     return await sendTransactionalEmail({
       to: member.email,
       toName: memberName,
-      subject: `Your ${collegeName} Placement Panel Login Credentials · Talentera`,
+      subject: `Your login details for the ${collegeName} placement portal`,
       html: emailHtml,
     });
   } catch (err) {
@@ -597,59 +555,18 @@ async function sendStudentWelcomeEmail({ student, college, tempPassword }) {
   const candidateLoginUrl = `${APP_URL}/login`;
 
   const emailHtml = wrapEmailTemplate(
-    "Welcome to Talentera · Candidate Portal Access",
-    `
-      <p style="color: #1E293B; font-size: 15px; line-height: 1.6; margin-bottom: 16px;">
-        Hi <strong>${studentName}</strong>,
-      </p>
-      <p style="color: #475569; font-size: 14.5px; line-height: 1.6; margin-bottom: 16px;">
-        <strong>${collegeName}</strong> has enrolled you in the <strong>Talentera Placement & Healthcare Talent Pipeline</strong>.
-        Your candidate portal account has been created so you can complete your verified profile, take the benchmark assessment, and get matched with top healthcare employers.
-      </p>
-
-      <div style="background: #F8FAFC; border: 1px solid #E2E8F0; border-radius: 8px; padding: 16px 20px; margin: 20px 0;">
-        <h4 style="margin: 0 0 12px 0; color: #0A1F3D; font-size: 14px; text-transform: uppercase; letter-spacing: 0.5px;">Your Candidate Portal Credentials</h4>
-        <table style="width: 100%; border-collapse: collapse; font-size: 13.5px; color: #334155;">
-          <tr>
-            <td style="padding: 6px 0; width: 150px; font-weight: 600; color: #64748B;">Login Page:</td>
-            <td style="padding: 6px 0;"><a href="${candidateLoginUrl}" style="color: #2563EB; font-weight: 600; text-decoration: underline;">${candidateLoginUrl}</a></td>
-          </tr>
-          <tr>
-            <td style="padding: 6px 0; font-weight: 600; color: #64748B;">Registered Email:</td>
-            <td style="padding: 6px 0; font-weight: 700; color: #0F172A;">${student.email}</td>
-          </tr>
-          <tr>
-            <td style="padding: 6px 0; font-weight: 600; color: #64748B;">Temporary Password:</td>
-            <td style="padding: 6px 0;"><code style="background: #E2E8F0; padding: 3px 8px; border-radius: 4px; font-weight: 800; color: #0A1F3D; font-size: 14px; letter-spacing: 0.5px;">${tempPassword}</code></td>
-          </tr>
-          <tr>
-            <td style="padding: 6px 0; font-weight: 600; color: #64748B;">Roll Number:</td>
-            <td style="padding: 6px 0; color: #0F172A;">${rollNumber}</td>
-          </tr>
-          <tr>
-            <td style="padding: 6px 0; font-weight: 600; color: #64748B;">Specialization Domain:</td>
-            <td style="padding: 6px 0; color: #0F172A; font-weight: 600;">${domain}</td>
-          </tr>
-        </table>
-      </div>
-
-      <div style="text-align: center; margin: 28px 0 20px;">
-        <a href="${candidateLoginUrl}" style="background: #0A1F3D; color: #F5B41A; padding: 13px 28px; border-radius: 8px; text-decoration: none; font-weight: 800; font-size: 15px; display: inline-block;">
-          Log In to Candidate Dashboard &rarr;
-        </a>
-      </div>
-
-      <p style="color: #64748B; font-size: 12.5px; line-height: 1.5; margin-top: 20px; border-top: 1px solid #E2E8F0; padding-top: 14px;">
-        <strong>Next Steps:</strong> Log in with your temporary password, verify your details, complete the Stage 4 RCM assessment, and record your 60-second video elevator pitch. We recommend changing your password after first login.
-      </p>
-    `
+    "Welcome to Talentera",
+    `${K.hello(studentName, "Student")}${K.para(`<strong>${K.esc(collegeName)}</strong> has enrolled you on Talentera, a hiring platform for healthcare RCM and medical coding careers. Your account is ready.`)}${K.details("Your login details", [
+      ["Institution", collegeName], ["Roll number", rollNumber], ["Domain", domain], ["Login email", student.email], ["Temporary password", K.mono(tempPassword)], ["Login page", candidateLoginUrl],
+    ])}${K.steps("What to do next", ["Log in and check your details.", "Complete the assessment and record your video introduction.", "Apply for jobs that match your profile."])}${K.steps("Keep your account safe", ["Change this password after your first login.", "Do not share your login details with anyone, including colleagues."], { ordered: false })}`,
+    { cta: { label: "Log in to my dashboard", url: candidateLoginUrl }, preheader: `${collegeName} has created your Talentera account` }
   );
 
   try {
     return await sendTransactionalEmail({
       to: student.email,
       toName: studentName,
-      subject: `${collegeName} has enrolled you on Talentera · Candidate Portal Login`,
+      subject: `${collegeName} has enrolled you on Talentera - your login details`,
       html: emailHtml,
     });
   } catch (err) {

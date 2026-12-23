@@ -61,7 +61,7 @@ test("a check creates nothing; registering creates logins with their own working
   expect(res.body.created.map((c) => c.emailSent)).toEqual([true, true]);
   const docs = CompanyUser.create.mock.calls.map((c) => c[0]);
   docs.forEach((d) => expect(d).toMatchObject({ companyId: "c1", role: "panel_member" }));
-  const passwords = sendTransactionalEmail.mock.calls.map((c) => /font-size: 13px;">([^<@]{12})<\/code>/.exec(c[0].html)[1]);
+  const passwords = sendTransactionalEmail.mock.calls.map((c) => /<code[^>]*>([^<@]{12})<\/code>/.exec(c[0].html)[1]);
   expect(new Set(passwords).size).toBe(2);
   const mailTo = sendTransactionalEmail.mock.calls.map((c) => c[0].to);
   for (const d of docs) expect(await bcrypt.compare(passwords[mailTo.indexOf(d.email)], d.passwordHash)).toBe(true);

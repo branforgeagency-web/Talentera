@@ -6,6 +6,7 @@ const ChapterEvent = require("../models/ChapterEvent");
 const ChapterEventRegistration = require("../models/ChapterEventRegistration");
 const Candidate = require("../models/Candidate");
 const { sendTransactionalEmail, wrapEmailTemplate } = require("./email");
+const K = require("./emailKit");
 const { appUrl } = require("./appUrl");
 const logger = require("./logger");
 
@@ -29,17 +30,15 @@ async function send({ candidateId, email, name, title, message, bodyHtml, key })
   if (email) {
     sendTransactionalEmail({
       to: email, toName: name || "there", subject: title,
-      html: wrapEmailTemplate(title, bodyHtml, { cta: { label: "Open CEUs & Webinars", url: `${appUrl()}/dashboard` }, preheader: message }),
+      html: wrapEmailTemplate(K.esc(title), bodyHtml, { cta: { label: "Open CEUs & Webinars", url: `${appUrl()}/dashboard` }, preheader: message }),
     }).catch((e) => logger.warn(`[CHAPTER] email failed for ${email}: ${e.message}`));
   }
 }
 
-const esc = (s) => String(s == null ? "" : s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
-const detailsHtml = (ev, name, intro, link) => {
-  const row = (k, v) => (v ? `<tr><td style="padding:6px 12px 6px 0;color:#64748B;font-size:13px;vertical-align:top;white-space:nowrap;">${k}</td><td style="padding:6px 0;color:#0F172A;font-size:14px;font-weight:600;">${v}</td></tr>` : "");
-  return `<p style="margin:0 0 12px;">Hi ${esc(name || "there")},</p><p style="margin:0 0 12px;">${intro}</p>
-<table style="border-collapse:collapse;margin:12px 0;">${row("Event", esc(ev.title))}${row("Chapter", esc(ev.chapterName))}${row("When", new Date(ev.startsAt).toLocaleString("en-IN", IST))}${row("Topic", esc(ev.topic))}${row("Speaker", esc(ev.speaker))}${row("CEUs", ev.ceus ? `${ev.ceus}` : "")}${ev.mode === "in-person" ? row("Venue", esc(ev.venue)) : ""}${link ? row("Join link", `<a href="${esc(link)}">${esc(link)}</a>`) : ""}</table>`;
-};
+const detailsHtml = (ev, name, intro, link) => `${K.hello(name, "Member")}${K.para(intro)}${K.details("Event details", [
+  ["Event", ev.title], ["Chapter", ev.chapterName], ["Date & time", `${new Date(ev.startsAt).toLocaleString("en-IN", IST)} (IST)`], ["Topic", ev.topic], ["Speaker", ev.speaker], ["CEUs", ev.ceus ? String(ev.ceus) : ""],
+  ["Mode", ev.mode === "in-person" ? "In person" : "Online webinar"], ["Venue", ev.mode === "in-person" ? ev.venue : ""], ["Join link", link],
+])}${K.steps("Please note", ev.mode === "in-person" ? ["Reach the venue 10 to 15 minutes early.", "Carry a photo ID."] : ["Join 5 minutes early and check your audio.", "Use your registered name when you join."], { ordered: false })}`;
 
 // Sent right after registering. If the link is already active, says so and marks the link notice as sent.
 async function notifyRegistered(ev, reg) {

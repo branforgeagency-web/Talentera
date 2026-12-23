@@ -190,7 +190,7 @@ export default function CompanyHiring({ embedded = false, onlySection = null } =
   const common = { data, apps, byStage, sel, toggle, toggleAll, selIds, act, busy, jobId, setTab, reload: load, toast, deptFilter, setDeptFilter, isHr };
 
   return (
-    <div style={{ minHeight: embedded ? 0 : "100vh", background: embedded ? "transparent" : "#F8FAFC" }}>
+    <div className={embedded ? undefined : "tl-dash-bg"} style={{ minHeight: embedded ? 0 : "100vh", background: embedded ? "transparent" : undefined }}>
       {!embedded && (
       <header style={{ background: "var(--navy)", padding: "16px 48px", display: "flex", justifyContent: "space-between", alignItems: "center", position: "sticky", top: 0, zIndex: 100, flexWrap: "wrap", gap: 10 }}>
         <div style={{ cursor: "pointer" }} onClick={() => navigate("/companies/dashboard")}>

@@ -6,7 +6,6 @@ const JD = require("./jobDisplay");
 
 const s = (v, n = 400) => (typeof v === "string" || typeof v === "number" ? String(v).trim().slice(0, n) : "");
 const list = (v) => JD.asList(v).map((x) => s(x, 120)).filter(Boolean);
-const esc = (v) => String(v == null ? "" : v).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
 function companyDetails(company) {
   if (!company) return null;
@@ -73,7 +72,7 @@ const detailRows = (company, role) => [
 function detailsEmailHtml(company, role) {
   const rows = detailRows(company, role);
   if (!rows.length) return "";
-  return `<div style="background:#F8FAFC;border:1px solid #E2E8F0;border-radius:10px;padding:14px 16px;margin:0 0 14px;"><div style="font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:0.05em;color:#475569;margin-bottom:8px;">Company and role</div><table role="presentation" cellpadding="0" cellspacing="0" style="width:100%;font-size:13.5px;color:#0F172A;">${rows.map(([k, v]) => `<tr><td style="padding:3px 0;color:#64748B;width:130px;vertical-align:top;">${k}</td><td style="padding:3px 0;font-weight:700;">${esc(v)}</td></tr>`).join("")}</table></div>`;
+  return require("./emailKit").details("Company and role details", rows);
 }
 
 const COMPANY_SELECT = "companyName stage9 jobId jdPublished stage2 candidateProfile stage4.blogo stage1a.legalname stage1a.opaddress stage1a.regaddress stage1a.website";

@@ -1,45 +1,58 @@
 /**
- * DEV ONLY: sends one sample of every hiring email format to a test address and writes an HTML preview file for each.
- *   node scripts/sendTestEmails.js dharsin0201@gmail.com
- * Uses BREVO_API_KEY / BREVO_SENDER_EMAIL from backend/.env. Previews are saved to backend/tmp-email-previews/.
+ * DEV ONLY: builds a sample of the main Talentera emails with the same code the site uses.
+ *   node scripts/sendTestEmails.js                     only writes HTML previews to backend/tmp-email-previews/
+ *   node scripts/sendTestEmails.js you@example.com     also sends each sample to that address
+ * Uses BREVO_API_KEY / BREVO_SENDER_EMAIL from backend/.env. No database is needed.
  */
 require("dotenv").config({ path: require("path").join(__dirname, "..", ".env") });
 const fs = require("fs");
 const path = require("path");
 const { sendTransactionalEmail, wrapEmailTemplate } = require("../utils/email");
+const K = require("../utils/emailKit");
+const H = require("../utils/hiringFlow");
+const HE = require("../utils/hiringEmail");
+const SD = require("../utils/shortlistDetails");
+const { interviewEmailHtml } = require("../utils/interviewEmail");
+const { buildOfferEmailHtml } = require("../utils/offerLetter");
 
-const to = String(process.argv[2] || "dharsin0201@gmail.com").trim();
+const to = String(process.argv[2] || "").trim();
 const app = require("../utils/appUrl").appUrl();
-const name = "Dharshini";
-const co = "MedAxis Healthcare Solutions";
-const p = (t) => `<p style="margin:0 0 12px;">${t}</p>`;
-const rows = (list) => `<table style="border-collapse:collapse;margin:8px 0 14px;">${list.map(([k, v]) => `<tr><td style="padding:6px 16px 6px 0;color:#64748B;font-size:13px;vertical-align:top;white-space:nowrap;">${k}</td><td style="padding:6px 0;color:#0F172A;font-size:14px;font-weight:600;">${v}</td></tr>`).join("")}</table>`;
-const cta = (label, url = `${app}/login`) => ({ label, url });
-const hello = p(`Dear ${name},`);
+const name = "Priya Sharma", co = "MedAxis Healthcare Solutions";
+const company = {
+  companyName: co, stage1a: { legalname: `${co} Pvt Ltd`, opaddress: [{ branch: "Chennai", address: "24 Anna Salai, Teynampet, Chennai 600018" }], website: "https://medaxis.example.com" },
+  stage2: { about: "MedAxis is a healthcare RCM company that provides medical coding, billing and AR services to hospitals and physician groups in the United States.", focusarea: "Medical Coding", yearest: "2012" },
+  stage4: { bsignature: [{ text: `Best regards,\nTalent Acquisition Team\n${co} Pvt Ltd\ncareers@medaxis.example.com` }] },
+};
+const info = SD.companyDetails(company);
+const role = SD.roleDetails({ roletitle: "Senior Medical Coder", department: "Coding", specialties: ["E/M", "ED Coding"], location: "Chennai", workmode: "On-site" }, "TLT-2026-1001");
+const day = (n) => new Date(Date.now() + n * 86400000);
+const snapshot = (stage) => ({ stage, code: "TLN-674037B1", on: H.formatIst(new Date(), { dateStyle: "medium" }) });
+const rounds = { cta: { label: "Open Hiring Rounds", url: `${app}/login` }, signoffHtml: HE.companySignoff(co, company), footerNote: `You are receiving this email because you applied to ${co} through Talentera. This is an automated message, so please do not reply to it.` };
+const update = (stage, message) => HE.updateBody({ name, message, companyName: co, role, snapshot: snapshot(stage) });
+const invite = H.buildExamInviteEmail({ candidateName: name, companyName: co, examTitle: "Medical Coding Assessment", durationMin: 30, cutoffPct: 65, deadlineText: H.formatIst(day(5)), roleTitle: role.title, detailsHtml: "" });
+const interview = (o) => interviewEmailHtml({ name, companyName: co, whenText: H.formatIst(day(3)), company: info, role, ...o });
 
 const MAILS = [
-  ["Exam allocated", `Exam from ${co}`, hello + p(`You have been invited to take <b>Medical Coding - Talentera Library</b>.`) + rows([["Duration", "30 minutes"], ["Deadline", "25 Nov 2026, 8:00 pm"], ["Proctoring", "Webcam on"]]) + p("You can take the exam once, so please attempt it in a quiet place with a stable connection."), cta("Open Hiring Rounds")],
-  ["Cleared Round 1", `You cleared Round 1 at ${co}`, hello + p("Congratulations. You scored above the pass mark in the Round 1 assessment and move to the technical interview. The company will share the schedule shortly."), cta("View my progress")],
-  ["Round 1 - not selected", `Your application update from ${co}`, hello + p("Thank you for taking the assessment. On this occasion your score was below the pass mark for this role, so we will not be moving ahead with your application. Your profile stays in the company's talent pool for future openings."), cta("Browse other jobs")],
-  ["Technical interview - virtual", `Technical interview scheduled - ${co}`, hello + p(`Your technical interview with <b>${co}</b> is scheduled.`) + rows([["Interview", "Technical round - Coding Panel"], ["Date and time", "Friday, 28 November 2026, 11:00 am"], ["Mode", "Virtual (video)"], ["Meeting link", `<a href="https://zoom.us/j/0000000000" style="color:#1D4ED8;">https://zoom.us/j/0000000000</a>`], ["Instructions", "Join five minutes early with your camera on."]]), cta("Open Hiring Rounds")],
-  ["Technical interview - in person", `Technical interview scheduled - ${co}`, hello + p(`Please walk in for your technical interview with <b>${co}</b>.`) + rows([["Date and time", "Friday, 28 November 2026, 11:00 am"], ["Venue", "3rd Floor, Tidel Park, Avinashi Road, Coimbatore"], ["Check-in code", "<b style='letter-spacing:2px;'>A1B2C3</b>"], ["Documents to carry", "Resume, ID proof, certificates"]]), cta("Open Hiring Rounds")],
-  ["HR interview scheduled", `HR interview scheduled - ${co}`, hello + p(`You cleared the technical round. Your HR discussion is scheduled.`) + rows([["Date and time", "Monday, 1 December 2026, 3:00 pm"], ["Mode", "Virtual (video)"], ["HR contact", "Meena R"], ["Meeting link", `<a href="https://zoom.us/j/1111111111" style="color:#1D4ED8;">https://zoom.us/j/1111111111</a>`]]), cta("Open Hiring Rounds")],
-  ["Technical - not selected", `Your application update from ${co}`, hello + p("Thank you for interviewing with us. After review, we will not be moving ahead with your application for this role. We appreciate your time and wish you the best."), cta("Browse other jobs")],
-  ["Job offer", `Job offer from ${co}`, hello + p(`Congratulations. <b>${co}</b> is pleased to offer you the position of <b>Medical Coder</b>.`) + rows([["Annual CTC", "4.2 LPA"], ["Joining date", "15 December 2026"], ["Location", "Coimbatore"], ["Probation", "3 months"]]) + p("Please accept or decline the offer from your dashboard."), cta("View and respond to offer")],
-  ["Offer accepted - company copy", `${name} accepted your offer`, p("Hello,") + p(`<b>${name}</b> has accepted the offer for <b>Medical Coder</b>. Joining date: 15 December 2026.`), cta("Open Hiring Flow", `${app}/company/hiring`)],
-  ["General notice", "Account notification", hello + p("This is a sample of a general Talentera notification, using the same layout as every other email."), cta("Open Talentera")],
+  ["01 Verification code", "Your verification code", K.codeBody({ intro: "Use this code to verify your email address on Talentera.", value: "482913" })],
+  ["02 Assessment invitation", invite.title, invite.emailHtml, rounds],
+  ["03 Technical interview - video", `Technical interview scheduled - ${co}`, interview({ round: "technical", roundLabel: "Technical round", link: "https://meet.example.com/abc-defg" }), rounds],
+  ["04 Technical interview - walk-in", `Technical interview scheduled - ${co}`, interview({ round: "technical", roundLabel: "Technical round", walkIn: true, address: "24 Anna Salai, Teynampet, Chennai 600018", code: "A1B2C3", documents: "Resume, photo ID, certificates" }), rounds],
+  ["05 HR interview", `HR interview scheduled - ${co}`, interview({ round: "hr", roundLabel: "Standard HR round", link: "https://meet.example.com/hr", interviewer: "Meena R", durationMin: 30, intro: `Your <strong>HR interview</strong> with <strong>${co}</strong> is confirmed. Please be ready to talk about your experience, expected salary, notice period and preferred shifts.` }), rounds],
+  ["06 Moved to the HR round", `Technical round complete - ${co}`, update("hr", "You cleared the technical round. The HR round is next - we'll be in touch shortly."), rounds],
+  ["07 On hold", `Update from ${co}`, update("hold", "Your application is on hold for now. We'll update you as soon as there is movement."), rounds],
+  ["08 Not selected", `Update on your ${co} application`, update("rejected", "Thank you for interviewing with us. After careful review of the technical round, we are not able to move your application forward for this opening. We will keep your profile for future openings."), rounds],
+  ["09 Offer of employment", `Offer of Employment - ${role.title} at ${co}`, buildOfferEmailHtml({ name, companyName: co, role: role.title, ctc: 6.2, joinDate: day(30), probationMonths: 3, letterNo: "MED/OL/2026/4037B1", department: "Coding", workLocation: "Chennai", validTill: day(10) }), { ...rounds, signoffHtml: false }],
 ];
 
 (async () => {
   const dir = path.join(__dirname, "..", "tmp-email-previews");
   fs.mkdirSync(dir, { recursive: true });
-  let sent = 0, failed = 0;
-  for (const [label, title, body, button] of MAILS) {
-    const html = wrapEmailTemplate(title, body, { cta: button, preheader: title });
-    fs.writeFileSync(path.join(dir, label.toLowerCase().replace(/[^a-z0-9]+/g, "-") + ".html"), html);
+  for (const [label, title, body, opts] of MAILS) {
+    const html = wrapEmailTemplate(K.esc(title), body, opts);
+    fs.writeFileSync(path.join(dir, `${label.toLowerCase().replace(/[^a-z0-9]+/g, "-")}.html`), html);
+    if (!to) { console.log(`PREVIEW ${label}`); continue; }
     const r = await sendTransactionalEmail({ to, toName: name, subject: `[TEST] ${title}`, html });
-    console.log(`${r.sent ? "SENT   " : "FAILED "} ${label}${r.sent ? "" : " (" + r.reason + ")"}`);
-    r.sent ? sent++ : failed++;
+    console.log(`${r.sent ? "SENT   " : "FAILED "} ${label}${r.sent ? "" : ` (${r.reason})`}`);
   }
-  console.log(`\n${sent} sent, ${failed} failed. HTML previews: ${dir}`);
+  console.log(`\nPreviews: ${dir}`);
 })();
