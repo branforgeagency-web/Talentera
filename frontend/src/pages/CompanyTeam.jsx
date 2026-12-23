@@ -114,7 +114,7 @@ export default function CompanyTeam({ embedded = false } = {}) {
   const navLink = { color: "rgba(255,255,255,0.85)", fontSize: 13, fontWeight: 700, textDecoration: "none" };
 
   return (
-    <div style={{ minHeight: embedded ? 0 : "100vh", background: embedded ? "transparent" : "#FAF7F2", color: "var(--navy)" }}>
+    <div className={embedded ? undefined : "tl-dash-bg"} style={{ minHeight: embedded ? 0 : "100vh", background: embedded ? "transparent" : undefined, color: "var(--navy)" }}>
       {!embedded && (
       <header style={{ background: "var(--navy)", padding: "16px 48px", display: "flex", justifyContent: "space-between", alignItems: "center", position: "sticky", top: 0, zIndex: 100, flexWrap: "wrap", gap: 12 }}>
         <div style={{ cursor: "pointer" }} onClick={() => navigate("/companies/jobs")}>

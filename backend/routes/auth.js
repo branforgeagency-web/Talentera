@@ -7,6 +7,7 @@ const { signToken, requireAuth } = require("../middleware/auth");
 const { authLimiter, otpLimiter } = require("../middleware/rateLimit");
 const { generateResetOtp, verifyAndConsumeResetOtp } = require("../utils/passwordReset");
 const { sendTransactionalEmail, wrapEmailTemplate } = require("../utils/email");
+const K = require("../utils/emailKit");
 const { verifyWidgetAccessToken } = require("../utils/msg91Widget");
 const logger = require("../utils/logger");
 const { addProfile, typesOf } = require("../utils/fresherToExperienced");
@@ -347,9 +348,8 @@ router.post("/forgot-password", otpLimiter, async (req, res) => {
         subject: "Your Talentera password reset code",
         html: wrapEmailTemplate(
           "Reset your password",
-          `<p style="color: #475569; font-size: 15px; line-height: 1.5;">Use the following 6-digit code to reset your Talentera candidate account password. It expires in 10 minutes.</p>
-           <div style="background: #0A1F3D; color: #E5A82E; padding: 18px; text-align: center; border-radius: 10px; font-size: 32px; font-weight: bold; letter-spacing: 6px; margin: 24px 0;">${otp}</div>
-           <p style="color: #64748B; font-size: 13px; margin-bottom: 0;">If you didn't request this, you can safely ignore this email.</p>`
+          K.codeBody({ name: candidate.stage1?.fullName, intro: "We received a request to reset the password of your Talentera candidate account. Use this code to set a new password.", value: otp }),
+          { preheader: "Your password reset code is valid for 10 minutes" }
         ),
       });
     }

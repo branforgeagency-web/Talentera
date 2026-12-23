@@ -191,14 +191,10 @@ async function handleReferralOfferAccepted(app, { candName, roleTitle, companyNa
   const candidateLabel = candName || "your referred candidate";
   const subject = `Your referral ${candidateLabel} has been hired for ${role}.`;
   const hSubject = escapeHtml(subject);
-  const hEmpName = escapeHtml(emp.name || ref.employeeName || "Team member");
   const hCo = escapeHtml(companyName || "your company");
-  const bodyHtml = `
-    <p style="margin:0 0 12px;">Dear ${hEmpName},</p>
-    <p style="margin:0 0 12px;"><strong>${hSubject}</strong></p>
-    <p style="margin:0 0 12px;">Thank you for referring great talent to ${hCo}. The HR and Admin team will track onboarding and referral reward eligibility directly in the portal.</p>
-  `;
-  const html = wrapEmailTemplate ? wrapEmailTemplate(subject, bodyHtml) : bodyHtml;
+  const K = require("./emailKit");
+  const bodyHtml = `${K.hello(emp.name || ref.employeeName, "Team member")}${K.para(`<strong>${hSubject}</strong>`)}${K.para(`Thank you for referring great talent to ${hCo}.`)}${K.details("Referral details", [["Candidate", candName], ["Position", roleTitle], ["Company", companyName], ["Your employee ID", ref.employeeId]])}${K.steps("What happens next", ["The HR and Admin team will track the candidate's onboarding.", "They will also track your referral reward eligibility in the portal."], { ordered: false })}`;
+  const html = wrapEmailTemplate ? wrapEmailTemplate(hSubject, bodyHtml) : bodyHtml;
 
   try {
     await sendTransactionalEmail({

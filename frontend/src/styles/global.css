@@ -10250,3 +10250,13 @@ body {
 @media (max-width: 900px) {
   .wiz-step::before, .wiz-step::after { display: none !important; }
 }
+
+/* Shared subtle weave background image across all dashboards */
+.tl-dash-bg,
+.conb-page-shell {
+  background-color: #F8F8F8;
+  background-image: url("/candidate-dashboard-bg.jpg");
+  background-size: 640px auto;
+  background-repeat: repeat;
+  background-position: center top;
+}

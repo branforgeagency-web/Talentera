@@ -278,7 +278,7 @@ export default function CompanyJobs({ embedded = false } = {}) {
   const inputStyle = { width: "100%", padding: "12px 14px", border: "1.5px solid #CBD5E1", borderRadius: 10, fontSize: 14, color: "var(--navy)", outline: "none", boxSizing: "border-box" };
 
   return (
-    <div style={{ minHeight: embedded ? 0 : "100vh", background: embedded ? "transparent" : "#FAF7F2", color: "var(--navy)" }}>
+    <div className={embedded ? undefined : "tl-dash-bg"} style={{ minHeight: embedded ? 0 : "100vh", background: embedded ? "transparent" : undefined, color: "var(--navy)" }}>
       {!embedded && (
       <header style={{ background: "var(--navy)", padding: "16px 48px", display: "flex", justifyContent: "space-between", alignItems: "center", position: "sticky", top: 0, zIndex: 100 }}>
         <div style={{ cursor: "pointer" }} onClick={() => navigate("/companies/jobs")}>

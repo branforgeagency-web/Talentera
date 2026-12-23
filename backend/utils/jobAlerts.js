@@ -16,6 +16,7 @@ const intl = require("./internationalAlerts");
 const intern = require("./internshipAlerts");
 const jobFit = require("./jobFit");
 const { sendTransactionalEmail, wrapEmailTemplate, isBrevoConfigured } = require("./email");
+const K = require("./emailKit");
 
 const APP_URL = require("./appUrl").appUrl();
 const BATCH_SIZE = 10;
@@ -72,7 +73,6 @@ function candidateCanSeeJob(candidate, job) {
 }
 
 function buildEmail(job, candidate) {
-  const name = candidate.stage1?.fullName || "there";
   const preferred = Array.isArray(candidate.stage1?.preferredCities) ? candidate.stage1.preferredCities : [];
   const cityMatch = job.location && preferred.some((c) => String(job.location).toLowerCase().includes(String(c).toLowerCase()));
 
@@ -84,28 +84,17 @@ function buildEmail(job, candidate) {
     ["Salary", job.salary],
     ["Experience", job.experience],
     ["Openings", job.openings],
-  ]
-    .filter(([, v]) => v)
-    .map(([k, v]) => `<tr><td style="padding:6px 0;color:#64748B;font-size:13px;width:110px;">${k}</td><td style="padding:6px 0;color:#0F172A;font-size:13px;font-weight:600;">${esc(v)}</td></tr>`)
-    .join("");
+    ["Hiring urgency", job.urgency],
+  ];
 
-  const body = `
-    <p style="color:#334155;font-size:14px;line-height:1.6;">Hi ${esc(name)},</p>
-    <p style="color:#334155;font-size:14px;line-height:1.6;">A new role just went live in <strong>Browse Jobs</strong> on your Talentera dashboard.</p>
-    ${cityMatch ? `<p style="background:#F0FDF4;border:1px solid #BBF7D0;color:#166534;font-size:12.5px;padding:8px 12px;border-radius:8px;">This matches one of your preferred cities.</p>` : ""}
-    <div style="border:1px solid #E2E8F0;border-radius:10px;padding:14px 16px;margin:14px 0;">
-      <div style="font-size:16px;font-weight:800;color:#0A1F3D;margin-bottom:6px;">${esc(job.title)}${job.urgency ? ` <span style="background:#FEF3C7;color:#92400E;font-size:11px;padding:2px 8px;border-radius:999px;">${esc(job.urgency)}</span>` : ""}</div>
-      <table style="border-collapse:collapse;width:100%;">${rows}</table>
-    </div>
-    <a href="${APP_URL}/jobs" style="display:inline-block;background:#F5B41A;color:#0F172A;text-decoration:none;font-weight:800;font-size:14px;padding:11px 22px;border-radius:10px;">View &amp; Apply →</a>
-    <p style="color:#94A3B8;font-size:11px;margin-top:18px;">You're receiving this because job alerts are on for your Talentera account.</p>`;
+  const body = `${K.hello(candidate.stage1?.fullName)}${K.para(`<strong>${esc(job.companyName)}</strong> has posted a new job that matches your profile on Talentera.`)}${cityMatch ? K.note("This job is in one of your preferred cities.", "good") : ""}${K.details(job.title, rows)}${K.steps("How to apply", ["Open <strong>Browse Jobs</strong> and read the full job description.", "Check that your profile and certifications are up to date.", "Apply early. Verified profiles are easier for employers to shortlist."])}${K.para('<span style="font-size:12.5px;color:#64748B;">You are receiving this because job alerts are on for your Talentera account.</span>')}`;
 
   const footerNote = job.companyEmail
     ? `Posted by ${esc(job.companyName)}. Replies go directly to ${esc(job.companyEmail)}.`
     : undefined;
   return {
     subject: `New job on Talentera: ${job.title} at ${job.companyName}${job.location ? ` — ${job.location}` : ""}`,
-    html: wrapEmailTemplate("New job posted for you", body, { footerNote }),
+    html: wrapEmailTemplate("A new job that matches your profile", body, { footerNote, cta: { label: "View and apply", url: `${APP_URL}/jobs` }, preheader: [job.title, job.companyName, job.location, job.salary].filter(Boolean).join(" - ") }),
   };
 }
 

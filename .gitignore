@@ -12,3 +12,5 @@ vite.config.js.timestamp*
 frontend/vite.config.js.timestamp*
 dist/
 build/
+
+backend/tmp-email-previews/

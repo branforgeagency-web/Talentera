@@ -122,7 +122,7 @@ export default function CompanyBilling() {
   const isUnlimitedJobs = maxJobs === null || maxJobs === undefined;
 
   return (
-    <div style={{ minHeight: "100vh", background: "#FAF7F2", color: "var(--navy)", fontFamily: "var(--font-body)" }}>
+    <div className="tl-dash-bg" style={{ minHeight: "100vh", color: "var(--navy)", fontFamily: "var(--font-body)" }}>
       {/* STICKY TOPNAV */}
       <header
         style={{

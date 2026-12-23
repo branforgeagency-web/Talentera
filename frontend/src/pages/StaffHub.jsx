@@ -2734,7 +2734,7 @@ export default function StaffHub() {
             </div>
           </header>
 
-          <main style={{ background: "var(--st-bg-main, #FAF7F2)", minWidth: 0, flex: 1, transition: "background 0.3s ease" }}>
+          <main style={{ minWidth: 0, flex: 1, transition: "background 0.3s ease" }}>
 
           {/* OVERVIEW TAB CONTENT */}
           {activeNav === "overview" && (

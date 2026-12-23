@@ -303,7 +303,7 @@ export default function CompanyPortal({ embedded = false } = {}) {
   };
 
   return (
-    <div style={{ minHeight: embedded ? 0 : "100vh", background: embedded ? "transparent" : "#F4F6FA" }}>
+    <div className={embedded ? undefined : "tl-dash-bg"} style={{ minHeight: embedded ? 0 : "100vh", background: embedded ? "transparent" : undefined }}>
       {/* ====== STICKY NAVBAR ====== */}
       {!embedded && (
       <nav style={{ background: "var(--navy)", padding: "14px 36px", color: "#fff", position: "sticky", top: 0, zIndex: 100, display: "flex", justifyContent: "space-between", alignItems: "center", borderBottom: "1px solid var(--border-dark)" }}>

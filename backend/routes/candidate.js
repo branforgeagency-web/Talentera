@@ -56,6 +56,7 @@ const { getMessiTurn, computeHeuristicAnswerEvaluation, generateCareerObjective 
 const { buildFreshAiInterviewSession, finalizeAiInterviewSession, getDomainQueryAliases } = require("../utils/aiInterviewSession");
 const { applyProctorEvent } = require("../utils/proctorEvents");
 const { sendTransactionalEmail, wrapEmailTemplate } = require("../utils/email");
+const K = require("../utils/emailKit");
 const { emitAcademyEvent } = require("../utils/academyEvents");
 const { verifyCertAuthenticity } = require("../utils/certAuthenticityVerifier");
 const logger = require("../utils/logger");
@@ -3200,8 +3201,10 @@ router.post("/apply/:jobId", async (req, res) => {
         subject: `Application received: ${roleTitle}`,
         html: wrapEmailTemplate(
           "We've received your application",
-          `<p style="color: #475569; font-size: 15px; line-height: 1.5;">Your application for <strong>${roleTitle}</strong> at <strong>${applyCompany?.companyName || "the employer"}</strong> has been submitted.</p>
-           <p style="color: #64748B; font-size: 13px;">We'll email you again as soon as the employer updates your application status. You can also check progress any time from the "My Applications" tab on the Jobs page.</p>`
+          `${K.hello(candidate.stage1?.fullName)}${K.para(`Thank you for applying. Your application has been submitted to <strong>${K.esc(applyCompany?.companyName || "the employer")}</strong>, and their hiring team can now see your profile.`)}${K.details("Application details", [
+            ["Position", roleTitle], ["Company", applyCompany?.companyName], ["Job ID", jobId], ["Candidate ID", require("../utils/ids").candidateCode(candidate._id)], ["Applied on", new Date().toLocaleDateString("en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "long", year: "numeric" })], ["Current status", "Submitted"],
+          ])}${K.steps("What happens next", ["The company reviews your profile, score and certifications.", "If you are shortlisted, you will get an email with the details of the next round.", "You can check the progress any time under <strong>My Applications</strong> in your dashboard."])}${K.para("Tip: a complete and verified profile improves your chances of being shortlisted.")}`,
+          { cta: { label: "View my application", url: `${require("../utils/appUrl").appUrl()}/login` }, preheader: `Your application for ${roleTitle} has been submitted` }
         ),
       }).catch((err) => logger.warn(`Application-received email failed for ${candidate.email}: ${err.message}`));
     }
@@ -3293,77 +3296,12 @@ router.post("/stage8/book-slot", async (req, res) => {
       subject: `[Action Required] Live Interview Slot Request: ${candidateName} (${preferredDate})`,
       html: wrapEmailTemplate(
         "Live Interview Slot Reservation Request",
-        `
-        <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; color: #1E293B; line-height: 1.6;">
-          <p style="font-size: 15px; margin-top: 0;">
-            A candidate has requested a <strong>Stage 08 Live Interview Track</strong> appointment. Please review the verified profile details below and send a confirmation email manually.
-          </p>
-
-          <!-- Appointment Box -->
-          <div style="background: #FAF5FF; border: 1.5px solid #C084FC; border-radius: 10px; padding: 16px; margin: 16px 0;">
-            <div style="font-size: 12px; font-weight: 800; color: #7E22CE; text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 6px;">
-              Requested Appointment Slot
-            </div>
-            <div style="font-size: 16px; font-weight: 700; color: #581C87;">
-              ${preferredDate} &nbsp;|&nbsp; ${preferredTimeSlot}
-            </div>
-            ${notes ? `<div style="font-size: 13px; color: #6B21A8; margin-top: 6px;"><strong>Candidate Notes:</strong> ${notes}</div>` : ""}
-          </div>
-
-          <!-- Section 1: Candidate Identity & Contact Details -->
-          <div style="background: #F8FAFC; border: 1px solid #E2E8F0; border-radius: 10px; padding: 16px; margin-bottom: 14px;">
-            <div style="font-size: 13px; font-weight: 800; color: #0F172A; text-transform: uppercase; border-bottom: 1px solid #E2E8F0; padding-bottom: 6px; margin-bottom: 10px;">
-              1. Candidate Contact & Identity Details
-            </div>
-            <table style="width: 100%; border-collapse: collapse; font-size: 13.5px;">
-              <tr><td style="padding: 4px 0; font-weight: 700; width: 140px; color: #64748B;">Full Legal Name:</td><td style="font-weight: 700; color: #0F172A;">${candidateName}</td></tr>
-              <tr><td style="padding: 4px 0; font-weight: 700; color: #64748B;">Candidate Email:</td><td><a href="mailto:${candidateEmail}" style="color: #2563EB; font-weight: 700; text-decoration: underline;">${candidateEmail}</a></td></tr>
-              <tr><td style="padding: 4px 0; font-weight: 700; color: #64748B;">Mobile Number:</td><td style="font-weight: 600;">${candidateMobile}</td></tr>
-              <tr><td style="padding: 4px 0; font-weight: 700; color: #64748B;">Location:</td><td>${candidateLocation}</td></tr>
-              <tr><td style="padding: 4px 0; font-weight: 700; color: #64748B;">Target Role:</td><td style="font-weight: 600;">${candidateRole} (${candidateExp})</td></tr>
-              ${candidateLinkedin ? `<tr><td style="padding: 4px 0; font-weight: 700; color: #64748B;">LinkedIn:</td><td><a href="https://${candidateLinkedin.replace(/^https?:\/\//, "")}" target="_blank" style="color: #2563EB;">${candidateLinkedin}</a></td></tr>` : ""}
-              <tr><td style="padding: 4px 0; font-weight: 700; color: #64748B;">Core Skills:</td><td>${candidateSkills}</td></tr>
-            </table>
-          </div>
-
-          <!-- Section 2: Training & Certification Details -->
-          <div style="background: #F8FAFC; border: 1px solid #E2E8F0; border-radius: 10px; padding: 16px; margin-bottom: 14px;">
-            <div style="font-size: 13px; font-weight: 800; color: #0F172A; text-transform: uppercase; border-bottom: 1px solid #E2E8F0; padding-bottom: 6px; margin-bottom: 10px;">
-              2. Training & Certification Credentials
-            </div>
-            <table style="width: 100%; border-collapse: collapse; font-size: 13.5px;">
-              <tr><td style="padding: 4px 0; font-weight: 700; width: 140px; color: #64748B;">Academy / Institute:</td><td style="font-weight: 600;">${academyName} (${trainingCourse})</td></tr>
-              <tr><td style="padding: 4px 0; font-weight: 700; color: #64748B;">Certification:</td><td style="font-weight: 600; color: #0F172A;">${certName}</td></tr>
-              <tr><td style="padding: 4px 0; font-weight: 700; color: #64748B;">Member ID / Body:</td><td>${certMemberId} (${certIssuingBody}) - <span style="color: #16A34A; font-weight: 700;">Status: ${certStatus}</span></td></tr>
-            </table>
-          </div>
-
-          <!-- Section 3: Assessment Performance & Scores -->
-          <div style="background: #F8FAFC; border: 1px solid #E2E8F0; border-radius: 10px; padding: 16px; margin-bottom: 20px;">
-            <div style="font-size: 13px; font-weight: 800; color: #0F172A; text-transform: uppercase; border-bottom: 1px solid #E2E8F0; padding-bottom: 6px; margin-bottom: 10px;">
-              3. Verification & Assessment Performance
-            </div>
-            <table style="width: 100%; border-collapse: collapse; font-size: 13.5px;">
-              <tr><td style="padding: 4px 0; font-weight: 700; width: 140px; color: #64748B;">Stage 04 Assessment:</td><td style="font-weight: 700; color: #16A34A;">${stage4Score}</td></tr>
-              <tr><td style="padding: 4px 0; font-weight: 700; color: #64748B;">Stage 05 AI Video:</td><td style="font-weight: 700; color: #16A34A;">${stage5Score}</td></tr>
-              <tr><td style="padding: 4px 0; font-weight: 700; color: #64748B;">Total Trust Points:</td><td style="font-weight: 800; color: #7C3AED;">${earnedPoints} pts</td></tr>
-            </table>
-          </div>
-
-          <!-- Action Button for Employee -->
-          <div style="text-align: center; margin: 24px 0 10px;">
-            <a
-              href="${replyMailto}"
-              style="display: inline-block; background: #7C3AED; color: #FFFFFF; font-weight: 800; font-size: 14px; text-decoration: none; padding: 12px 28px; border-radius: 8px; box-shadow: 0 4px 12px rgba(124, 58, 237, 0.3);"
-            >
-              Send Confirmation Email to Candidate (${candidateEmail})
-            </a>
-          </div>
-          <p style="text-align: center; font-size: 12px; color: #64748B; margin: 6px 0 0;">
-            Clicking the button above opens a pre-composed confirmation template in your email client.
-          </p>
-        </div>
-        `
+        `${K.para("Hello,")}${K.para("A candidate has requested a live interview slot. Please check the profile and send a confirmation to the candidate.")}${K.details("Requested slot", [["Date", preferredDate], ["Time", preferredTimeSlot], ["Candidate's note", notes]])}${K.details("Candidate", [
+          ["Name", candidateName], ["Email", candidateEmail], ["Mobile", candidateMobile], ["Role", candidateRole], ["Experience", candidateExp], ["Location", candidateLocation], ["Skills", candidateSkills], ["LinkedIn", candidateLinkedin],
+          ["Academy", `${academyName} (${trainingCourse})`], ["Certification", certName], ["Member ID / body", `${certMemberId} (${certIssuingBody}) - ${certStatus}`],
+          ["Assessment", stage4Score], ["AI video", stage5Score], ["Verification score", `${earnedPoints} points`],
+        ])}${K.para(`<a href="${replyMailto}" style="color:#1D4ED8;font-weight:700;">Write the confirmation email to the candidate</a> (opens a ready draft in your email app).`)}`,
+        { preheader: `${candidateName} - ${preferredDate}, ${preferredTimeSlot}` }
       ),
     }).catch((err) => logger.warn(`Employee slot notification email failed: ${err.message}`));
 
@@ -3372,24 +3310,11 @@ router.post("/stage8/book-slot", async (req, res) => {
       sendTransactionalEmail({
         to: candidateEmail,
         toName: candidateName,
-        subject: `Live Interview Slot Request Received - ${preferredDate} (${preferredTimeSlot})`,
+        subject: `Interview slot request received - ${preferredDate}, ${preferredTimeSlot}`,
         html: wrapEmailTemplate(
-          "Slot Reservation Request Sent",
-          `
-          <p style="color: #334155; font-size: 15px; line-height: 1.6;">
-            Hi <strong>${candidateName}</strong>,
-          </p>
-          <p style="color: #475569; font-size: 14px; line-height: 1.6;">
-            We have received your slot reservation request for your <strong>Live Interview Track</strong>.
-          </p>
-          <div style="background: #FAF5FF; border: 1px solid #E9D5FF; border-radius: 8px; padding: 14px 18px; margin: 16px 0;">
-            <p style="margin: 0 0 6px; font-weight: 700; color: #6B21A8; font-size: 14px;">Requested Appointment:</p>
-            <p style="margin: 0; color: #4C1D95; font-size: 14px;"><strong>${preferredDate}</strong> at <strong>${preferredTimeSlot}</strong></p>
-          </div>
-          <p style="color: #475569; font-size: 13px; line-height: 1.6;">
-            Our recruitment operations team will review the schedule and send you a confirmation email with your interview/meeting link manually.
-          </p>
-          `
+          "We have received your interview slot request",
+          `${K.hello(candidateName)}${K.para("We have received your request for a live interview slot. This is not a confirmation yet. Our team will check the schedule and confirm it by email.")}${K.details("Requested slot", [["Interview", "Live Interview Track"], ["Date", preferredDate], ["Time", preferredTimeSlot], ["Your note", notes], ["Status", "Waiting for confirmation"]])}${K.steps("What happens next", ["Our recruitment team reviews your request.", "You will get a confirmation email with the meeting link.", "Please test your camera and microphone before the interview."])}`,
+          { preheader: `Requested: ${preferredDate}, ${preferredTimeSlot}` }
         ),
       }).catch((err) => logger.warn(`Candidate slot acknowledgement email failed: ${err.message}`));
     }

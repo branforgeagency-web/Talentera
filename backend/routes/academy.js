@@ -26,6 +26,7 @@ const { upload, handleUpload } = require("../middleware/upload");
 const { authLimiter, otpLimiter } = require("../middleware/rateLimit");
 const { mountResetRoutes } = require("../utils/accountReset");
 const { sendTransactionalEmail, wrapEmailTemplate } = require("../utils/email");
+const K = require("../utils/emailKit");
 const logger = require("../utils/logger");
 const UR = require("../utils/academyUploadRules"); // TEMPORARY: Aadhaar and email optional while testing
 const SS = require("../utils/studentStage");
@@ -53,27 +54,10 @@ async function dispatchCoordinatorInvitation({ coordinator, academyName }) {
 
   const emailHtml = wrapEmailTemplate(
     `Activate your Talentera Placement Coordinator Account`,
-    `
-      <p style="color: #475569; font-size: 15px; line-height: 1.5; margin-top: 0;">
-        Hello <strong>${coordinator.name}</strong>,
-      </p>
-      <p style="color: #475569; font-size: 14px; line-height: 1.5;">
-        You have been registered as the <strong>${coordinator.designation || "Placement Coordinator"}</strong> for <strong>${academyName}</strong> (${coordinator.branchName}) on the Talentera Academy Network.
-      </p>
-      <div style="background-color: #F8FAFC; border: 1px solid #E2E8F0; border-radius: 8px; padding: 16px 20px; margin: 18px 0;">
-        <p style="margin: 0 0 8px; font-size: 13.5px; color: #0F172A;"><strong>Academy:</strong> ${academyName}</p>
-        <p style="margin: 0 0 8px; font-size: 13.5px; color: #0F172A;"><strong>Branch:</strong> ${coordinator.branchName}${coordinator.branchCity ? ` (${coordinator.branchCity})` : ""}</p>
-        <p style="margin: 0 0 8px; font-size: 13.5px; color: #0F172A;"><strong>Designation:</strong> ${coordinator.designation || "Placement Coordinator"}</p>
-        <p style="margin: 0 0 8px; font-size: 13.5px; color: #0F172A;"><strong>Official Email:</strong> <code style="background: #E2E8F0; padding: 2px 6px; border-radius: 4px; font-size: 13px;">${coordinator.email}</code></p>
-        <p style="margin: 0; font-size: 13.5px; color: #0F172A;"><strong>Activation URL:</strong> <a href="${activationUrl}" style="color: #1D4ED8; word-break: break-all;">${activationUrl}</a></p>
-      </div>
-      <p style="margin: 22px 0 16px; text-align: center;">
-        <a href="${activationUrl}" style="display: inline-block; background-color: #0A1F3D; color: #ffffff; padding: 12px 24px; font-weight: 700; font-size: 14px; text-decoration: none; border-radius: 8px;">Activate Account & Set Password &rarr;</a>
-      </p>
-      <p style="color: #64748B; font-size: 12px; line-height: 1.5; margin-bottom: 0;">
-        This activation link is valid for 7 days. Once activated, you will be able to log in to access your branch-specific dashboard.
-      </p>
-    `
+    `${K.hello(coordinator.name, "Coordinator")}${K.para(`<strong>${K.esc(academyName)}</strong> has registered you as <strong>${K.esc(coordinator.designation || "Placement Coordinator")}</strong> on the Talentera Academy Network. Activate your account to start managing your branch.`)}${K.details("Your account", [
+      ["Academy", academyName], ["Branch", `${coordinator.branchName}${coordinator.branchCity ? ` (${coordinator.branchCity})` : ""}`], ["Designation", coordinator.designation || "Placement Coordinator"], ["Login email", coordinator.email], ["Link valid for", "7 days"],
+    ])}${K.steps("How to get started", ["Click the button below and set your password.", "Log in with your official email address.", "Open your branch dashboard to manage students, batches and placements."])}`,
+    { cta: { label: "Activate my account", url: activationUrl }, preheader: `${academyName} has added you as a coordinator. The link is valid for 7 days.` }
   );
 
   try {
@@ -146,10 +130,8 @@ async function sendInviteEmail({ invite, academyName }) {
     subject: `${academyName} added you to Talentera - set up your profile`,
     html: wrapEmailTemplate(
       "You're invited to Talentera",
-      `<p style="color: #475569; font-size: 15px; line-height: 1.5;">Hi ${invite.name},</p>
-       <p style="color: #475569; font-size: 15px; line-height: 1.5;"><strong>${academyName}</strong> has added you to Talentera as part of batch <strong>${invite.batchCode}</strong>. Set your password to activate your verified profile and start matching with employers.</p>
-       <p style="margin: 24px 0;"><a href="${link}" style="background:#0A1F3D;color:#E5A82E;padding:12px 22px;border-radius:8px;text-decoration:none;font-weight:700;display:inline-block;">Activate my profile →</a></p>
-       <p style="color: #64748B; font-size: 13px;">If the button doesn't work, copy this link into your browser:<br />${link}</p>`
+      `${K.hello(invite.name, "Student")}${K.para(`<strong>${K.esc(academyName)}</strong> has added you to Talentera, a hiring platform for healthcare RCM and medical coding careers. Set your password to activate your profile and start matching with employers.`)}${K.details("Your enrolment", [["Academy", academyName], ["Batch", invite.batchCode], ["Registered email", invite.email]])}${K.steps("How to get started", ["Activate your profile and set a password.", "Verify your identity and add your training and certifications.", "Complete the assessment and video introduction to raise your score.", "Apply for jobs that match your profile."])}${K.para("Talentera does not charge candidates any fee.")}`,
+      { cta: { label: "Activate my profile", url: link }, preheader: `${academyName} has added you to Talentera. Set up your profile.` }
     ),
   }).catch((err) => logger.warn(`Invite email failed for ${invite.email}: ${err.message}`));
 }
@@ -165,6 +147,7 @@ async function sendCandidateReminderNotification({ candidate, academy, reminderT
   let subject = `Action Required: Profile Verification Reminder - ${academyName}`;
   let title = "Talentera Profile Reminder";
   let contentHtml = "";
+  let cta = null;
   // Plain-text gist of the same message, shown in the candidate's in-app notification
   // bell (the HTML above is email-only).
   let notifMessage = `${academyName} sent you a reminder to complete your pending verification stages.`;
@@ -173,13 +156,8 @@ async function sendCandidateReminderNotification({ candidate, academy, reminderT
     subject = `Action Required: Upload your Portfolio Video (Stage 5) - ${academyName}`;
     title = "Portfolio Video Reminder";
     notifMessage = `${academyName} is asking you to record and upload your 2-minute Portfolio Video (Stage 5) on Talentera.`;
-    contentHtml = `
-      <p style="color: #475569; font-size: 15px; line-height: 1.5;">Hi ${candidateName},</p>
-      <p style="color: #475569; font-size: 15px; line-height: 1.5;">Your academy <strong>${academyName}</strong> has sent a reminder requesting you to record and upload your <strong>2-minute Portfolio Video (Stage 5)</strong> on Talentera.</p>
-      <p style="color: #475569; font-size: 15px; line-height: 1.5;">Uploading your video introduction enables employers and recruiters to discover your profile for immediate healthcare hiring opportunities.</p>
-      <p style="margin: 24px 0;"><a href="${APP_URL}/login" style="background:#0A1F3D;color:#E5A82E;padding:12px 22px;border-radius:8px;text-decoration:none;font-weight:700;display:inline-block;">Record / Upload Video Now →</a></p>
-      <p style="color: #64748B; font-size: 13px;">This reminder was dispatched via Email, SMS, and WhatsApp by ${academyName}.</p>
-    `;
+    contentHtml = `${K.hello(candidateName)}${K.para(`<strong>${K.esc(academyName)}</strong> has asked you to record and upload your Portfolio Video. It helps employers see your communication skills before they call you for an interview.`)}${K.details("Pending step", [["Academy", academyName], ["Step", "Portfolio Video (Stage 5)"], ["Length", "About 2 minutes"], ["Status", "Not uploaded yet"]])}${K.steps("Tips for a good video", ["Introduce yourself, your training and your certifications.", "Sit in a quiet, well-lit place and look at the camera.", "Wear neat, formal clothes and speak clearly."], { ordered: false })}`;
+    cta = { label: "Record my video", url: `${APP_URL}/login` };
   } else if (reminderType === "boost_score") {
     // Sent from the candidate tracker's "Boost Score" action for anyone scoring below
     // TALENTERA_PASS_PERCENTAGE - a plain nudge to log back in and keep completing
@@ -188,25 +166,15 @@ async function sendCandidateReminderNotification({ candidate, academy, reminderT
     const currentScore = stageInfo.talenteraScore;
     subject = `Action Required: Raise Your Talentera Score to ${TALENTERA_PASS_PERCENTAGE}%+ - ${academyName}`;
     title = "Complete Your Stages to Reach the Interview Pass Mark";
-    notifMessage = `Your Talentera Score is ${currentScore}%, below the ${TALENTERA_PASS_PERCENTAGE}% pass mark. ${academyName} is asking you to continue Stages 1-8 to raise it.`;
-    contentHtml = `
-      <p style="color: #475569; font-size: 15px; line-height: 1.5;">Hi ${candidateName},</p>
-      <p style="color: #475569; font-size: 15px; line-height: 1.5;">Your current Talentera Score is <strong>${currentScore}%</strong>, which is below the <strong>${TALENTERA_PASS_PERCENTAGE}%</strong> pass mark required to become eligible for employer interviews.</p>
-      <p style="color: #475569; font-size: 15px; line-height: 1.5;">Your academy <strong>${academyName}</strong> is asking you to log back in to your Talentera dashboard and continue completing Stages 1 through 8 (Identity, Academy Training, Certifications, Assessment, Portfolio Video, Live Chart Practice, References, and Review) - each completed stage raises your score.</p>
-      <p style="margin: 24px 0;"><a href="${APP_URL}/login" style="background:#0A1F3D;color:#E5A82E;padding:12px 22px;border-radius:8px;text-decoration:none;font-weight:700;display:inline-block;">Login & Continue Your Stages →</a></p>
-      <p style="color: #64748B; font-size: 13px;">This reminder was dispatched via Email, SMS, and WhatsApp by ${academyName}.</p>
-    `;
+    notifMessage = `Your Talentera Score is ${currentScore}%, below the ${TALENTERA_PASS_PERCENTAGE}% pass mark. ${academyName} is asking you to complete your pending stages to raise it.`;
+    contentHtml = `${K.hello(candidateName)}${K.para(`Your Talentera Score is below the pass mark needed for employer interviews. <strong>${K.esc(academyName)}</strong> has asked you to complete your pending stages to raise it.`)}${K.details("Your score", [["Current score", `${currentScore}%`], ["Pass mark", `${TALENTERA_PASS_PERCENTAGE}%`], ["Academy", academyName]])}${K.steps("Stages that raise your score", ["Identity verification", "Education and training", "Certifications", "Skill assessment", "Video introduction", "Live charts"])}`;
+    cta = { label: "Continue my stages", url: `${APP_URL}/login` };
   } else {
     subject = `Reminder: Complete Your Talentera Verification - ${academyName}`;
     title = "Complete Your Profile Verification";
     notifMessage = `${academyName} sent you a reminder to complete your pending verification stages on Talentera.`;
-    contentHtml = `
-      <p style="color: #475569; font-size: 15px; line-height: 1.5;">Hi ${candidateName},</p>
-      <p style="color: #475569; font-size: 15px; line-height: 1.5;">Your training partner <strong>${academyName}</strong> has sent you a reminder to complete your pending verification stages on Talentera.</p>
-      <p style="color: #475569; font-size: 15px; line-height: 1.5;">Complete your assessments and verification to get your verified credential and match with top healthcare employers.</p>
-      <p style="margin: 24px 0;"><a href="${APP_URL}/login" style="background:#0A1F3D;color:#E5A82E;padding:12px 22px;border-radius:8px;text-decoration:none;font-weight:700;display:inline-block;">Continue Profile Verification →</a></p>
-      <p style="color: #64748B; font-size: 13px;">This reminder was dispatched via Email, SMS, and WhatsApp by ${academyName}.</p>
-    `;
+    contentHtml = `${K.hello(candidateName)}${K.para(`<strong>${K.esc(academyName)}</strong> has sent you a reminder to complete your verification on Talentera. Employers look at verified profiles first.`)}${K.details("Your profile", [["Academy", academyName], ["Registered email", candidate.email], ["Status", "Verification pending"]])}${K.steps("What to do", ["Log in to your dashboard.", "Complete the stages that are still pending.", "Apply for jobs that match your verified profile."])}`;
+    cta = { label: "Continue verification", url: `${APP_URL}/login` };
   }
 
   // 1. Dispatch Email via Brevo
@@ -214,7 +182,7 @@ async function sendCandidateReminderNotification({ candidate, academy, reminderT
     to: candidate.email,
     toName: candidateName,
     subject,
-    html: wrapEmailTemplate(title, contentHtml),
+    html: wrapEmailTemplate(title, contentHtml, { cta, preheader: notifMessage, footerNote: `This reminder was sent on behalf of ${K.esc(academyName)} through Talentera. Please do not reply to this email.` }),
   }).catch((err) => logger.warn(`Reminder email failed for ${candidate.email}: ${err.message}`));
 
   // 1b. In-App Notification (shows up in the candidate's own notification bell,

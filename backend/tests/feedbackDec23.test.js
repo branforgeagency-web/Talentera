@@ -29,7 +29,7 @@ describe("interview email", () => {
   const base = { name: "Asha", round: "technical", roundLabel: "Technical round", companyName: "SagilityRCM", whenText: "22 Dec 2026, 6:00 pm", role, company };
   test("virtual: details, topics, instructions and company introduction", () => {
     const h = interviewEmailHtml({ ...base, link: "https://zoom.us/j/1?pwd=a&b=c" });
-    for (const t of ["Congratulations", "Medical Coder", "22 Dec 2026, 6:00 pm (IST)", 'href="https://zoom.us/j/1?pwd=a&amp;b=c"', "Suggested topics", "HCC", "ICD-10-CM", "camera and microphone", "About SagilityRCM", "We are an RCM company.", "Established 2010"]) expect(h).toContain(t);
+    for (const t of ["Congratulations", "Medical Coder", "22 Dec 2026, 6:00 pm (IST)", 'href="https://zoom.us/j/1?pwd=a&amp;b=c"', "Suggested topics", "HCC", "ICD-10-CM", "camera and microphone", "About SagilityRCM", "We are an RCM company.", "2010"]) expect(h).toContain(t);
     expect(h).not.toMatch(/undefined|null|Address/);
   });
   test("walk-in: address, code and documents; no meeting link", () => {

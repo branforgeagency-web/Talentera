@@ -12,6 +12,7 @@ const { calculateVerificationScore, isExperiencedCandidate } = require("../utils
 const { scoreMatch } = require("../utils/matchScore");
 const { getPlan, isUnderJobPostLimit, PLANS } = require("../config/plans");
 const { sendTransactionalEmail, wrapEmailTemplate } = require("../utils/email");
+const K = require("../utils/emailKit");
 const { cashfreeVerificationService } = require("../utils/cashfreeVerificationService");
 const { emitAcademyEvent } = require("../utils/academyEvents");
 const logger = require("../utils/logger");
@@ -1316,13 +1317,17 @@ router.put("/applications/:id/status", async (req, res) => {
       sendTransactionalEmail({
         to: candidateEmail,
         toName: candidateName,
-        subject: `Your Talentera application status: ${APPLICATION_STATUS_LABELS[status]}`,
+        subject: `Update on your application for ${roleTitle} - ${companyName}`,
         html: wrapEmailTemplate(
-          "Your application status has changed",
-          `<p style="color: #475569; font-size: 15px; line-height: 1.5;">Hi ${candidateName},</p>
-           <p style="color: #475569; font-size: 15px; line-height: 1.5;">Your application to <strong>${companyName}</strong> has been updated to: <strong>${APPLICATION_STATUS_LABELS[status]}</strong>.</p>
-           ${detailsHtml}
-           <p style="color: #64748B; font-size: 13px;">Log in to your Talentera candidate portal to see the full details.</p>`
+          "Update on your application",
+          `${K.hello(candidate?.stage1?.fullName)}${K.para(status === "rejected"
+            ? `Thank you for your interest in <strong>${K.esc(companyName)}</strong>. After reviewing your application, the company is not able to move it forward for this opening.`
+            : `<strong>${K.esc(companyName)}</strong> has updated the status of your application.`)}${K.details("Application details", [
+            ["Position", roleTitle], ["Company", companyName], ["Candidate ID", require("../utils/ids").candidateCode(candidateId)], ["Current status", APPLICATION_STATUS_LABELS[status]], ["Updated on", new Date().toLocaleDateString("en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "long", year: "numeric" })],
+          ])}${status === "rejected" ? "" : detailsHtml}${K.steps(status === "rejected" ? "What you can do next" : "What happens next", status === "rejected"
+            ? ["Your profile stays active, and you can apply for other openings.", "Completing your verification and certifications improves your chances."]
+            : ["Log in to your dashboard to see the full details.", "You will get an email as soon as there is another update."], { ordered: false })}`,
+          { cta: { label: "View my application", url: `${require("../utils/appUrl").appUrl()}/login` }, preheader: `${companyName}: ${APPLICATION_STATUS_LABELS[status]}` }
         ),
       }).catch((err) => logger.warn(`Lifecycle email failed for application ${application._id}: ${err.message}`));
     }
