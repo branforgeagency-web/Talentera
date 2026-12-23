@@ -257,7 +257,7 @@ body:has(.pd-page) {
 
 
 /* ---------- Sidebar layout: fixed left menu, only the right side scrolls ---------- */
-.pd-shell { display: flex; height: 100vh; overflow: hidden; background: #f4f6fa; }
+.pd-shell { display: flex; height: 100vh; overflow: hidden; background-color: #EFF8FA; background-image: url("/candidate-dashboard-bg.jpg"); background-size: 640px auto; background-repeat: repeat; background-position: center top; background-blend-mode: multiply; }
 .pd-side { width: 236px; flex: 0 0 236px; height: 100vh; overflow-y: auto; display: flex; flex-direction: column; padding: 18px 12px; background: var(--navy, #0a1f3d); color: #fff; }
 .pd-side-brand { padding: 4px 8px 16px; }
 .pd-side-brand img { height: 34px; width: auto; display: block; }
@@ -283,7 +283,7 @@ body:has(.pd-page) {
 }
 
 /* ===== Creative theme: Evaluation Studio — Deep Oceanic Teal & Aqua Cyan on Sea-Glass ===== */
-.pd-shell { background: radial-gradient(1200px 500px at 85% -10%, rgba(6,182,212,.14), transparent 60%), radial-gradient(700px 420px at 8% 100%, rgba(20,184,166,.08), transparent 60%), #EFF8FA; }
+.pd-shell { background-color: #EFF8FA; background-image: url("/candidate-dashboard-bg.jpg"); background-size: 640px auto; background-repeat: repeat; background-position: center top; background-blend-mode: multiply; }
 .pd-side { margin: 14px 0 14px 14px; height: calc(100vh - 28px); border-radius: 20px; position: relative; width: 262px; flex-basis: 262px; padding: 20px 14px 16px;
   background: linear-gradient(165deg, #032026 0%, #063842 58%, #0B5260 100%); box-shadow: 0 18px 40px -18px rgba(4,47,56,.58); }
 .pd-side::before { content: ""; position: absolute; inset: 0; border-radius: 20px; pointer-events: none; opacity: .55;
