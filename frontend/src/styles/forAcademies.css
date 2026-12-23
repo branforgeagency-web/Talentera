@@ -260,3 +260,12 @@
 .fa-input:focus {
   border-color: var(--gold);
 }
+
+@media (max-width: 768px) {
+  .fa-nav-inner { height: auto; padding: 10px 0; flex-wrap: wrap; gap: 10px; }
+  .fa-hero { padding: 36px 0 60px; }
+  .fa-section { padding: 56px 0; }
+  .fa-stats-grid { padding: 18px 14px; gap: 14px; }
+  .fa-cards-grid { grid-template-columns: 1fr; }
+  .fa-auth-box { padding: 24px 18px; border-radius: 16px; }
+}

@@ -17,6 +17,13 @@ const REWARD_PILL = {
   paid: ["Paid", "#DCFCE7", "#166534"],
 };
 
+const REFERRAL_SOURCES = [
+  { key: "talentera_employee", label: "Talentera Employee" },
+  { key: "rcm_company", label: "RCM Company Employee" },
+  { key: "rcm_academy", label: "RCM Academy" },
+  { key: "registered_candidate", label: "Registered Candidate" },
+];
+
 export default function ReferralsTab({ jobs = [] }) {
   const [items, setItems] = useState([]);
   const [employees, setEmployees] = useState([]);
@@ -26,10 +33,12 @@ export default function ReferralsTab({ jobs = [] }) {
   const [page, setPage] = useState(1);
   const [pages, setPages] = useState(1);
   const [total, setTotal] = useState(0);
+  const [sourceCounts, setSourceCounts] = useState({ talentera_employee: 0, rcm_company: 0, rcm_academy: 0, registered_candidate: 0 });
   const [waitDays, setWaitDays] = useState(90);
 
   // Filters
   const [statusFilter, setStatusFilter] = useState("");
+  const [sourceFilter, setSourceFilter] = useState("");
   const [verifiedFilter, setVerifiedFilter] = useState("");
   const [empFilter, setEmpFilter] = useState("");
   const [jobFilter, setJobFilter] = useState("");
@@ -48,6 +57,7 @@ export default function ReferralsTab({ jobs = [] }) {
     try {
       const params = { page, limit: 25 };
       if (statusFilter) params.status = statusFilter;
+      if (sourceFilter) params.source = sourceFilter;
       if (verifiedFilter) params.verified = verifiedFilter;
       if (empFilter.trim()) params.employee = empFilter.trim();
       if (jobFilter) params.job = jobFilter;
@@ -58,6 +68,7 @@ export default function ReferralsTab({ jobs = [] }) {
       setItems(refRes.data?.referrals || []);
       setPages(refRes.data?.pages || 1);
       setTotal(refRes.data?.total || 0);
+      if (refRes.data?.sourceCounts) setSourceCounts(refRes.data.sourceCounts);
       if (refRes.data?.rewardWaitDays != null) setWaitDays(refRes.data.rewardWaitDays);
       setEmployees(empRes.data?.employees || []);
     } catch (err) {
@@ -65,7 +76,7 @@ export default function ReferralsTab({ jobs = [] }) {
     } finally {
       setLoading(false);
     }
-  }, [page, statusFilter, verifiedFilter, empFilter, jobFilter]);
+  }, [page, statusFilter, sourceFilter, verifiedFilter, empFilter, jobFilter]);
 
   useEffect(() => { load(); }, [load]);
 
@@ -73,6 +84,7 @@ export default function ReferralsTab({ jobs = [] }) {
     try {
       const params = {};
       if (statusFilter) params.status = statusFilter;
+      if (sourceFilter) params.source = sourceFilter;
       if (verifiedFilter) params.verified = verifiedFilter;
       if (empFilter.trim()) params.employee = empFilter.trim();
       if (jobFilter) params.job = jobFilter;
@@ -161,6 +173,14 @@ export default function ReferralsTab({ jobs = [] }) {
           </div>
         )}
       >
+        <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 12 }}>
+          {REFERRAL_SOURCES.map((s) => (
+            <Pill key={s.key} bg="#F1F5F9" color="#0F172A">
+              {s.label}: <b>{sourceCounts[s.key] || 0}</b>
+            </Pill>
+          ))}
+        </div>
+
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 14 }}>
           <input
             value={empFilter}
@@ -168,6 +188,12 @@ export default function ReferralsTab({ jobs = [] }) {
             placeholder="Filter by referrer name or ID"
             style={{ ...inputStyle, minWidth: 210 }}
           />
+          <select value={sourceFilter} onChange={(e) => { setSourceFilter(e.target.value); setPage(1); }} style={inputStyle}>
+            <option value="">All referral sources</option>
+            {REFERRAL_SOURCES.map((s) => (
+              <option key={s.key} value={s.key}>{s.label}</option>
+            ))}
+          </select>
           <select value={statusFilter} onChange={(e) => { setStatusFilter(e.target.value); setPage(1); }} style={inputStyle}>
             <option value="">All referral statuses</option>
             <option value="submitted">Submitted</option>
@@ -207,7 +233,9 @@ export default function ReferralsTab({ jobs = [] }) {
                   <td style={td}>{item.jobTitle}</td>
                   <td style={td}>
                     <strong>{r.employeeName || "—"}</strong>
-                    <div style={{ fontSize: 11, color: "#64748B" }}>ID: {r.employeeId}{r.relationship ? ` · ${r.relationship}` : ""}</div>
+                    <div style={{ fontSize: 11, color: "#64748B" }}>
+                      {r.sourceLabel ? `${r.sourceLabel} · ` : ""}ID: {r.employeeId}{r.relationship ? ` · ${r.relationship}` : ""}
+                    </div>
                   </td>
                   <td style={td}>
                     {r.verified

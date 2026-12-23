@@ -36,6 +36,7 @@ const { canAdmin, pushInbox } = require("../utils/companyAccess");
 const IT = require("../utils/interviewTimes");
 const JM = require("../utils/jobMove");
 const SD = require("../utils/shortlistDetails");
+const { interviewEmailHtml } = require("../utils/interviewEmail");
 const { validateRelieving, applyRelievingToHistory, summarizeReviews } = require("../utils/employmentLinks");
 const { buildOfferLetterHtml, buildOfferEmailHtml, makeLetterNo, validateJoiningDate, validateOfferProposal, offerExpired, day: formatOfferDay } = require("../utils/offerLetter");
 const { HR_QUESTION_BANK, MAX_QUESTIONS, MIN_RECOMMENDED, buildQuestionList, HR_CATEGORIES, MARK_MAX, DEFAULT_HR_CUTOFF, scoreHrAssessment, hrFlags, manualsOf, MAX_MANUAL } = require("../utils/hrQuestions");
@@ -1589,7 +1590,8 @@ companyRouter.put("/applications/:id/technical-reschedule", async (req, res) => 
     H.audit(app, req.body.by || "Company HR", "Technical interview rescheduled", `${was || "-"} -> ${t.scheduledAt}`);
     app.markModified("hiring");
     await app.save();
-    const company = await Company.findById(req.companyId).select("companyName").lean();
+    const company = await Company.findById(req.companyId).select(SD.COMPANY_SELECT).lean();
+    const jobDoc = await Job.findOne({ jobId: app.jobId, companyId: req.companyId }).select("fields").lean().catch(() => null);
     const whenText = H.formatIst(when);
     await H.notifyCandidate(app, {
       title: `Technical interview rescheduled - ${company?.companyName || "employer"}`,
@@ -1598,6 +1600,11 @@ companyRouter.put("/applications/:id/technical-reschedule", async (req, res) => 
         : `Your technical interview has been rescheduled to ${whenText}${address ? ` at ${address}` : ""}. Check Hiring Rounds for details.`,
       type: "interview_scheduled", companyName: company?.companyName || "",
       email: app.candidateId?.email, name: app.candidateId?.stage1?.fullName,
+      emailHtml: interviewEmailHtml({
+        name: app.candidateId?.stage1?.fullName, round: "technical", roundLabel: "Technical round", companyName: company?.companyName, whenText, walkIn: mode === "offline",
+        address, link, code: t.checkinToken, documents: t.documentsToCarry, instructions: t.instructions, company: SD.companyDetails(company), updated: true,
+        role: SD.roleDetails(jobDoc ? jobDoc.fields : company?.jobId === app.jobId ? company.stage9 : null, app.jobId),
+      }),
     });
     { const r = app.hiring.technical || {}; pushInbox(Array.isArray(r.assignedMemberIds) && r.assignedMemberIds.length ? r.assignedMemberIds : [r.assignedMemberId], { title: "Technical interview rescheduled", message: `${app.candidateId?.stage1?.fullName || "Candidate"} - ${t.scheduledAt ? H.formatIst(t.scheduledAt, { dateStyle: "medium", timeStyle: "short" }) : "time updated"}.` }); }
     res.json({ ok: true, scheduledAt: t.scheduledAt });
@@ -1610,7 +1617,7 @@ companyRouter.put("/applications/:id/technical-reschedule", async (req, res) => 
 // POST /technical/allocate { applicationIds?, all?, jobId?, mode: "virtual"|"offline", scheduledAt? } - Step 4
 companyRouter.post("/technical/allocate", async (req, res) => {
   try {
-    const company = await Company.findById(req.companyId).select("companyName jobId jdPublished stage9").lean();
+    const company = await Company.findById(req.companyId).select(SD.COMPANY_SELECT).lean();
     const setup = await getSetup(req.companyId);
     const explicitMode = req.body.mode === "offline" || req.body.mode === "virtual" ? req.body.mode : "";
     if (!setup.panels.length) return res.status(400).json({ message: "Add at least one interview panel first." });
@@ -1665,13 +1672,14 @@ companyRouter.post("/technical/allocate", async (req, res) => {
       await app.save();
     }
     // notify in parallel - in-app + an email confirmation with every detail the candidate needs
+    const jobRows = await Job.find({ companyId: req.companyId, jobId: { $in: [...new Set(apps.map((x) => x.jobId).filter(Boolean))] } }).select("jobId fields").lean().catch(() => []);
+    const roleOf = (app) => { const j = (jobRows || []).find((x) => x.jobId === app.jobId); return SD.roleDetails(j ? j.fields : company?.jobId === app.jobId ? company.stage9 : null, app.jobId); };
+    const companyInfo = SD.companyDetails(company);
     await H.runParallel(apps, (app) => {
       const t = H.ensureHiring(app).technical;
       const mode = t.mode === "offline" ? "offline" : "virtual";
       const name = app.candidateId?.stage1?.fullName;
       const whenText = t.scheduledAt ? H.formatIst(t.scheduledAt) : "To be confirmed - we will update you shortly";
-      const row = (k, v) => (v ? `<tr><td style="padding:6px 12px 6px 0;color:#64748B;font-size:13px;vertical-align:top;white-space:nowrap;">${k}</td><td style="padding:6px 0;color:#0F172A;font-size:14px;font-weight:600;">${String(v).replace(/</g, "&lt;")}</td></tr>` : "");
-      const details = `<table style="border-collapse:collapse;margin:12px 0;">${row("Interview", `Technical round - ${t.panelName}`)}${row("Date & time", whenText)}${row("Mode", mode === "virtual" ? "Virtual (video)" : "In person / walk-in")}${mode === "virtual" ? row("Meeting link", t.meetingLink) : row("Location", t.office || setup.officeAddress)}${mode === "offline" ? row("Check-in code", t.checkinToken) : ""}${row("Documents to carry", t.documentsToCarry)}${row("Instructions", t.instructions)}</table>`;
       return H.notifyCandidate(app, {
         title: `Technical interview scheduled - ${company?.companyName || "employer"}`,
         message: mode === "virtual"
@@ -1681,7 +1689,11 @@ companyRouter.post("/technical/allocate", async (req, res) => {
           : `Please walk in for your technical interview on ${whenText}${t.office ? ` at ${t.office}` : ""}. Use your check-in code at reception. Check Hiring Rounds for what to carry.`,
         type: "interview_scheduled", companyName: company?.companyName || "",
         email: app.candidateId?.email, name,
-        emailHtml: `<p style="color:#475569;font-size:15px;line-height:1.5;">Hi ${name || "there"},</p><p style="color:#475569;font-size:15px;line-height:1.5;">Your technical interview with <strong>${company?.companyName || "the employer"}</strong> is confirmed. Here are the details:</p>${details}<p style="color:#475569;font-size:13px;">You can see all of this anytime under Hiring Rounds in your Talentera dashboard.</p>`,
+        emailHtml: interviewEmailHtml({
+          name, round: "technical", roundLabel: "Technical round", companyName: company?.companyName, whenText: t.scheduledAt ? whenText : "", walkIn: mode === "offline",
+          address: t.office || setup.officeAddress, link: t.meetingLink, code: t.checkinToken, documents: t.documentsToCarry, instructions: t.instructions,
+          company: companyInfo, role: roleOf(app),
+        }),
       });
     });
     res.json({ allocated: apps.length });
@@ -3083,14 +3095,16 @@ async function loadFilteredReferrals(companyId, query = {}) {
   const empF = String(query.employee || "").trim().toLowerCase();
   const jobF = String(query.job || "").trim().toLowerCase();
   const verF = String(query.verified || "").trim().toLowerCase();
+  const srcF = String(query.source || "").trim().toLowerCase();
 
-  const rows = apps
+  const baseRows = apps
     .filter((a) => a.referral && String(a.referral.employeeId || "").trim())
     .map((a) => {
       const c = a.candidateId && a.candidateId._id ? a.candidateId : null;
       const cs = c ? candidateSummary(c) : { id: a.candidateId, name: "Candidate", email: "" };
       const r = a.referral;
       const rw = r.reward || {};
+      const source = REF.normalizeReferralSource(r.source);
       return {
         applicationId: String(a._id),
         candidateId: String(cs.id || ""),
@@ -3102,6 +3116,8 @@ async function loadFilteredReferrals(companyId, query = {}) {
         applicationStatus: a.status || "applied",
         hiringStage: a.hiring?.stage || "applied",
         referral: {
+          source,
+          sourceLabel: REF.REFERRAL_SOURCES[source] || "Talentera Employee",
           employeeId: r.employeeId || "",
           employeeName: r.employeeName || "",
           relationship: r.relationship || "",
@@ -3131,6 +3147,14 @@ async function loadFilteredReferrals(companyId, query = {}) {
     })
     .sort((a, b) => String(b.applicationId).localeCompare(String(a.applicationId)));
 
+  const sourceCounts = { talentera_employee: 0, rcm_company: 0, rcm_academy: 0, registered_candidate: 0 };
+  baseRows.forEach((x) => {
+    const k = x.referral?.source || "talentera_employee";
+    sourceCounts[k] = (sourceCounts[k] || 0) + 1;
+  });
+
+  const rows = srcF ? baseRows.filter((item) => item.referral.source === srcF) : baseRows;
+  rows.sourceCounts = sourceCounts;
   return rows;
 }
 
@@ -3145,9 +3169,11 @@ companyRouter.get("/referrals", async (req, res) => {
     const sliced = items.slice((page - 1) * limit, page * limit);
     let setup = null;
     try { setup = await HiringSetup.findOne({ companyId: req.companyId }); } catch (_) { setup = null; }
+    const sourceCounts = items.sourceCounts || { talentera_employee: 0, rcm_company: 0, rcm_academy: 0, registered_candidate: 0 };
     res.json({
       referrals: sliced,
       total,
+      sourceCounts,
       page,
       limit,
       pages,
@@ -3163,11 +3189,12 @@ companyRouter.get("/referrals/export", async (req, res) => {
   try {
     if (!canAdmin(req)) return res.status(403).json({ message: "Admin access only." });
     const items = await loadFilteredReferrals(req.companyId, req.query);
-    const headers = ["Candidate", "Email", "Job", "Employee ID", "Referrer Name", "Relationship", "Verified", "Referral Status", "Reward Status", "Eligible On", "Paid At", "Paid By", "Note"];
+    const headers = ["Candidate", "Email", "Job", "Referral Source", "Employee ID", "Referrer Name", "Relationship", "Verified", "Referral Status", "Reward Status", "Eligible On", "Paid At", "Paid By", "Note"];
     const rows = items.map((x) => [
       x.candidateName,
       x.candidateEmail,
       x.jobTitle,
+      x.referral.sourceLabel || "Talentera Employee",
       x.referral.employeeId,
       x.referral.employeeName,
       x.referral.relationship,
@@ -3490,7 +3517,7 @@ candidateRouter.post("/exams/:id/save", async (req, res) => {
 
 // Proctoring flags a candidate's browser can report during an exam. The face_* / looking_* / camera_covered ones
 // come from the on-device face monitor (frontend/src/utils/examProctor.js).
-const FACE_FLAG_TYPES = ["camera_covered", "face_missing", "multiple_faces", "looking_away", "looking_down"];
+const FACE_FLAG_TYPES = ["camera_covered", "face_missing", "multiple_faces", "phone_detected", "looking_away", "looking_down"];
 const EXAM_FLAG_TYPES = [
   "tab_switch",
   "window_blur",

@@ -45,7 +45,8 @@ function buildCandidateProfile(company) {
     operatingAddresses: addrs(first(t.addresses, locs, c.stage1a?.opaddress)),
     policies: arr(first(t.policies, r.policies)),
     benefitsNote: s(r.benefitsnote, 300),
-    specializations: arr(r.specializations),
+    // "Medical Coding (CPC)" is the old name of this option, still stored for some companies
+    specializations: [...new Set(arr(r.specializations).map((x) => (x === "Medical Coding (CPC)" ? "Medical Coding" : x)))],
     yearEstablished: s(first(t.yearEstablished, r.yearest), 10),
     website: ((w) => (SITE_RE.test(w) ? w : ""))(s(first(t.website, r.website, c.stage1a?.website), 200)),
     culture: s(t.culture),

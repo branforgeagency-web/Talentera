@@ -679,7 +679,7 @@ export default function CompanyPortal({ embedded = false } = {}) {
                       }}
                       style={{ accentColor: "var(--gold)" }}
                     />
-                    {domain === "AR" ? "AR Follow-up" : domain === "Coding" ? "Medical Coding (CPC)" : domain === "Billing" ? "Billing & Claims" : domain === "Denial" ? "Denial Management" : domain === "Payment" ? "Payment Posting" : "All Roles"}
+                    {domain === "AR" ? "AR Follow-up" : domain === "Coding" ? "Medical Coding" : domain === "Billing" ? "Billing & Claims" : domain === "Denial" ? "Denial Management" : domain === "Payment" ? "Payment Posting" : "All Roles"}
                   </label>
                 ))}
               </div>

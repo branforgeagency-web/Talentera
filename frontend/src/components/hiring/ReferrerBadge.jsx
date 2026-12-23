@@ -1,15 +1,25 @@
 import React from "react";
 import Icon from "../Icon.jsx";
 
+const SOURCE_LABELS = {
+  talentera_employee: "Talentera Employee",
+  rcm_company: "RCM Company",
+  rcm_academy: "RCM Academy",
+  registered_candidate: "Registered Candidate",
+};
+
 /**
  * Displays who referred a candidate (information only — never exposes reward fields).
- * Format: "Referred by <name> (<id>)" with a small "unverified" marker when verified is false.
+ * Format: "Referred by <name> (<id>)" with source tag and a small "unverified" marker when verified is false.
  */
 export default function ReferrerBadge({ referral, style = {} }) {
   if (!referral || !referral.employeeId) return null;
   const label = referral.employeeName
     ? `${referral.employeeName} (${referral.employeeId})`
     : referral.employeeId;
+  const sourceTag = referral.source && referral.source !== "talentera_employee"
+    ? (referral.sourceLabel || SOURCE_LABELS[referral.source] || "")
+    : "";
 
   return (
     <span
@@ -29,7 +39,7 @@ export default function ReferrerBadge({ referral, style = {} }) {
       }}
     >
       <Icon n="user" size={12} />
-      <span>Referred by {label}</span>
+      <span>Referred by {label}{sourceTag ? ` · ${sourceTag}` : ""}</span>
       {!referral.verified && (
         <span
           style={{

@@ -241,6 +241,8 @@ describe("Role visibility & access controls", () => {
     const panelRes = await request(app).get("/api/company/hiring/panel/my-interviews").set("Authorization", `Bearer ${panelTok}`);
     expect(panelRes.status).toBe(200);
     expect(panelRes.body.items[0].referral).toEqual({
+      source: "talentera_employee",
+      sourceLabel: "Talentera Employee",
       employeeId: "EMP123",
       employeeName: "Kavya Nair",
       relationship: "Colleague",
@@ -509,5 +511,88 @@ describe("Interview time expiry & reschedule requests", () => {
       .send({ round: "technical", reason: "Candidate faced network issues." });
     expect(res.status).toBe(400);
     expect(res.body.message).toMatch(/already joined/i);
+  });
+});
+
+describe("Multi-source referrals", () => {
+  test("captures rcm_company, rcm_academy, registered_candidate sources and returns sourceCounts + Referral Source CSV", async () => {
+    Candidate.findById = jest.fn().mockReturnValue(leanWrap({ _id: CAND_ID, email: "cand@example.com", fullName: "Deepak Kumar", stageScores: {} }));
+    Employee.findOne = jest.fn().mockResolvedValue(null);
+    Application.findOne = jest.fn().mockResolvedValue(null);
+    const createdApps = [];
+    Application.create = jest.fn().mockImplementation(async (doc) => {
+      createdApps.push(doc);
+      return { _id: APP_ID, ...doc };
+    });
+    Job.findOne = jest.fn().mockResolvedValue({ _id: "64b000000000000000000j01", jobId: JOB_ID, companyId: COMP_ID, published: true, fields: { roletitle: "Medical Coder" } });
+
+    const r1 = await request(app)
+      .post(`/api/candidate/apply/${JOB_ID}`)
+      .set("Authorization", `Bearer ${candTok}`)
+      .send({
+        referral: {
+          source: "rcm_academy",
+          employeeId: "ACA-204",
+          employeeName: "Manvi Academy",
+          relationship: "Counselor",
+          confirmed: true,
+        },
+      });
+    expect(r1.status).toBe(200);
+    expect(createdApps[0].referral.source).toBe("rcm_academy");
+    expect(createdApps[0].referral.verified).toBe(false);
+
+    const mockRows = [
+      {
+        _id: APP_ID,
+        jobId: JOB_ID,
+        companyId: COMP_ID,
+        candidateId: { _id: CAND_ID, fullName: "Deepak Kumar", email: "cand@example.com" },
+        referral: {
+          source: "rcm_academy",
+          employeeId: "ACA-204",
+          employeeName: "Manvi Academy",
+          relationship: "Counselor",
+          verified: false,
+          status: "submitted",
+          reward: { status: "none" },
+        },
+      },
+      {
+        _id: "64b000000000000000000a02",
+        jobId: JOB_ID,
+        companyId: COMP_ID,
+        candidateId: { _id: CAND_ID, fullName: "Sita", email: "sita@example.com" },
+        referral: {
+          source: "registered_candidate",
+          employeeId: "TAL-9911AA",
+          employeeName: "Ramesh",
+          verified: false,
+          status: "submitted",
+          reward: { status: "none" },
+        },
+      },
+    ];
+    Application.find = jest.fn().mockReturnValue(leanWrap(mockRows));
+
+    const listRes = await request(app)
+      .get("/api/company/hiring/referrals?source=rcm_academy")
+      .set("Authorization", `Bearer ${adminTok}`);
+    expect(listRes.status).toBe(200);
+    expect(listRes.body.sourceCounts).toEqual({
+      talentera_employee: 0,
+      rcm_company: 0,
+      rcm_academy: 1,
+      registered_candidate: 1,
+    });
+    expect(listRes.body.referrals).toHaveLength(1);
+    expect(listRes.body.referrals[0].referral.sourceLabel).toBe("RCM Academy");
+
+    const csvRes = await request(app)
+      .get("/api/company/hiring/referrals/export")
+      .set("Authorization", `Bearer ${adminTok}`);
+    expect(csvRes.status).toBe(200);
+    expect(csvRes.text).toContain("Referral Source");
+    expect(csvRes.text).toContain("RCM Academy");
   });
 });

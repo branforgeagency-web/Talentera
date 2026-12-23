@@ -1,5 +1,5 @@
 import Icon from "./Icon.jsx";
-import { startVoiceDetector } from "../utils/voiceDetector.js";
+import { startVoiceDetector, EXAM_VOICE } from "../utils/voiceDetector.js";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import api from "../api/client";
@@ -881,17 +881,16 @@ function ExamRunner({ appId, onDone, toast }) {
     if (!audioTracks || audioTracks.length === 0) return undefined;
 
     const stop = startVoiceDetector(streamRef.current, (on) => {
-      if (!on) return;
+      clearTimeout(voiceTimeoutRef.current);
+      // The warning stays while talking goes on, and a few seconds after
+      if (!on) { voiceTimeoutRef.current = setTimeout(() => setVoiceAlert(false), 3000); return; }
       setVoiceAlert(true);
       flag("background_voice");
-      clearTimeout(voiceTimeoutRef.current);
-      voiceTimeoutRef.current = setTimeout(() => setVoiceAlert(false), 4500);
-    });
+    }, EXAM_VOICE);
     return () => { stop(); clearTimeout(voiceTimeoutRef.current); };
   }, [cam, exam, result, flag]);
 
-  // On-device face checks (same MediaPipe model as the AI mock interview): missing face, a second person,
-  // long look-aways, covered lens. They are recorded as flags for the employer to review - nothing here
+  // On-device checks: missing face, a second person, a mobile phone, looking away or down (head and eyes), covered lens. They are recorded as flags for the employer to review - nothing here
   // stops or fails the attempt.
   const proctor = useExamProctor(videoRef, cam === "on" && Boolean(exam) && !result, flag);
   // If the face-check model could not load on this device, tell the employer these checks did not run.
@@ -1099,16 +1098,25 @@ function ExamRunner({ appId, onDone, toast }) {
           </div>
         </div>
         {cam === "on" && recStatus === "idle" && <div style={{ fontSize: 11.5, color: "#64748B", marginBottom: 8, display: "flex", alignItems: "center", gap: 6 }}><span>●</span> Camera &amp; Microphone proctoring active — face and movement checks run on your device; this recording and any flags are shared with the employer.</div>}
-        {voiceAlert && (
-          <div style={{ background: "#FEF2F2", border: "1px solid #F87171", color: "#991B1B", padding: "8px 12px", borderRadius: 8, fontSize: 12.5, marginBottom: 10, display: "flex", alignItems: "center", gap: 8 }}>
-            <span><Icon n="mic" /></span>
-            <span><b>Background voice / sound detected:</b> Please maintain silence in your exam environment. Voice activity is logged and shared with the employer.</span>
+        {cam === "on" && (
+          <div style={{ fontSize: 11.5, marginBottom: 8, color: proctor.status === "failed" ? "#B45309" : "#64748B" }}>
+            Face, eye and phone checks: <b>{proctor.status === "ready" ? "on" : proctor.status === "failed" ? "not available on this device (the recording continues)" : "starting…"}</b>
           </div>
         )}
-        {proctor.warning && (
-          <div style={{ background: "#FEF2F2", border: "1px solid #F87171", color: "#991B1B", padding: "8px 12px", borderRadius: 8, fontSize: 12.5, marginBottom: 10, display: "flex", alignItems: "center", gap: 8 }}>
-            <span><Icon n="alert" /></span>
-            <span><b>Proctoring notice:</b> {WARNING_TEXT[proctor.warning]} This is recorded and shown to the employer.</span>
+        {(proctor.warning || voiceAlert) && (
+          <div role="alert" style={{ position: "fixed", top: 14, left: "50%", transform: "translateX(-50%)", zIndex: 9400, width: "min(620px, calc(100vw - 32px))", display: "flex", flexDirection: "column", gap: 8, pointerEvents: "none" }}>
+            {proctor.warning && (
+              <div style={{ background: "#B91C1C", color: "#fff", padding: "14px 18px", borderRadius: 12, fontSize: 15, lineHeight: 1.45, boxShadow: "0 12px 32px rgba(127,29,29,0.45)", display: "flex", alignItems: "center", gap: 12 }}>
+                <span style={{ fontSize: 22 }}><Icon n="alert" /></span>
+                <span><b>Warning:</b> {WARNING_TEXT[proctor.warning]} This is recorded and shown to the employer.</span>
+              </div>
+            )}
+            {voiceAlert && (
+              <div style={{ background: "#B91C1C", color: "#fff", padding: "14px 18px", borderRadius: 12, fontSize: 15, lineHeight: 1.45, boxShadow: "0 12px 32px rgba(127,29,29,0.45)", display: "flex", alignItems: "center", gap: 12 }}>
+                <span style={{ fontSize: 22 }}><Icon n="mic" /></span>
+                <span><b>Warning:</b> Talking detected. Please stay silent during the assessment. This is recorded and shown to the employer.</span>
+              </div>
+            )}
           </div>
         )}
         {cam === "lost" && (

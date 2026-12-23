@@ -8,9 +8,14 @@ import CityMultiSelect from "./CityMultiSelect.jsx";
 import RubricField from "./RubricField.jsx";
 import DeptGroupField from "./DeptGroupField.jsx";
 import ProjectsField from "./ProjectsField.jsx";
+import { indiaSizeOptions, indiaSizeProblem, indiaSizeValue } from "../../utils/companySize.js";
 import { multiHasOther, multiOtherText, multiToggleOther, multiSetOther } from "../../utils/otherOption.js";
 
 import Icon from "../Icon.jsx";
+// Option renamed after some companies had saved it
+const RENAMED = { "Medical Coding (CPC)": "Medical Coding" };
+const withNewNames = (list) => [...new Set(list.map((v) => RENAMED[v] || v))];
+
 const TAG_LABEL = { must: "MUST", opt: "OPT", cond: "COND" };
 
 const VALIDATORS = {
@@ -51,12 +56,12 @@ function isFieldEmpty(input, val) {
   return false;
 }
 
-export default function OnboardingField({ item, value, onSave, stageId, showStageErrors, isRejectedField, companyPlan = "free", stageValues = {} }) {
+export default function OnboardingField({ item, value, onSave, stageId, showStageErrors, isRejectedField, companyPlan = "free", stageValues = {}, registeredAddress = "" }) {
   const toast = useToast();
   const isUpperType = item.input === "gstin" || item.input === "pan";
   const [text, setText] = useState(() => (typeof value === "string" ? value : ""));
   const [nameEmail, setNameEmail] = useState(() => (value && typeof value === "object" && !Array.isArray(value) ? value : { name: "", email: "" }));
-  const [multiVal, setMultiVal] = useState(() => (Array.isArray(value) ? value : []));
+  const [multiVal, setMultiVal] = useState(() => (Array.isArray(value) ? withNewNames(value) : []));
   const [manualDesignation, setManualDesignation] = useState(() => manualEntryDesignation(typeof value === "string" ? value : ""));
   const [fileInfo, setFileInfo] = useState(() => {
     if (!value) return null;
@@ -94,7 +99,7 @@ export default function OnboardingField({ item, value, onSave, stageId, showStag
     }
 
     if (Array.isArray(value)) {
-      setMultiVal(value);
+      setMultiVal(withNewNames(value));
     } else {
       setMultiVal([]);
     }
@@ -334,11 +339,17 @@ export default function OnboardingField({ item, value, onSave, stageId, showStag
         const manualTrigger = item.manualEntryOption || (hasOther ? "Other" : "Manual Entry");
         const manualPrefix = manualTrigger === "Other" ? OTHER_PREFIX : MANUAL_ENTRY_PREFIX;
         const manualSelected = allowManual && isManualEntrySelected(text, manualTrigger);
+        const isIndiaSize = item.id === "indiastrength";
+        const shown = isIndiaSize ? indiaSizeValue(text) : text;
+        const baseOptions = isIndiaSize ? indiaSizeOptions(stageValues.cosizeglobal) : item.options || [];
+        // Keep a saved value visible even if it is no longer offered, instead of showing an empty box
+        const options = isIndiaSize && shown && !baseOptions.includes(shown) ? [...baseOptions, shown] : baseOptions;
+        const sizeProblem = isIndiaSize ? indiaSizeProblem(stageValues.cosizeglobal, shown) : "";
         return (
         <div>
           <select
             className="conb-input"
-            value={manualSelected ? manualTrigger : text}
+            value={manualSelected ? manualTrigger : shown}
             onChange={(e) => {
               const val = e.target.value;
               if (allowManual && val === manualTrigger) {
@@ -353,10 +364,11 @@ export default function OnboardingField({ item, value, onSave, stageId, showStag
             }}
           >
             <option value="">Select…</option>
-            {(item.options || []).map((opt) => (
+            {options.map((opt) => (
               <option key={opt} value={opt}>{opt}</option>
             ))}
           </select>
+          {sizeProblem && <div className="error-text">{sizeProblem}</div>}
           {manualSelected && (
             <input
               type="text"
@@ -394,7 +406,13 @@ export default function OnboardingField({ item, value, onSave, stageId, showStag
       )}
 
       {item.input === "address-list" && (
-        <AddressListField value={value} onCommit={commit} />
+        <AddressListField
+          value={value}
+          onCommit={commit}
+          registeredAddress={registeredAddress}
+          sameLabel={item.id === "opaddress" ? "Same as Registered Address" : "Same as Head Office / Registered Address"}
+          headOffice={item.id === "branchlocs"}
+        />
       )}
 
       {item.input === "textarea" && (

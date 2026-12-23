@@ -1571,6 +1571,12 @@ button { border: none; background: none; }
   grid-template-columns: repeat(3, 1fr);
   gap: 12px;
 }
+@media (max-width: 860px) {
+  .stage-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 540px) {
+  .stage-fields { grid-template-columns: 1fr; }
+}
 .field {
   background: var(--gray-soft);
   padding: 10px 14px;
@@ -1599,6 +1605,12 @@ button { border: none; background: none; }
   grid-template-columns: repeat(4, 1fr);
   gap: 14px;
   margin-bottom: 24px;
+}
+@media (max-width: 900px) {
+  .doc-folders { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+}
+@media (max-width: 460px) {
+  .doc-folders { grid-template-columns: 1fr; }
 }
 .doc-folder {
   background: var(--grad-card);
@@ -1720,6 +1732,12 @@ button { border: none; background: none; }
   grid-template-columns: repeat(6, 1fr);
   gap: 12px;
   margin-bottom: 22px;
+}
+@media (max-width: 960px) {
+  .co-pipeline { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+}
+@media (max-width: 520px) {
+  .co-pipeline { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 .co-pipe-stage {
   background: var(--grad-card);
@@ -1864,6 +1882,16 @@ button { border: none; background: none; }
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 16px;
+}
+@media (max-width: 860px) {
+  .settings-grid { grid-template-columns: 1fr; }
+  .settings-card { padding: 16px; }
+  .setting-row { gap: 12px; }
+  .doc-list { padding: 14px 12px; }
+  .doc-item { grid-template-columns: 42px 1fr; gap: 10px; }
+  .doc-badge, .doc-btn { grid-column: 2; justify-self: start; }
+  .co-row { grid-template-columns: 46px 1fr; gap: 10px; padding: 14px; }
+  .co-status, .co-cta-btn { grid-column: 2; justify-self: start; }
 }
 .settings-card {
   background: var(--grad-card);

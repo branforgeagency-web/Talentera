@@ -42,7 +42,7 @@ beforeEach(() => {
 });
 
 describe("exam proctor flags", () => {
-  test.each(["camera_covered", "face_missing", "multiple_faces", "looking_away", "looking_down"])("stores the face-check flag %s", async (type) => {
+  test.each(["camera_covered", "face_missing", "multiple_faces", "phone_detected", "looking_away", "looking_down"])("stores the face-check flag %s", async (type) => {
     const res = await post(type);
     expect(res.status).toBe(200);
     expect(doc.hiring.exam.proctorFlags.map((f) => f.type)).toEqual([type]);

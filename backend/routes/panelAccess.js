@@ -42,6 +42,8 @@ const Notification = require("../models/Notification");
 const HiringExam = require("../models/HiringExam");
 const ASM = require("../utils/assessments");
 const CRN = require("../utils/customRounds");
+const SD = require("../utils/shortlistDetails");
+const { interviewEmailHtml } = require("../utils/interviewEmail");
 const { NEW_DEFAULT_INTERVIEW_QUESTIONS } = require("../data/defaultInterviewQuestions");
 
 const EXTRA_CODING_QUESTIONS = [
@@ -557,18 +559,21 @@ router.put("/panel/:id/schedule", requireCompanyAuth, panelOnly, async (req, res
     app.markModified("hiring");
     await app.save();
 
-    const company = await Company.findById(req.companyId).select("companyName").lean();
+    const company = await Company.findById(req.companyId).select(SD.COMPANY_SELECT).lean();
     const companyName = (company && company.companyName) || "employer";
     const c = app.candidateId || {};
     const name = c.stage1 && c.stage1.fullName;
-    const esc = (v) => String(v || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/"/g, "&quot;");
     const code = walkIn && round === "technical" ? r.checkinToken : "";
-    const line = (k, v) => (v ? `<strong>${k}:</strong> ${v}<br/>` : "");
+    const jobDoc = await Job.findOne({ jobId: app.jobId, companyId: req.companyId }).select("fields").lean().catch(() => null);
+    const role = SD.roleDetails(jobDoc ? jobDoc.fields : company && company.jobId === app.jobId ? company.stage9 : null, app.jobId);
     await H.notifyCandidate(app, {
       title: `${roundLabel} scheduled (${typeText}) - ${companyName}`,
       message: `Your ${roundLabel.toLowerCase()} with ${companyName} is a ${typeText.toLowerCase()} interview on ${whenText}. ${walkIn ? `Address: ${address}.${code ? ` Check-in code: ${code}.` : ""}` : `Zoom link: ${link}`}`,
       type: "interview_scheduled", companyName, email: c.email, name,
-      emailHtml: `<p style="color:#475569;font-size:15px;line-height:1.5;">Hi ${esc(name || "there")},</p><p style="color:#475569;font-size:15px;line-height:1.5;">Your <strong>${esc(roundLabel)}</strong> with <strong>${esc(companyName)}</strong> is scheduled.</p><p style="margin:12px 0;line-height:1.7;">${line("Interview type", typeText)}${line("Date &amp; time", esc(whenText))}${walkIn ? line("Address", esc(address)) + line("Check-in code", esc(code)) : line("Zoom link", `<a href="${esc(link)}">${esc(link)}</a>`)}</p><p style="color:#475569;font-size:13px;">You can see these details any time under <strong>Hiring Rounds</strong> in your Talentera dashboard.</p>`,
+      emailHtml: interviewEmailHtml({
+        name, round, roundLabel, companyName, whenText, walkIn, address, link, code, role, company: SD.companyDetails(company), updated: Boolean(oldWhen),
+        documents: r.documentsToCarry || (r.interview && r.interview.documentsToCarry) || "", instructions: round === "technical" ? r.instructions : "",
+      }),
     });
     res.json({ mode, scheduledAt: whenIso, address: walkIn ? address : "", meetingLink: walkIn ? "" : link });
   } catch (err) {

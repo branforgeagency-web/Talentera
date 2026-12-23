@@ -19,6 +19,13 @@ const KV = ({ data, empty = "Nothing on file." }) => {
   ))}</div>;
 };
 
+// Aadhaar in words a company understands: Verified / Not Verified, and Active / Inactive for the status.
+export function personalRows(personal = {}) {
+  const { aadhaarVerified, aadhaarStatus, ...rest } = personal;
+  const ok = aadhaarVerified === true || String(aadhaarStatus || "").toUpperCase() === "VERIFIED";
+  return { aadhaarVerification: ok ? "Verified" : "Not Verified", aadhaarStatus: ok ? "Active" : "Inactive", ...rest };
+}
+
 function Profile({ id, startTab, onClose }) {
   const [p, setP] = useState(null);
   const [err, setErr] = useState("");
@@ -31,7 +38,7 @@ function Profile({ id, startTab, onClose }) {
   const body = () => {
     if (!p) return null;
     switch (tab) {
-      case "personal": return <KV data={p.personal} />;
+      case "personal": return <KV data={personalRows(p.personal)} />;
       case "education": return <KV data={p.education} empty="No education details on the profile." />;
       case "training": return <><div style={{ fontWeight: 800, fontSize: 12, margin: "0 0 6px" }}>TRAINING</div><KV data={p.training.training} empty="No training details." /><div style={{ fontWeight: 800, fontSize: 12, margin: "14px 0 6px" }}>CERTIFICATION</div><KV data={p.training.certification} empty="No certification details." /></>;
       case "employment": return <><KV data={p.employment.status} empty="No employment status." />{p.employment.history.length > 0 && <div style={{ marginTop: 12 }}>{p.employment.history.map((e, i) => <div key={i} style={{ border: "1px solid #E2E8F0", borderRadius: 8, padding: 10, marginBottom: 8 }}><KV data={e} /></div>)}</div>}</>;

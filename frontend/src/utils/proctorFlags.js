@@ -16,6 +16,7 @@ const LABELS = {
   camera_covered: "Camera covered / dark",
   face_missing: "Face not visible",
   multiple_faces: "More than one person",
+  phone_detected: "Mobile phone in view",
   looking_away: "Looking away from the screen",
   looking_down: "Looking down for a long time",
   face_check_unavailable: "Face checks could not run on this device",

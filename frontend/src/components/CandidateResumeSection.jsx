@@ -9,6 +9,7 @@ import { parseSkillList, buildSoftSkills } from "../utils/resumeSkills.js";
 import { durationBetween, formatDateRange } from "../utils/resumeFormat.js";
 import { buildCareerObjectives, getCertStatus, getExperienceLevel, isLegacyAutoObjective } from "../utils/careerObjective.js";
 import BadgeLogo, { badgeLogoSrc } from "./BadgeLogo.jsx";
+import { getCandidateVerifyUrl } from "../utils/publicVerifyUrl.js";
 
 // 7 Verified Resume Templates matching Talentera standards
 export const RESUME_TEMPLATES = [
@@ -203,7 +204,8 @@ export default function CandidateResumeSection({ candidate, onSaved, onEditSecti
   // Unique Slug & Verification ID
   const candidateSlug = (stage1.fullName || fullName).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
   const verificationId = candidateObj.verificationId || (candidateObj._id ? `TLR-2026-${String(candidateObj._id).slice(-6).toUpperCase()}` : "TLR-2026-EC1B9A");
-  const liveResumeUrl = `talentera.io/${candidateSlug || "candidate"}`;
+  const liveVerifyUrl = getCandidateVerifyUrl(candidateObj);
+  const liveResumeUrl = liveVerifyUrl.replace(/^https?:\/\//i, "");
 
   // Stage 2 Training Foundation
   const academyName = stage2.academyName || stage2.instituteName || "Talentera Partner Academy";
@@ -492,7 +494,6 @@ export default function CandidateResumeSection({ candidate, onSaved, onEditSecti
   const [aiError, setAiError] = useState("");
   const [isEditingObjective, setIsEditingObjective] = useState(false);
   const [showThemeDrawer, setShowThemeDrawer] = useState(!readOnly);
-  const [showQrModal, setShowQrModal] = useState(false);
   const [showFullPreviewModal, setShowFullPreviewModal] = useState(false);
   const [downloading, setDownloading] = useState(false);
   const [savingTheme, setSavingTheme] = useState(false);
@@ -600,7 +601,7 @@ export default function CandidateResumeSection({ candidate, onSaved, onEditSecti
         objectiveKey,
         summary: careerObjective,
         professionalSummary,
-        resumeUrl: `https://${liveResumeUrl}`,
+        resumeUrl: liveVerifyUrl,
         slug: candidateSlug,
         verificationId,
         totalPoints,
@@ -650,7 +651,7 @@ export default function CandidateResumeSection({ candidate, onSaved, onEditSecti
         mobile,
         email,
         verificationId,
-        liveResumeUrl,
+        liveResumeUrl: liveVerifyUrl,
         careerObjective,
         totalPoints,
         assessmentScore,
@@ -705,7 +706,7 @@ export default function CandidateResumeSection({ candidate, onSaved, onEditSecti
       `TALENTERA VERIFIED RESUME - ID: ${verificationId} (Score: ${totalPoints}/100)`,
       `NAME: ${fullName.toUpperCase()}`,
       `ROLE: ${currentRoleTitle} | LOCATION: ${locality}`,
-      `CONTACT: Mobile: ${mobile} | Email: ${email} | Live: ${liveResumeUrl}`,
+      `CONTACT: Mobile: ${mobile} | Email: ${email} | Live: ${liveVerifyUrl}`,
       "",
       visibleSections.objective ? `${isExperienced && !String(professionalSummary || "").trim() ? "PROFESSIONAL SUMMARY" : "CAREER OBJECTIVE"}:\n${careerObjective}\n${String(professionalSummary || "").trim() ? `\nPROFESSIONAL SUMMARY:\n${String(professionalSummary).trim()}\n` : ""}` : "",
       visibleSections.scorecard ? `TALENTERA VERIFIED SCORECARD:\n* Foundation Assessment: ${assessmentScore}/100 (${assessmentMedal})\n* Video Pitch AI Score: ${videoScore}/100 (${videoMedal})\n${hasChartExposure ? `* Live Charts: ${totalCharts} charts (${overallAccuracy}% accuracy)\n` : ""}` : "",
@@ -731,7 +732,7 @@ export default function CandidateResumeSection({ candidate, onSaved, onEditSecti
 
   // Copy Live URL
   function handleCopyLiveUrl() {
-    const fullUrl = `https://${liveResumeUrl}`;
+    const fullUrl = liveVerifyUrl;
     if (navigator.clipboard) {
       navigator.clipboard.writeText(fullUrl);
       toast("Live Resume URL copied to clipboard!", "✓");
@@ -992,9 +993,10 @@ export default function CandidateResumeSection({ candidate, onSaved, onEditSecti
             Live URL
           </button>
 
-          <button
-            type="button"
-            onClick={() => setShowQrModal(true)}
+          <a
+            href={liveVerifyUrl}
+            target="_blank"
+            rel="noopener noreferrer"
             style={{
               background: "#0F1B3D",
               color: "#F5B41A",
@@ -1004,11 +1006,12 @@ export default function CandidateResumeSection({ candidate, onSaved, onEditSecti
               fontSize: 12,
               fontWeight: 700,
               cursor: "pointer",
+              textDecoration: "none",
             }}
-            title="View QR Code"
+            title="Open Live Verification Link"
           >
-            QR
-          </button>
+            Open Link
+          </a>
         </div>
       </div>
 
@@ -1464,7 +1467,7 @@ export default function CandidateResumeSection({ candidate, onSaved, onEditSecti
                   { key: "education", label: "Academic Education" },
                   { key: "skills", label: "Skills" },
                   { key: "preferences", label: "Work Preferences" },
-                  { key: "qrStamp", label: "Talentera QR Stamp & ID" },
+                  { key: "qrStamp", label: "Talentera Verified Stamp & ID" },
                 ].map((sec) => (
                   <label
                     key={sec.key}
@@ -1693,7 +1696,14 @@ export default function CandidateResumeSection({ candidate, onSaved, onEditSecti
               <div style={{ fontSize: scale.base, color: "#E2E8F0", display: "flex", alignItems: "center", gap: 14, flexWrap: "wrap" }}>
                 {mobile && <span>{mobile}</span>}
                 {email && <span>{email}</span>}
-                <span style={{ color: activeTmpl.accentColor || "#F5B41A", fontWeight: 700 }}>{liveResumeUrl}</span>
+                <a
+                  href={liveVerifyUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  style={{ color: activeTmpl.accentColor || "#F5B41A", fontWeight: 700, textDecoration: "underline" }}
+                >
+                  {liveResumeUrl}
+                </a>
               </div>
             </div>
 
@@ -1711,24 +1721,6 @@ export default function CandidateResumeSection({ candidate, onSaved, onEditSecti
                 </div>
                 <div style={{ fontSize: 9, fontFamily: "monospace", opacity: 0.9 }}>
                   ID: {verificationId}
-                </div>
-                <div
-                  onClick={() => setShowQrModal(true)}
-                  style={{
-                    width: 44,
-                    height: 44,
-                    background: activeTmpl.accentColor || "#F5B41A",
-                    color: activeTmpl.headerBg || "#0F1B3D",
-                    margin: "5px auto 0",
-                    borderRadius: 6,
-                    display: "grid",
-                    placeItems: "center",
-                    fontSize: 20,
-                    cursor: "pointer",
-                  }}
-                  title="Click to view QR"
-                >
-                  <i className="fa-solid fa-qrcode"></i>
                 </div>
               </div>
             )}
@@ -1769,7 +1761,14 @@ export default function CandidateResumeSection({ candidate, onSaved, onEditSecti
               <span>•</span>
               {email && <span>{email}</span>}
               <span>•</span>
-              <span style={{ color: "#1D4ED8", fontWeight: 700 }}>{liveResumeUrl}</span>
+              <a
+                href={liveVerifyUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                style={{ color: "#1D4ED8", fontWeight: 700, textDecoration: "underline" }}
+              >
+                {liveResumeUrl}
+              </a>
               {visibleSections.qrStamp && (
                 <>
                   <span>•</span>
@@ -1813,7 +1812,14 @@ export default function CandidateResumeSection({ candidate, onSaved, onEditSecti
               <div style={{ fontSize: scale.base, color: "#334155", display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
                 {mobile && <span>{mobile}</span>}
                 {email && <span>{email}</span>}
-                <span style={{ color: "#1D4ED8", fontWeight: 700 }}>{liveResumeUrl}</span>
+                <a
+                href={liveVerifyUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                style={{ color: "#1D4ED8", fontWeight: 700, textDecoration: "underline" }}
+              >
+                {liveResumeUrl}
+              </a>
               </div>
             </div>
 
@@ -1830,24 +1836,6 @@ export default function CandidateResumeSection({ candidate, onSaved, onEditSecti
                 </div>
                 <div style={{ fontSize: 9, fontFamily: "monospace", color: "#64748B" }}>
                   {verificationId}
-                </div>
-                <div
-                  onClick={() => setShowQrModal(true)}
-                  style={{
-                    width: 42,
-                    height: 42,
-                    background: activeTmpl.headerBg || "#0F1B3D",
-                    color: activeTmpl.accentColor || "#F5B41A",
-                    margin: "5px auto 0",
-                    borderRadius: 6,
-                    display: "grid",
-                    placeItems: "center",
-                    fontSize: 18,
-                    cursor: "pointer",
-                  }}
-                  title="Click to view QR"
-                >
-                  <i className="fa-solid fa-qrcode"></i>
                 </div>
               </div>
             )}
@@ -1899,10 +1887,15 @@ export default function CandidateResumeSection({ candidate, onSaved, onEditSecti
                     <span>{email}</span>
                   </span>
                 )}
-                <span style={{ display: "inline-flex", alignItems: "center", gap: 5, color: "#334155", fontWeight: 600 }}>
+                <a
+                  href={liveVerifyUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  style={{ display: "inline-flex", alignItems: "center", gap: 5, color: "#1D4ED8", fontWeight: 600, textDecoration: "underline" }}
+                >
                   <span style={{ color: "#64748B", fontSize: 11 }}><i className="fa-solid fa-link" /></span>
                   <span>{liveResumeUrl}</span>
-                </span>
+                </a>
               </div>
             </div>
 
@@ -1921,25 +1914,6 @@ export default function CandidateResumeSection({ candidate, onSaved, onEditSecti
                 </div>
                 <div style={{ fontSize: 9, color: "#64748B", marginTop: 2, fontFamily: "monospace" }}>
                   {verificationId}
-                </div>
-                <div
-                  onClick={() => setShowQrModal(true)}
-                  style={{
-                    width: 44,
-                    height: 44,
-                    background: "#FFFFFF",
-                    color: activeTmpl.headerBg || "#1E293B",
-                    border: "1px solid #E2E8F0",
-                    margin: "6px auto 0",
-                    borderRadius: 6,
-                    display: "grid",
-                    placeItems: "center",
-                    fontSize: 22,
-                    cursor: "pointer",
-                  }}
-                  title="Click to view QR"
-                >
-                  <i className="fa-solid fa-qrcode"></i>
                 </div>
               </div>
             )}
@@ -2459,7 +2433,12 @@ export default function CandidateResumeSection({ candidate, onSaved, onEditSecti
             }}>
               {/* Bottom Left: Verification ID & Hash */}
               <div style={{ textAlign: "left", fontSize: 10, color: "#64748B", lineHeight: 1.45, maxWidth: "60%" }}>
-                <div style={{ fontWeight: 600 }}>Verified by Talentera · ID {verificationId} · Live at {liveResumeUrl}</div>
+                <div style={{ fontWeight: 600 }}>
+                  Verified by Talentera · ID {verificationId} · Live at{" "}
+                  <a href={liveVerifyUrl} target="_blank" rel="noopener noreferrer" style={{ color: "#1D4ED8", textDecoration: "underline" }}>
+                    {liveResumeUrl}
+                  </a>
+                </div>
                 <div style={{ fontSize: 9, color: "#94A3B8", marginTop: 2, fontFamily: "monospace" }}>
                   SHA-256 · a3f8b9c2d4e5f6a7...b8c9d0e1f2a3b4c5
                 </div>
@@ -2497,106 +2476,6 @@ export default function CandidateResumeSection({ candidate, onSaved, onEditSecti
         })()}
       </div>
 
-      {/* QR Code Modal Popup */}
-      {showQrModal && (
-        <div style={{
-          position: "fixed",
-          inset: 0,
-          background: "rgba(15,27,61,0.75)",
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "center",
-          zIndex: 9999,
-          padding: 20,
-        }}>
-          <div style={{
-            background: "#FFFFFF",
-            borderRadius: 16,
-            maxWidth: 400,
-            width: "100%",
-            padding: 26,
-            textAlign: "center",
-            border: "2px solid #F5B41A",
-            boxShadow: "0 20px 40px rgba(0,0,0,0.3)",
-          }}>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 14 }}>
-              <div style={{ fontSize: 16, fontWeight: 800, color: "#0F1B3D" }}>Talentera QR Verification</div>
-              <button
-                type="button"
-                onClick={() => setShowQrModal(false)}
-                style={{ background: "none", border: "none", fontSize: 20, cursor: "pointer", color: "#8A91A3" }}
-              >
-                <Icon n="x" />
-              </button>
-            </div>
-            <div style={{
-              width: 150,
-              height: 150,
-              background: "#0F1B3D",
-              color: "#F5B41A",
-              borderRadius: 12,
-              margin: "0 auto 14px",
-              display: "grid",
-              placeItems: "center",
-              fontSize: 64,
-            }}>
-              <i className="fa-solid fa-qrcode"></i>
-            </div>
-            <div style={{ fontSize: 13, fontWeight: 800, color: "#0F1B3D" }}>{verificationId}</div>
-            <div style={{ fontSize: 11.5, color: "#64748B", marginTop: 4 }}>
-              Scan this QR code from any camera to verify candidate authenticity live.
-            </div>
-            <div style={{
-              background: "#F8FAFC",
-              padding: "8px 12px",
-              borderRadius: 8,
-              marginTop: 12,
-              fontSize: 12,
-              fontFamily: "monospace",
-              color: "#1D4ED8",
-            }}
-            >
-              https://{liveResumeUrl}
-            </div>
-            <div style={{ display: "flex", gap: 10, marginTop: 16 }}>
-              <button
-                type="button"
-                onClick={handleCopyLiveUrl}
-                style={{
-                  flex: 1,
-                  padding: "9px 12px",
-                  background: "#0F1B3D",
-                  color: "#F5B41A",
-                  borderRadius: 8,
-                  fontWeight: 800,
-                  border: "none",
-                  cursor: "pointer",
-                  fontSize: 12,
-                }}
-              >
-                Copy Link
-              </button>
-              <button
-                type="button"
-                onClick={() => setShowQrModal(false)}
-                style={{
-                  flex: 1,
-                  padding: "9px 12px",
-                  background: "#E2E8F0",
-                  color: "#334155",
-                  borderRadius: 8,
-                  fontWeight: 700,
-                  border: "none",
-                  cursor: "pointer",
-                  fontSize: 12,
-                }}
-              >
-                Close
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
       {/* Full Page Preview Modal */}
       {showFullPreviewModal && (
         <div style={{

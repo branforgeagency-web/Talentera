@@ -95,3 +95,24 @@
   transform: translateY(-2px);
   box-shadow: 0 12px 24px -16px rgba(10, 31, 61, 0.28) !important;
 }
+
+@media (max-width: 900px) {
+  .cos-shell {
+    height: auto;
+    min-height: 100dvh;
+    overflow: visible;
+    flex-direction: column;
+  }
+  .cos-header {
+    height: auto;
+    min-height: 56px;
+    padding: 10px 14px;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .cos-hero {
+    padding: 18px 16px;
+    border-radius: 14px;
+    gap: 14px;
+  }
+}

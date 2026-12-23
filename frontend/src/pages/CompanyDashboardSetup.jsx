@@ -601,6 +601,7 @@ export default function CompanyDashboardSetup() {
                     stageValues={item.stage ? (company[`stage${item.stage}`] || {}) : activeData}
                     stageId={item.stage || activeStageId}
                     companyPlan={effectivePlan(company?.plan)}
+                    registeredAddress={(activeStageId === "1a" ? activeData?.regaddress : company?.stage1a?.regaddress) || ""}
                     onSave={saveField}
                     showStageErrors={Boolean(stageErrors[activeStageId])}
                     isRejectedField={Boolean(company.rejectedKycFields?.includes(item.id))}

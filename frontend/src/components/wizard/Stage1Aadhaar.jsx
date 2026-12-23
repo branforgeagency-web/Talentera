@@ -2646,6 +2646,47 @@ export default function Stage1Aadhaar({ stage, existingData, candidate, onSaved 
           color: var(--gray-txt);
           margin-top: 2px;
         }
+        @media (max-width: 680px) {
+          .hero { padding: 22px 18px; border-radius: 14px; }
+          h1.hero-title, .hero-title { font-size: 30px; }
+          .hero-tiles { grid-template-columns: 1fr 1fr; }
+          .stage01-card { padding: 18px 14px; }
+          .form-toolbar { flex-wrap: wrap; gap: 10px; padding: 12px 14px; }
+          .mode-banner { grid-template-columns: 1fr; gap: 10px; }
+          .sticky-bar {
+            flex-direction: column;
+            align-items: stretch;
+            gap: 14px;
+            padding: 16px;
+            margin-top: 20px;
+          }
+          .sticky-progress {
+            width: 100%;
+            justify-content: space-between;
+            flex-wrap: wrap;
+            gap: 8px;
+          }
+          .stick-bar-inner {
+            flex: 1 1 120px;
+            width: auto;
+            max-width: 180px;
+          }
+          .sticky-actions {
+            width: 100%;
+            flex-direction: column;
+            align-items: stretch;
+            gap: 10px;
+          }
+          .sticky-actions > button {
+            width: 100%;
+            text-align: center;
+            white-space: normal;
+            justify-content: center;
+          }
+        }
+        @media (max-width: 420px) {
+          .hero-tiles, .hot-grid { grid-template-columns: 1fr; }
+        }
       `}</style>
 
       <div className="stage01-layout">

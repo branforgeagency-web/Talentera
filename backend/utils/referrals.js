@@ -19,13 +19,29 @@ function csvCell(v) {
   return `"${s.replace(/"/g, '""')}"`;
 }
 
+const REFERRAL_SOURCES = {
+  talentera_employee: "Talentera Employee",
+  rcm_company: "RCM Company Employee",
+  rcm_academy: "RCM Academy",
+  registered_candidate: "Already Registered Candidate",
+};
+
+function normalizeReferralSource(value) {
+  const key = String(value || "").trim().toLowerCase();
+  if (Object.prototype.hasOwnProperty.call(REFERRAL_SOURCES, key)) return key;
+  return "talentera_employee";
+}
+
 /**
  * Public/panel/HR safe summary of a candidate's referral.
  * Intentionally omits reward, employeeRef, emailSentAt, and internal audit fields.
  */
 function sanitizeReferralSummary(referral) {
   if (!referral || !String(referral.employeeId || "").trim()) return null;
+  const source = normalizeReferralSource(referral.source);
   return {
+    source,
+    sourceLabel: REFERRAL_SOURCES[source],
     employeeId: String(referral.employeeId || "").trim(),
     employeeName: String(referral.employeeName || "").trim(),
     relationship: String(referral.relationship || "").trim(),
@@ -36,6 +52,7 @@ function sanitizeReferralSummary(referral) {
 
 function normalizeReferralInput(body = {}) {
   const raw = body && typeof body.referral === "object" && body.referral !== null ? body.referral : {};
+  const source = normalizeReferralSource(raw.source ?? body.referralSource ?? "talentera_employee");
   const employeeId = String(raw.employeeId ?? body.referralEmployeeId ?? "").trim();
   const employeeName = String(raw.employeeName ?? raw.name ?? body.referralEmployeeName ?? "").trim();
   const relationship = String(raw.relationship ?? body.referralRelationship ?? "").trim();
@@ -46,9 +63,9 @@ function normalizeReferralInput(body = {}) {
 
   const hasInput = Boolean(employeeId || employeeName || relationship || confirm);
   if (!hasInput) return { hasInput: false };
-  if (!employeeId) return { hasInput: true, error: "Enter the referring employee's ID." };
-  if (!confirm) return { hasInput: true, error: "Please confirm the employee referral declaration." };
-  return { hasInput: true, employeeId, employeeName, relationship, confirm: true };
+  if (!employeeId) return { hasInput: true, error: "Enter the referring ID or referral code." };
+  if (!confirm) return { hasInput: true, error: "Please confirm the referral declaration." };
+  return { hasInput: true, source, employeeId, employeeName, relationship, confirm: true };
 }
 
 /**
@@ -66,6 +83,7 @@ async function resolveReferralForApplication({ companyId, candidateEmail, input,
     const first = priorReferralApp.referral;
     return {
       referral: {
+        source: normalizeReferralSource(first.source),
         employeeId: first.employeeId,
         employeeName: first.employeeName || "",
         relationship: first.relationship || "",
@@ -80,8 +98,13 @@ async function resolveReferralForApplication({ companyId, candidateEmail, input,
     };
   }
 
+  const source = normalizeReferralSource(input.source);
+  if (candEmailNorm && input.employeeId.trim().toLowerCase() === candEmailNorm) {
+    return { error: "Self-referral is not allowed: candidate email matches the referrer ID.", statusCode: 400 };
+  }
+
   let emp = null;
-  if (Employee && typeof Employee.findOne === "function") {
+  if (source === "talentera_employee" && Employee && typeof Employee.findOne === "function") {
     emp = await Employee.findOne({
       companyId,
       employeeId: new RegExp(`^${escapeRegex(input.employeeId)}$`, "i"),
@@ -96,6 +119,7 @@ async function resolveReferralForApplication({ companyId, candidateEmail, input,
   if (emp && emp.active !== false) {
     return {
       referral: {
+        source,
         employeeId: emp.employeeId,
         employeeName: emp.name || input.employeeName,
         relationship: input.relationship,
@@ -112,6 +136,7 @@ async function resolveReferralForApplication({ companyId, candidateEmail, input,
 
   return {
     referral: {
+      source,
       employeeId: input.employeeId,
       employeeName: input.employeeName,
       relationship: input.relationship,
@@ -324,6 +349,8 @@ function parseEmployeeCsv(text) {
 }
 
 module.exports = {
+  REFERRAL_SOURCES,
+  normalizeReferralSource,
   escapeRegex,
   escapeHtml,
   csvCell,

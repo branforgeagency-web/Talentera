@@ -97,6 +97,13 @@ function compute8Stages(candidate) {
   // Stage 3 counts for a real certification (cert number or member ID) OR a deliberate "Non-Certified"
   // choice - the same rule the candidate dashboard's score uses.
   const stage3Done = completed.includes(3) && (!!s3.certNo || hasRealCertification(s3) || isNonCertified(s3));
+  const stage6ExplicitNoExposure = s6.evidencePath === "D" || ["none", "no_exposure", "no_charts"].includes(String(s6.option || "").toLowerCase());
+  const stage6NoExposure = stage6ExplicitNoExposure || s6.skipped === true;
+  const stage6HasCharts = Number(s6.chartsCompleted) >= 10 || Number(s6.totalCharts) > 0 || !!s6.accuracy || !!s6.overallAccuracy;
+  const stage6Rejected = !!(s6.rejected || s6.needsRevision || s6.status === "rejected");
+  const stage6Done = !stage6Rejected && ((completed.includes(6) && (stage6HasCharts || stage6NoExposure)) || stage6ExplicitNoExposure);
+  const stage6ChartsCount = Number(s6.chartsCompleted || s6.totalCharts || 0);
+  const stage6Accuracy = s6.accuracy ?? s6.overallAccuracy;
   const stages = [
     {
       stageNumber: 1,
@@ -177,10 +184,20 @@ function compute8Stages(candidate) {
       title: "Live Chart Practice",
       description: "Sample coded charts uploaded",
       whoDoesIt: "Student",
-      isDone: completed.includes(6) && (Number(s6.chartsCompleted) >= 10 || !!s6.accuracy),
-      inProgress: !(completed.includes(6) && (Number(s6.chartsCompleted) >= 10 || !!s6.accuracy)),
-      score: (completed.includes(6) && s6.accuracy) ? `${s6.accuracy}% Accuracy` : (completed.includes(6) && s6.chartsCompleted ? `${s6.chartsCompleted} Charts Audited` : "Pending Charts"),
-      meta: s6.chartsCompleted ? `${s6.chartsCompleted} Charts Audited` : "Medical Charts Practice",
+      isDone: stage6Done,
+      inProgress: !stage6Done,
+      score: (stage6Done && stage6NoExposure && !stage6HasCharts)
+        ? "No Charts (Completed) ✓"
+        : (completed.includes(6) && stage6Accuracy)
+        ? `${stage6Accuracy}% Accuracy`
+        : (completed.includes(6) && stage6ChartsCount)
+        ? `${stage6ChartsCount} Charts Audited`
+        : "Pending Charts",
+      meta: (stage6Done && stage6NoExposure && !stage6HasCharts)
+        ? "No chart exposure yet (0 pts)"
+        : stage6ChartsCount
+        ? `${stage6ChartsCount} Charts Audited`
+        : "Medical Charts Practice",
       needsApproval: false,
     },
   ];
@@ -212,7 +229,7 @@ function compute8Stages(candidate) {
     3: ["Certification on file", `Certificate rejected${s3.certRejectionReason ? ": " + s3.certRejectionReason : ""}`, "Certification being added / reviewed", "No certification yet"],
     4: ["Assessment score recorded", "Assessment rejected", "Assessment started, not finished", "Assessment not attempted"],
     5: ["Video & AI interview approved", `Video re-take requested${s5.rejectionReason ? ": " + s5.rejectionReason : ""}`, "Video uploaded - awaiting review", "Video not recorded"],
-    6: ["Live charts verified", "Live chart evidence rejected", "Live chart practice in progress", "Live charts not started"],
+    6: [stage6NoExposure && !stage6HasCharts ? "No chart exposure declared" : "Live charts verified", "Live chart evidence rejected", "Live chart practice in progress", "Live charts not started"],
   };
   stages.forEach((st) => {
     const n = st.stageNumber;

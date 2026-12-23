@@ -1892,6 +1892,43 @@ export default function Stage3Certification({ stage, existingData = {}, candidat
           transition: .15s;
         }
         .s3-link-btn:hover { background: var(--white); border-color: var(--gray-mute); }
+        @media (max-width: 680px) {
+          .s3-hero { padding: 22px 18px; border-radius: 14px; }
+          h1.s3-hero-title, .s3-hero-title { font-size: 30px; }
+          .s3-sticky-bar {
+            flex-direction: column;
+            align-items: stretch;
+            gap: 14px;
+            padding: 16px;
+            margin-top: 20px;
+          }
+          .s3-sticky-progress {
+            width: 100%;
+            justify-content: space-between;
+            flex-wrap: wrap;
+            gap: 8px;
+          }
+          .s3-stick-bar-inner {
+            flex: 1 1 120px;
+            width: auto;
+            max-width: 180px;
+          }
+          .s3-sticky-actions {
+            width: 100%;
+            flex-direction: column;
+            align-items: stretch;
+            gap: 10px;
+          }
+          .s3-sticky-actions > button {
+            width: 100%;
+            text-align: center;
+            white-space: normal;
+            justify-content: center;
+          }
+        }
+        @media (max-width: 420px) {
+          .s3-hero-tiles, .s3-cert-stats, .s3-hot-grid { grid-template-columns: 1fr; }
+        }
       `}</style>
 
       <div className="stage03-shell">

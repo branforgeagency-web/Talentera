@@ -62,3 +62,16 @@
 .cr-od-tag button { border: 0; background: transparent; cursor: pointer; color: #1e3a8a; font-size: 14px; line-height: 1; padding: 0 4px; }
 .cr-od-actions { display: flex; gap: 10px; justify-content: space-between; align-items: center; flex-wrap: wrap; }
 .cr-primary:disabled { opacity: .6; cursor: default; }
+
+@media (max-width: 640px) {
+  .cr-lock { flex-wrap: wrap; padding: 12px; }
+  .cr-lock-btn { margin-left: 0; width: 100%; }
+  .cr-tabs { width: 100%; overflow-x: auto; flex-wrap: nowrap; -webkit-overflow-scrolling: touch; }
+  .cr-tab { flex: 0 0 auto; white-space: nowrap; padding: 8px 12px; font-size: 12.5px; }
+  .cr-card, .cr-practice-head { padding: 16px; border-radius: 14px; }
+  .cr-practice-btn, .cr-practice-a { margin-left: 0; }
+  .cr-check { flex-wrap: wrap; }
+  .cr-check > em { margin-left: 0; }
+  .cr-od-grid { grid-template-columns: 1fr; }
+  .cr-od-actions { flex-direction: column; align-items: stretch; }
+}

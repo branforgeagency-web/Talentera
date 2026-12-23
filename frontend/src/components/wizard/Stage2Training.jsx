@@ -1799,6 +1799,43 @@ export default function Stage2Training({ stage, existingData = {}, candidate = {
           transition: .15s;
         }
         .s2-link-btn:hover { background: var(--white); border-color: var(--gray-mute); }
+        @media (max-width: 680px) {
+          .s2-hero { padding: 22px 18px; border-radius: 14px; }
+          h1.s2-hero-title, .s2-hero-title { font-size: 30px; }
+          .s2-sticky-bar {
+            flex-direction: column;
+            align-items: stretch;
+            gap: 14px;
+            padding: 16px;
+            margin-top: 20px;
+          }
+          .s2-sticky-progress {
+            width: 100%;
+            justify-content: space-between;
+            flex-wrap: wrap;
+            gap: 8px;
+          }
+          .s2-stick-bar-inner {
+            flex: 1 1 120px;
+            width: auto;
+            max-width: 180px;
+          }
+          .s2-sticky-actions {
+            width: 100%;
+            flex-direction: column;
+            align-items: stretch;
+            gap: 10px;
+          }
+          .s2-sticky-actions > button {
+            width: 100%;
+            text-align: center;
+            white-space: normal;
+            justify-content: center;
+          }
+        }
+        @media (max-width: 420px) {
+          .s2-hero-tiles, .s2-hot-grid, .s2-choice-grid-4 { grid-template-columns: 1fr; }
+        }
       `}</style>
 
       <div className="stage02-shell">
@@ -2739,7 +2776,7 @@ export default function Stage2Training({ stage, existingData = {}, candidate = {
                         gap: 6,
                       }}
                     >
-                      <span>Allocates +{step3Points} pts</span>
+                      <span>{academyScore === "—" || academyScore === "" ? "+3 to +5 pts once your academy scores you" : `Allocates +${step3Points} pts`}</span>
                     </span>
                   </div>
                   <div className="s2-helper" style={{ marginTop: 6, display: "flex", flexDirection: "column", gap: 4 }}>
