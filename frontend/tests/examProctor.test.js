@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from "vitest";
-import { headPose, classifyFrame, createFlagTracker, FLAG_RULES, GRACE_MS, COOLDOWN_MS } from "../src/utils/examProctor";
+import { headPose, classifyFrame, createFlagTracker, gazeFromBlendshapes, FLAG_RULES, GRACE_MS, COOLDOWN_MS } from "../src/utils/examProctor";
 import { summarizeFlags, flagLabel } from "../src/utils/proctorFlags";
 import { attachExamLockdown, isProctoredKeyBlocked, MAX_MALPRACTICE_STRIKES } from "../src/utils/examLockdown";
 
@@ -46,6 +46,26 @@ describe("headPose / classifyFrame", () => {
   });
 });
 
+describe("eyes and phone", () => {
+  const shapes = (o) => Object.entries(o).map(([categoryName, score]) => ({ categoryName, score }));
+  const look = (o) => classifyFrame({ faceCount: 1, landmarks: lm(), gaze: gazeFromBlendshapes(shapes(o)) });
+  it("flags eyes turned to the side, up or down while the head stays still", () => {
+    expect(look({ eyeLookOutLeft: 0.8, eyeLookInRight: 0.75 })).toBe("looking_away");
+    expect(look({ eyeLookInLeft: 0.8, eyeLookOutRight: 0.75 })).toBe("looking_away");
+    expect(look({ eyeLookUpLeft: 0.7, eyeLookUpRight: 0.7 })).toBe("looking_away");
+    expect(look({ eyeLookDownLeft: 0.9, eyeLookDownRight: 0.9 })).toBe("looking_down");
+  });
+  it("reading the screen and blinking are fine", () => {
+    expect(look({ eyeLookOutLeft: 0.4, eyeLookInRight: 0.4, eyeLookDownLeft: 0.45, eyeLookDownRight: 0.45 })).toBeNull();
+    expect(look({ eyeLookDownLeft: 0.95, eyeLookDownRight: 0.95, eyeBlinkLeft: 0.9, eyeBlinkRight: 0.9 })).toBeNull();
+    expect(gazeFromBlendshapes(undefined)).toBeNull();
+  });
+  it("flags a phone, also when it hides the face", () => {
+    expect(classifyFrame({ faceCount: 1, landmarks: lm(), phone: true })).toBe("phone_detected");
+    expect(classifyFrame({ faceCount: 0, phone: true })).toBe("phone_detected");
+  });
+});
+
 describe("createFlagTracker", () => {
   const make = () => {
     const onFlag = vi.fn();
@@ -72,10 +92,17 @@ describe("createFlagTracker", () => {
     const { t, onFlag } = make();
     t.update(null, 0);
     let now = GRACE_MS;
-    for (let i = 0; i < 8; i++) { t.update("looking_away", now); now += 500; } // 4s away
-    t.update(null, now); now += 500; // back
-    for (let i = 0; i < 8; i++) { t.update("looking_away", now); now += 500; } // another 4s
+    for (let i = 0; i < 5; i++) { t.update("looking_away", now); now += 500; } // 2s away
+    for (let i = 0; i < 3; i++) { t.update(null, now); now += 500; } // back
+    for (let i = 0; i < 5; i++) { t.update("looking_away", now); now += 500; } // another 2s
     expect(onFlag).not.toHaveBeenCalled();
+  });
+  it("a single good frame in the middle does not hide a long look-away", () => {
+    const { t, onFlag } = make();
+    t.update(null, 0);
+    let now = GRACE_MS;
+    for (let i = 0; i < 10; i++) { t.update(i === 4 ? null : "looking_away", now); now += 400; }
+    expect(onFlag).toHaveBeenCalledWith("looking_away");
   });
   it("repeats a continuing condition only after the cooldown", () => {
     const { t, onFlag } = make();

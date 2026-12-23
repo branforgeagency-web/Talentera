@@ -79,11 +79,7 @@ export default function BrowseJobsSection({ candidate, applications = [], onAppl
   // Certification filter: 'mine' = openings that fit this candidate's own certification status (default),
   // 'certified' / 'noncertified' = pick a side, 'all' = everything.
   const [certFilter, setCertFilter] = useState(showAll ? 'all' : 'mine');
-  const myCertName = (() => {
-    const s3 = candidate?.stage3 || {};
-    return s3.skipped ? '' : String(s3.certName || s3.name || '').trim();
-  })();
-  const iAmCertified = Boolean(myCertName) && !/non[\s-]*certified|not\s+certified|trainee|^none$|^n\/a$/i.test(myCertName);
+  const [iAmCertified, setIAmCertified] = useState(false); // decided by the server from Stage 3 (pursuing / Non-Certified do not count)
   const [filterOpenToGlobal, setFilterOpenToGlobal] = useState(false);
 
   // Expanded JD toggles
@@ -111,6 +107,7 @@ export default function BrowseJobsSection({ candidate, applications = [], onAppl
       const loadedJobs = res.data?.jobs || [];
       setJobs(loadedJobs);
       setCandExp(res.data?.candidateExperience || null);
+      setIAmCertified(res.data?.candidateCertified === true);
 
       if (res.data?.stats) {
         setStats(res.data.stats);
@@ -269,7 +266,18 @@ export default function BrowseJobsSection({ candidate, applications = [], onAppl
     if (keep && !out.includes(keep)) out.push(keep); // keep a chosen value visible even if it now has no jobs
     return out;
   };
-  const locationsList = uniq(jobsFor('location').map((j) => j.location), selectedLocation);
+  const uniqCi = (arr, keep) => {
+    const map = new Map();
+    arr.forEach((v) => {
+      const s = String(v || "").trim();
+      if (!s) return;
+      const k = s.toLowerCase();
+      if (!map.has(k)) map.set(k, s);
+    });
+    if (keep && !map.has(String(keep).trim().toLowerCase())) map.set(String(keep).trim().toLowerCase(), keep);
+    return Array.from(map.values());
+  };
+  const locationsList = uniqCi(jobsFor('location').map((j) => j.location), selectedLocation);
   const specialtiesList = uniq(jobsFor('specialty').flatMap((j) => String(j.specialty || "").split(" / ").map((s) => s.trim())), selectedSpecialty);
   const companyJobs = jobsFor('company');
   const companiesList = uniq(companyJobs.map((j) => j.company), selectedCompany);
@@ -278,19 +286,26 @@ export default function BrowseJobsSection({ candidate, applications = [], onAppl
   const BASE_PROJECT_OPTIONS = ['Coding', 'Billing', 'AR calling'];
   const projectsList = uniq([...BASE_PROJECT_OPTIONS, ...jobsFor('project').map((j) => j.projectClient)], selectedProject);
 
-  // Hiring map: cities that still have jobs under the other filters
-  const displayCities = Array.from(new Set(jobsFor('location').map((j) => j.location).filter(Boolean))).map((loc) => {
-    const locJobs = jobsFor('location').filter((j) => j.location === loc);
-    const locOpenings = locJobs.reduce((sum, j) => sum + (j.openings || 1), 0);
-    const locCompanies = new Set(locJobs.map((j) => j.company).filter(Boolean)).size;
-    return {
-      city: loc,
-      count: locOpenings,
-      companies: locCompanies,
-      icon: getCityIcon(loc),
-      tag: locOpenings >= 5 ? 'High hiring' : <><Icon n="check" /> Active</>,
-    };
-  });
+  // Hiring map: cities that still have jobs under the other filters (grouped case-insensitively)
+  const displayCities = (() => {
+    const byCity = new Map();
+    jobsFor('location').forEach((j) => {
+      const city = String(j.location || '').trim();
+      if (!city) return;
+      const k = city.toLowerCase();
+      if (!byCity.has(k)) byCity.set(k, { city, count: 0, companies: new Set() });
+      const entry = byCity.get(k);
+      entry.count += (j.openings || 1);
+      if (j.company) entry.companies.add(j.company);
+    });
+    return Array.from(byCity.values()).map((entry) => ({
+      city: entry.city,
+      count: entry.count,
+      companies: entry.companies.size,
+      icon: getCityIcon(entry.city),
+      tag: entry.count >= 5 ? 'High hiring' : <><Icon n="check" /> Active</>,
+    }));
+  })();
 
   const anyFilterActive = Boolean(
     jobs.length !== allJobs.length || selectedLocation || selectedSpecialty || selectedCompany || selectedProject || selectedSalaryBand || selectedWorkMode ||
@@ -1263,8 +1278,8 @@ export default function BrowseJobsSection({ candidate, applications = [], onAppl
                       </span>
                     )}
                     {(job.certsRequired || []).map((cert) => (
-                      <span key={cert} style={{ background: '#EEF2FF', color: '#4F46E5', fontSize: 11, fontWeight: 700, padding: '2px 8px', borderRadius: 4 }}>
-                        {cert} Required
+                      <span key={cert} style={{ background: cert === 'Non-Certified' ? '#ECFDF5' : '#EEF2FF', color: cert === 'Non-Certified' ? '#047857' : '#4F46E5', fontSize: 11, fontWeight: 700, padding: '2px 8px', borderRadius: 4 }}>
+                        {cert === 'Non-Certified' ? 'Non-Certified Welcome' : `${cert} Required`}
                       </span>
                     ))}
                     {job.projectClient && (

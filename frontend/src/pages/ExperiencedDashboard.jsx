@@ -8,8 +8,7 @@ import ExperienceTracker from "../components/ExperienceTracker.jsx";
 import { useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import api from '../api/client';
-import InternationalPrefs from '../components/InternationalPrefs';
-import InternshipPrefs from '../components/InternshipPrefs';
+import CandidateSettingsSection from '../components/CandidateSettingsSection.jsx';
 import CandidateResumeSection from '../components/CandidateResumeSection.jsx';
 import BadgeLogo, { badgeLogoSrc } from '../components/BadgeLogo.jsx';
 import AcademyProfileModal from '../components/AcademyProfileModal.jsx';
@@ -2024,45 +2023,17 @@ export default function ExperiencedDashboard({ profile: propProfile, onEditStage
 )}
 
           {activeTab === 'settings' && (
-<div className="page active" id="page-settings">
-      <div className="page-head">
-        <div className="page-eyebrow">Account preferences · Privacy · Notifications</div>
-        <h1 className="page-title">Settings</h1>
-      </div>
-      <div className="settings-grid">
-        <div className="settings-card">
-          <h3 style={{"fontSize":"15px","fontWeight":"800","color":"var(--navy)","margin":"0 0 12px"}}>Visibility & Hiring</h3>
-          <div className="setting-row"><div><div className="setting-label">Profile Live for Hiring</div><div className="setting-desc">Companies can find you</div></div><div className={"toggle " + (isProfileLive(profile) ? "on" : "")} onClick={(e) => e.currentTarget.classList.toggle("on")}></div></div>
-          <div className="setting-row"><div><div className="setting-label">Available Immediately</div><div className="setting-desc">Show green available badge</div></div><div className="toggle" onClick={(e) => e.currentTarget.classList.toggle("on")}></div></div>
-          <div className="setting-row"><div><div className="setting-label">Open to Relocation</div><div className="setting-desc">Anywhere in India</div></div><div className="toggle" onClick={(e) => e.currentTarget.classList.toggle("on")}></div></div>
-          <div className="setting-row"><div><div className="setting-label">US Night Shift</div><div className="setting-desc">Accept US-facing roles</div></div><div className="toggle" onClick={(e) => e.currentTarget.classList.toggle("on")}></div></div>
-        </div>
-        <div className="settings-card">
-          <h3 style={{"fontSize":"15px","fontWeight":"800","color":"var(--navy)","margin":"0 0 12px"}}>Notifications</h3>
-          <div className="setting-row"><div><div className="setting-label">WhatsApp Updates</div><div className="setting-desc">Jobs, companies, training &amp; reminders (twice a week)</div></div><div className={"toggle " + (updatePrefs.whatsapp ? "on" : "")} onClick={() => toggleUpdatePref('whatsapp')}></div></div>
-          <div className="setting-row"><div><div className="setting-label">Email Updates</div><div className="setting-desc">Jobs, companies, training &amp; reminders (twice a week)</div></div><div className={"toggle " + (updatePrefs.email ? "on" : "")} onClick={() => toggleUpdatePref('email')}></div></div>
-          <InternationalPrefs />
-          <InternshipPrefs />
-          <div className="setting-row"><div><div className="setting-label">SMS on Interview</div><div className="setting-desc">Urgent slot reminders</div></div><div className="toggle on" onClick={(e) => e.currentTarget.classList.toggle("on")}></div></div>
-          <div className="setting-row"><div><div className="setting-label">Learning Reminders</div><div className="setting-desc">Daily practice nudge</div></div><div className="toggle" onClick={(e) => e.currentTarget.classList.toggle("on")}></div></div>
-        </div>
-        <div className="settings-card">
-          <h3 style={{"fontSize":"15px","fontWeight":"800","color":"var(--navy)","margin":"0 0 12px"}}>Privacy & DPDP</h3>
-          <div className="setting-row"><div><div className="setting-label">Data Consent Active</div><div className="setting-desc">DPDP Act compliance</div></div><div className="toggle on" onClick={(e) => e.currentTarget.classList.toggle("on")}></div></div>
-          <div className="setting-row"><div><div className="setting-label">Anonymize Rejections</div><div className="setting-desc">Hide from other companies</div></div><div className="toggle on" onClick={(e) => e.currentTarget.classList.toggle("on")}></div></div>
-          <div className="setting-row"><div><div className="setting-label">Request Data Export</div><div className="setting-desc">GDPR-style download</div></div><button className="btn-secondary" onClick={() => triggerToast("Export request submitted")}>Export</button></div>
-          <div className="setting-row"><div><div className="setting-label">Delete Account</div><div className="setting-desc">Right to be forgotten</div></div><button className="btn-secondary" style={{"background":"var(--red-soft)","color":"var(--red)","borderColor":"var(--red-soft)"}} onClick={() => triggerToast("Confirmation email sent")}>Delete</button></div>
-        </div>
-        <div className="settings-card">
-          <h3 style={{"fontSize":"15px","fontWeight":"800","color":"var(--navy)","margin":"0 0 12px"}}>Account</h3>
-          <div className="setting-row"><div><div className="setting-label">Email</div><div className="setting-desc">{candidateEmail || 'Not set'}</div></div><button className="btn-secondary" onClick={() => triggerToast("Verification email sent")}>Change</button></div>
-          <div className="setting-row"><div><div className="setting-label">Mobile</div><div className="setting-desc">{candidatePhone || 'Not set'}</div></div><button className="btn-secondary" onClick={() => triggerToast("OTP sent to new number")}>Change</button></div>
-          <div className="setting-row"><div><div className="setting-label">Password</div><div className="setting-desc">••••••••</div></div><button className="btn-secondary" onClick={() => triggerToast("Password reset email sent")}>Change</button></div>
-          <div className="setting-row"><div><div className="setting-label">Two-Factor Auth</div><div className="setting-desc">Extra security</div></div><div className="toggle" onClick={(e) => e.currentTarget.classList.toggle("on")}></div></div>
-        </div>
-      </div>
-    </div>
-)}
+            <CandidateSettingsSection
+              profile={profile}
+              setProfile={setProfile}
+              isProfileLive={isProfileLive}
+              updatePrefs={updatePrefs}
+              toggleUpdatePref={toggleUpdatePref}
+              candidateEmail={candidateEmail}
+              candidatePhone={candidatePhone}
+              triggerToast={triggerToast}
+            />
+          )}
 
           {activeTab === 'help' && (
 <div className="page active" id="page-help">

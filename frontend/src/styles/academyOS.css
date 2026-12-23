@@ -698,3 +698,19 @@
 .aos-table tr:hover td {
   background: #F8FAFC;
 }
+
+@media (max-width: 900px) {
+  .aos-shell { height: auto; min-height: 100dvh; overflow: visible; }
+  .aos-header { padding: 10px 14px; flex-wrap: wrap; gap: 8px; }
+  .aos-hero { padding: 18px 16px; border-radius: 14px; gap: 14px; }
+}
+
+@media (max-width: 640px) {
+  .aos-toolbar { padding: 10px 12px; gap: 10px; }
+  .aos-search-input-wrap { min-width: 0; width: 100%; flex: 1 1 100%; }
+  .aos-approval-card { flex-direction: column; align-items: stretch; gap: 12px; padding: 14px; }
+  .aos-card-actions { width: 100%; flex-wrap: wrap; }
+  .aos-modal-header, .aos-modal-body, .aos-modal-footer { padding: 14px 16px; }
+  .aos-modal-box { max-height: 92dvh; overflow-y: auto; }
+  .aos-dropzone { padding: 24px 14px; }
+}

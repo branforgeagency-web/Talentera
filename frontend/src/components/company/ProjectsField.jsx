@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { COMPANY_DEPT_GROUPS } from "../../data/companyDepartments.js";
 
 /**
@@ -164,6 +164,25 @@ function serialize(rows) {
 
 function ProjectPicker({ domain, selected, onChange }) {
   const [q, setQ] = useState("");
+  const [open, setOpen] = useState(false);
+  const boxRef = useRef(null);
+  const lastDomain = useRef(domain);
+  // Picking a domain opens its list; Done, Escape or a click elsewhere closes it
+  useEffect(() => {
+    if (lastDomain.current !== domain) { lastDomain.current = domain; setQ(""); setOpen(Boolean(domain)); }
+  }, [domain]);
+  useEffect(() => {
+    if (!open) return undefined;
+    // Close after the click has landed: closing on mousedown moves the page, and a click on "Next" would miss its button
+    let outside = false;
+    const onDown = (e) => { outside = !boxRef.current?.contains(e.target); };
+    const onClick = () => { if (outside) setOpen(false); };
+    const onKey = (e) => { if (e.key === "Escape") setOpen(false); };
+    document.addEventListener("mousedown", onDown);
+    document.addEventListener("click", onClick);
+    document.addEventListener("keydown", onKey);
+    return () => { document.removeEventListener("mousedown", onDown); document.removeEventListener("click", onClick); document.removeEventListener("keydown", onKey); };
+  }, [open]);
   const all = PROJECT_DOMAINS[domain] || [];
   const allSelected = all.length > 0 && all.every((p) => selected.includes(p));
   const shown = all.filter((p) => p.toLowerCase().includes(q.trim().toLowerCase()));
@@ -173,18 +192,35 @@ function ProjectPicker({ domain, selected, onChange }) {
     return <div style={{ ...sel, color: "#94A3B8", background: "#F8FAFC" }}>Select a domain first</div>;
   }
   return (
-    <div style={{ border: "1.5px solid #CBD5E1", borderRadius: 8, background: "#fff", overflow: "hidden" }}>
+    <div ref={boxRef} style={{ border: "1.5px solid #CBD5E1", borderRadius: 8, background: "#fff", overflow: "hidden" }}>
+      <button
+        type="button"
+        aria-expanded={open}
+        onClick={() => setOpen((v) => !v)}
+        style={{ ...sel, border: "none", display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, cursor: "pointer", textAlign: "left", color: selected.length ? "#0F172A" : "#64748B" }}
+      >
+        <span>{selected.length ? `${selected.length} of ${all.length} projects selected` : "Select projects"}</span>
+        <span aria-hidden="true">{open ? "▲" : "▼"}</span>
+      </button>
+      {open && (<>
       <input
         type="text"
         value={q}
         placeholder={`Search ${all.length} projects`}
         onChange={(e) => setQ(e.target.value)}
-        style={{ ...sel, border: "none", borderBottom: "1px solid #E2E8F0", borderRadius: 0 }}
+        style={{ ...sel, border: "none", borderTop: "1px solid #E2E8F0", borderBottom: "1px solid #E2E8F0", borderRadius: 0 }}
       />
       <label style={{ display: "flex", gap: 8, alignItems: "center", padding: "9px 10px", fontSize: 13, fontWeight: 800, borderBottom: "1px solid #E2E8F0", cursor: "pointer", background: "#F8FAFC" }}>
         <input type="checkbox" checked={allSelected} onChange={() => onChange(allSelected ? [] : [...all])} />
         Select all ({all.length})
         <span style={{ marginLeft: "auto", fontSize: 12, fontWeight: 600, color: "#64748B" }}>{selected.length} selected</span>
+        <button
+          type="button"
+          onClick={(e) => { e.preventDefault(); e.stopPropagation(); setOpen(false); }}
+          style={{ background: "#F5B41A", color: "#0F1B3D", border: "none", borderRadius: 6, padding: "4px 12px", fontSize: 12, fontWeight: 800, cursor: "pointer" }}
+        >
+          Done
+        </button>
       </label>
       <div style={{ maxHeight: 240, overflowY: "auto" }}>
         {shown.map((p) => (
@@ -195,6 +231,10 @@ function ProjectPicker({ domain, selected, onChange }) {
         ))}
         {!shown.length && <div style={{ padding: 10, fontSize: 12, color: "#64748B" }}>No matching projects</div>}
       </div>
+      <div style={{ display: "flex", justifyContent: "flex-end", padding: 8, borderTop: "1px solid #E2E8F0", background: "#F8FAFC" }}>
+        <button type="button" onClick={() => setOpen(false)} style={{ background: "#F5B41A", color: "#0F1B3D", border: "none", borderRadius: 8, padding: "8px 20px", fontSize: 13, fontWeight: 800, cursor: "pointer" }}>Done</button>
+      </div>
+      </>)}
     </div>
   );
 }
@@ -205,9 +245,11 @@ const chipX = { border: "none", background: "transparent", cursor: "pointer", co
 
 export default function ProjectsField({ value, onCommit }) {
   const [rows, setRows] = useState(() => parse(value));
+  const lastCommittedRef = useRef(null);
 
   useEffect(() => {
     const cleanVal = String(value || "").trim();
+    if (lastCommittedRef.current !== null && cleanVal === lastCommittedRef.current) return;
     if (cleanVal && serialize(rows) !== cleanVal) {
       setRows(parse(cleanVal));
     }
@@ -215,7 +257,9 @@ export default function ProjectsField({ value, onCommit }) {
 
   const update = (next) => {
     setRows(next);
-    onCommit(serialize(next));
+    const nextSerialized = serialize(next);
+    lastCommittedRef.current = nextSerialized.trim();
+    onCommit(nextSerialized);
   };
   const patch = (i, p) => update(rows.map((r, j) => (j === i ? { ...r, ...p } : r)));
   const usedDomains = rows.map((r) => r.domain).filter(Boolean);

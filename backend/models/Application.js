@@ -58,8 +58,13 @@ const ApplicationSchema = new mongoose.Schema(
     },
     // Batch-hiring flow (Exam -> Technical -> HR -> Management approval -> Offer). See routes/hiring.js.
     hiring: { type: mongoose.Schema.Types.Mixed, default: () => ({}) },
-    // Employee referral claim attached at apply time (locked after submission; reward is admin-only).
+    // Employee / channel referral claim attached at apply time (locked after submission; reward is admin-only).
     referral: {
+      source: {
+        type: String,
+        enum: ["talentera_employee", "rcm_company", "rcm_academy", "registered_candidate"],
+        default: "talentera_employee",
+      },
       employeeId: { type: String, default: "", trim: true },
       employeeName: { type: String, default: "", trim: true },
       relationship: { type: String, default: "", trim: true },

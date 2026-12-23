@@ -1,3 +1,4 @@
+import { GLOBAL_SIZES, SIZE_BANDS } from "../utils/companySize.js";
 /**
  * Company onboarding wizard — 5 stages (Question Bank removed; Custom Rubric + Pre-Candidate Action moved to the main dashboard), ported field-for-field from the
  * prototype (see /home/claude/work/company_flow_spec.md section 4.2).
@@ -83,13 +84,13 @@ export const ONBOARDING_STAGES = [
     items: [
       { id: "brandname", name: "Brand / Display Name", section: "Basic Company Information", sectionIcon: "", sectionDesc: "Core details that candidates see first. Establishment year, size, work model and shifts build credibility.", tag: "opt", input: "text", placeholder: "e.g. Optum" },
       { id: "yearest", name: "Establishment Year", desc: "Year the company started operations in India", tag: "must", input: "select", options: Array.from({ length: 80 }, (_, i) => String(new Date().getFullYear() - i)) },
-      { id: "cosizeglobal", name: "Company Size (Global)", tag: "must", input: "select", options: ["1 – 50 employees", "51 – 200 employees", "201 – 500 employees", "501 – 1,000 employees", "1,001 – 5,000 employees", "5,000+ employees"] },
-      { id: "indiastrength", name: "Employee Strength in India", desc: "Helps candidates understand scale of India operations", tag: "must", input: "select", options: ["1 – 50", "51 – 200", "201 – 500", "501 – 1,000", "1,001 – 3,000", "3,000+"] },
+      { id: "cosizeglobal", name: "Company Size (Global)", tag: "must", input: "select", options: GLOBAL_SIZES },
+      { id: "indiastrength", name: "Employee Strength in India", desc: "Helps candidates understand scale of India operations", tag: "must", input: "select", options: SIZE_BANDS },
       { id: "website", name: "Company Website", tag: "opt", input: "url", placeholder: "https://www.yourcompany.com" },
       { id: "focusarea", name: "Primary Focus Area", tag: "opt", input: "select", options: ["Revenue Cycle Management (RCM)", "Medical Coding", "AR Calling / Follow-up", "Medical Billing", "Denial Management", "Mixed / Multiple"] },
       { id: "workmodel", name: "Work Model", tag: "must", input: "multi", options: ["Work from Office", "Hybrid", "Remote / Work from Home"] },
       { id: "shifts", name: "Shift Support (select all that apply)", desc: "Critical for RCM roles – candidates filter by shift preference", tag: "must", input: "multi", options: ["Day Shift", "Evening Shift", "Night Shift", "Rotational"] },
-      { id: "specializations", name: "RCM Specializations (select all that apply)", tag: "opt", input: "multi", options: ["Medical Coding (CPC)", "AR Follow-up", "Denial Management", "Payment Posting", "Billing & Claims", "HCC / Risk Adjustment", "ED / Facility Coding"] },
+      { id: "specializations", name: "RCM Specializations (select all that apply)", tag: "opt", input: "multi", options: ["Medical Coding", "AR Follow-up", "Denial Management", "Payment Posting", "Billing & Claims", "HCC / Risk Adjustment", "ED / Facility Coding"] },
       { id: "vision", name: "Vision", desc: "Recommended: 1–2 sentences · Max 200 characters", section: "Vision & Mission", sectionIcon: "", sectionDesc: "These statements appear on your public company profile. Keep them clear and candidate-friendly.", tag: "opt", input: "textarea", maxlength: 200 },
       { id: "mission", name: "Mission", desc: "Recommended: 2–3 sentences · Max 300 characters", tag: "opt", input: "textarea", maxlength: 300 },
       { id: "branchlocs", name: "Branch / Office Locations", desc: "Add each office as a label (e.g. “Chennai – Head Office”) and its full address.", section: "Branch / Office Locations", sectionIcon: "", sectionDesc: "List all offices where candidates may work or report. You can add more later.", tag: "opt", input: "address-list" },

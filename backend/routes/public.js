@@ -442,11 +442,21 @@ router.get("/jobs", async (req, res) => {
 
 // GET /api/public/verify/candidate/:id - public credential verification view
 router.get("/verify/candidate/:id", async (req, res) => {
-  const { id } = req.params;
+  const rawId = String(req.params.id || "").trim();
 
   let candidate = null;
   try {
-    candidate = await Candidate.findById(id).lean();
+    if (/^[a-f\d]{24}$/i.test(rawId)) {
+      candidate = await Candidate.findById(rawId).lean();
+    } else if (rawId) {
+      candidate = await Candidate.findOne({
+        $or: [
+          { verificationId: rawId },
+          { "stage7.verificationId": rawId },
+          { "stage7.slug": rawId.toLowerCase() },
+        ],
+      }).lean();
+    }
   } catch (e) {
     candidate = null;
   }

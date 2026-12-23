@@ -928,7 +928,7 @@ function ApplicantDetailModal({ application, canViewScoresAndCerts = true, updat
             <Row label="Willing to work in (priority order)" value={Array.isArray(basic.preferredCities) && basic.preferredCities.filter(Boolean).length ? basic.preferredCities.filter(Boolean).map((c, i) => `${i + 1}. ${c}`).join("  ·  ") : ""} />
             <Row label="Experience" value={basic.experience} />
             <Row label="Current role" value={basic.currentRole} />
-            <Row label="Aadhaar verified" value={basic.aadhaarVerified ? "Yes ✓" : "Not verified"} />
+            <Row label="Aadhaar verification" value={basic.aadhaarVerified ? "Verified ✓" : "Not Verified"} />
           </Section>
 
           {!training.skipped && (

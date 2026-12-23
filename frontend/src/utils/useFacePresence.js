@@ -8,6 +8,7 @@ import { MEDIAPIPE_WASM_URL as WASM_PATH, FACE_MODEL_URL as MODEL_PATH, withRetr
 const DARK_FRAME_LUMA = 14;
 
 let sharedLandmarkerPromise = null;
+let forceCpu = false;
 export function loadLandmarker() {
   if (!sharedLandmarkerPromise) {
     sharedLandmarkerPromise = withRetry(async () => {
@@ -17,11 +18,13 @@ export function loadLandmarker() {
           baseOptions: { modelAssetPath: MODEL_PATH, delegate },
           runningMode: "VIDEO",
           numFaces: 3,
+          outputFaceBlendshapes: true, // eye direction, used by the exam proctor
           minFaceDetectionConfidence: 0.5,
           minFacePresenceConfidence: 0.5,
           minTrackingConfidence: 0.5,
         });
       try {
+        if (forceCpu) return await make("CPU");
         return await make("GPU");
       } catch {
         return await make("CPU");
@@ -32,6 +35,12 @@ export function loadLandmarker() {
     });
   }
   return sharedLandmarkerPromise;
+}
+
+/** For a device whose graphics mode loads but then fails on every frame: load again without it. */
+export function reloadLandmarkerOnCpu() {
+  if (!forceCpu) { forceCpu = true; sharedLandmarkerPromise = null; }
+  return loadLandmarker();
 }
 
 /**

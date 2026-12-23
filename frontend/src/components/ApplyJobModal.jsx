@@ -3,6 +3,13 @@ import Icon from "./Icon.jsx";
 
 const RELATIONSHIPS = ["Colleague", "Former Colleague", "Friend", "Mentor", "Alumni", "Family", "Other"];
 
+const REFERRAL_SOURCE_OPTIONS = [
+  { key: "talentera_employee", label: "Refer from Talentera Employee", icon: "users", idLabel: "Employee ID", nameLabel: "Employee Name", idPlaceholder: "e.g. EMP123" },
+  { key: "rcm_company", label: "Refer from RCM Companies", icon: "building", idLabel: "Company Employee ID", nameLabel: "Company Employee Name", idPlaceholder: "e.g. RCM-EMP102" },
+  { key: "rcm_academy", label: "Refer from RCM Academies", icon: "graduation", idLabel: "Academy ID / Code", nameLabel: "Academy / Counselor Name", idPlaceholder: "e.g. ACA-204" },
+  { key: "registered_candidate", label: "Refer from Already Registered Candidate", icon: "star", idLabel: "Candidate Referral Code / ID", nameLabel: "Candidate Name", idPlaceholder: "e.g. TAL-AB12CD" },
+];
+
 const reqStar = <span style={{ color: "#DC2626", marginLeft: 3 }}>*</span>;
 
 const inputStyle = {
@@ -28,6 +35,7 @@ const labelStyle = {
 
 export default function ApplyJobModal({ job, open, busy = false, serverError = "", onClose, onConfirm }) {
   const [hasRef, setHasRef] = useState(false);
+  const [refSource, setRefSource] = useState("talentera_employee");
   const [employeeId, setEmployeeId] = useState("");
   const [employeeName, setEmployeeName] = useState("");
   const [relationship, setRelationship] = useState("Colleague");
@@ -38,7 +46,10 @@ export default function ApplyJobModal({ job, open, busy = false, serverError = "
     if (!open) return;
     const params = new URLSearchParams(window.location.search);
     const refCode = (params.get("ref") || "").trim();
+    const srcParam = (params.get("source") || "").trim().toLowerCase();
+    const matchedSrc = REFERRAL_SOURCE_OPTIONS.some((o) => o.key === srcParam) ? srcParam : "talentera_employee";
     setHasRef(Boolean(refCode));
+    setRefSource(matchedSrc);
     setEmployeeId(refCode);
     setEmployeeName("");
     setRelationship("Colleague");
@@ -60,25 +71,27 @@ export default function ApplyJobModal({ job, open, busy = false, serverError = "
   const certs = Array.isArray(job.certsRequired) ? job.certsRequired : [];
   const details = Array.isArray(job.jobDetails) ? job.jobDetails : [];
   const errText = localError || serverError;
+  const activeSourceMeta = REFERRAL_SOURCE_OPTIONS.find((o) => o.key === refSource) || REFERRAL_SOURCE_OPTIONS[0];
 
   const handleSubmit = (e) => {
     e.preventDefault();
     setLocalError("");
     if (hasRef) {
       if (!employeeId.trim()) {
-        setLocalError("Please enter the referring employee's ID.");
+        setLocalError(`Please enter the ${activeSourceMeta.idLabel}.`);
         return;
       }
       if (!employeeName.trim()) {
-        setLocalError("Please enter the referring employee's name.");
+        setLocalError(`Please enter the ${activeSourceMeta.nameLabel}.`);
         return;
       }
       if (!confirm) {
-        setLocalError("Please tick the confirmation box for the employee referral.");
+        setLocalError("Please tick the confirmation box for the referral.");
         return;
       }
       onConfirm({
         referral: {
+          source: refSource,
           employeeId: employeeId.trim(),
           employeeName: employeeName.trim(),
           relationship: relationship.trim(),
@@ -198,27 +211,27 @@ export default function ApplyJobModal({ job, open, busy = false, serverError = "
                 }}
                 style={{ width: 16, height: 16, accentColor: "#0A1F3D", cursor: "pointer" }}
               />
-              Referred by a Talentera employee?
+              Were you referred by someone?
             </label>
             <div style={{ fontSize: 12, color: "#64748B", marginTop: 4, marginLeft: 25 }}>
-              Optional — add your referrer&apos;s details if a company employee referred you for this opening.
+              Optional — add your referrer&apos;s details if you were referred for this opening.
             </div>
 
             {hasRef && (
               <div style={{ marginTop: 14, display: "grid", gap: 12 }}>
                 <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
                   <div>
-                    <label style={labelStyle}>Employee ID{reqStar}</label>
+                    <label style={labelStyle}>{activeSourceMeta.idLabel}{reqStar}</label>
                     <input
                       type="text"
                       value={employeeId}
                       onChange={(e) => setEmployeeId(e.target.value)}
-                      placeholder="e.g. EMP123"
+                      placeholder={activeSourceMeta.idPlaceholder}
                       style={inputStyle}
                     />
                   </div>
                   <div>
-                    <label style={labelStyle}>Employee Name{reqStar}</label>
+                    <label style={labelStyle}>{activeSourceMeta.nameLabel}{reqStar}</label>
                     <input
                       type="text"
                       value={employeeName}
@@ -226,6 +239,39 @@ export default function ApplyJobModal({ job, open, busy = false, serverError = "
                       placeholder="Full name"
                       style={inputStyle}
                     />
+                  </div>
+                </div>
+                <div>
+                  <label style={labelStyle}>Referral Source{reqStar}</label>
+                  <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(125px, 1fr))", gap: 8 }}>
+                    {REFERRAL_SOURCE_OPTIONS.map((opt) => {
+                      const active = refSource === opt.key;
+                      return (
+                        <button
+                          key={opt.key}
+                          type="button"
+                          onClick={() => { setRefSource(opt.key); setLocalError(""); }}
+                          style={{
+                            display: "flex",
+                            alignItems: "center",
+                            gap: 6,
+                            padding: "8px 10px",
+                            borderRadius: 9,
+                            border: active ? "1.5px solid #2563EB" : "1.5px solid #CBD5E1",
+                            background: active ? "#EFF6FF" : "#FFFFFF",
+                            color: active ? "#1E3A8A" : "#334155",
+                            fontSize: 11.5,
+                            fontWeight: active ? 800 : 600,
+                            textAlign: "left",
+                            cursor: "pointer",
+                            lineHeight: 1.25,
+                          }}
+                        >
+                          <Icon n={opt.icon} size={14} />
+                          <span>{opt.label}</span>
+                        </button>
+                      );
+                    })}
                   </div>
                 </div>
                 <div>
@@ -244,7 +290,7 @@ export default function ApplyJobModal({ job, open, busy = false, serverError = "
                     style={{ marginTop: 3, width: 15, height: 15, accentColor: "#0A1F3D", cursor: "pointer" }}
                   />
                   <span>
-                    I confirm this employee referred me for this role and understand referral details cannot be changed after applying.{reqStar}
+                    I confirm this referrer referred me for this role and understand referral details cannot be changed after applying.{reqStar}
                   </span>
                 </label>
               </div>

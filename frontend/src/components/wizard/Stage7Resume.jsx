@@ -9,12 +9,7 @@ import { buildCareerObjectives, getCertStatus, getExperienceLevel, isLegacyAutoO
 import BadgeLogo, { badgeLogoSrc } from "../BadgeLogo.jsx";
 
 import Icon from "../Icon.jsx";
-// Clean inline SVGs for self-contained, CORS-safe rendering in html2canvas & exports
-const QrIconSvg = () => (
-  <svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor">
-    <path d="M3 3h8v8H3V3zm2 2v4h4V5H5zm8-2h8v8h-8V3zm2 2v4h4V5h-4zM3 13h8v8H3v-8zm2 2v4h4v-4H5zm13-2h3v3h-3v-3zm-5 0h3v3h-3v-3zm2 5h3v3h-3v-3zm3 0h3v3h-3v-3zm-5-3h3v3h-3v-3zm5-2h3v2h-3v-2z" />
-  </svg>
-);
+import { getCandidateVerifyUrl } from "../../utils/publicVerifyUrl.js";
 
 // Color Palettes for Theme Customizer
 export const THEME_PALETTES = [
@@ -142,7 +137,7 @@ export default function Stage7Resume({ stage, existingData, candidate, onSaved, 
   // Unique Slug & Verification ID
   const candidateSlug = (stage1.fullName || fullName).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
   const verificationId = candidateObj.verificationId || (candidateObj._id ? `TLR-2026-${String(candidateObj._id).slice(-6).toUpperCase()}` : "TLR-2026-VERIFIED");
-  const liveResumeUrl = `https://talentera.io/${candidateSlug || "candidate"}`;
+  const liveResumeUrl = getCandidateVerifyUrl(candidateObj);
 
   // Stage 2 Training Details from Database
   const academyName = stage2.academyName || stage2.instituteName || "Talentera Partner Academy";
@@ -617,7 +612,6 @@ export default function Stage7Resume({ stage, existingData, candidate, onSaved, 
   }, []);
 
   // Modals & Actions state
-  const [showQrModal, setShowQrModal] = useState(false);
   const [activeResumeSection, setActiveResumeSection] = useState(null);
   const [showFullPreviewModal, setShowFullPreviewModal] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -772,19 +766,12 @@ export default function Stage7Resume({ stage, existingData, candidate, onSaved, 
             {mobile && <span>Phone: {mobile}</span>}
             {email && <span>Email: {email}</span>}
             {locality && <span>{locality}</span>}
-            <span style={{ color: "#1A4FB8", fontWeight: 700 }}>{liveResumeUrl.replace("https://", "")}</span>
+            <a href={liveResumeUrl} target="_blank" rel="noopener noreferrer" style={{ color: "#1A4FB8", fontWeight: 700, textDecoration: "underline" }}>{liveResumeUrl.replace(/^https?:\/\//i, "")}</a>
           </div>
         </div>
         <div className="s7-verified-stamp">
           <div className="top">TALENTERA<br />VERIFIED</div>
           <div className="id">ID: {verificationId}</div>
-          <div
-            onClick={interactive ? (e) => { e.stopPropagation(); setShowQrModal(true); } : undefined}
-            className="s7-qr-box"
-            title={interactive ? "Click to view QR details" : undefined}
-          >
-            <QrIconSvg />
-          </div>
         </div>
       </div>
       ), interactive)}
@@ -1135,7 +1122,7 @@ export default function Stage7Resume({ stage, existingData, candidate, onSaved, 
           }}>
             {/* Bottom Left: Verification ID & Hash */}
             <div style={{ textAlign: "left", fontSize: 10, color: "#64748B", lineHeight: 1.45, maxWidth: "60%" }}>
-              <div style={{ fontWeight: 600 }}>Verified by Talentera · ID {verificationId} · Live at {liveResumeUrl.replace("https://", "")}</div>
+              <div style={{ fontWeight: 600 }}>Verified by Talentera · ID {verificationId} · Live at <a href={liveResumeUrl} target="_blank" rel="noopener noreferrer" style={{ color: "#1A4FB8", textDecoration: "underline" }}>{liveResumeUrl.replace(/^https?:\/\//i, "")}</a></div>
               <div style={{ fontSize: 9, color: "#94A3B8", marginTop: 2, fontFamily: "monospace" }}>
                 SHA-256 · a3f8b9c2d4e5f6a7...b8c9d0e1f2a3b4c5
               </div>
@@ -2154,6 +2141,20 @@ export default function Stage7Resume({ stage, existingData, candidate, onSaved, 
         .s7-golive-btn:disabled { opacity: .5; cursor: not-allowed; transform: none; box-shadow: none; }
         .s7-golive-note { font-size: 12px; color: rgba(255,255,255,.75); margin-top: 14px; line-height: 1.5; }
         .s7-golive-dash-link { display: inline-block; margin-top: 16px; background: transparent; border: none; color: #F5B41A; font-size: 12.5px; font-weight: 700; cursor: pointer; text-decoration: underline; }
+        @media (max-width: 640px) {
+          .s7-hero { padding: 22px 18px; border-radius: 14px; }
+          .s7-hero-title { font-size: 30px; }
+          .s7-assembly-banner { grid-template-columns: 1fr; padding: 18px; gap: 12px; }
+          .s7-toolbar { flex-wrap: wrap; gap: 8px; padding: 12px 14px; }
+          .s7-version-item { grid-template-columns: 1fr; gap: 6px; }
+          .s7-golive-section { padding: 16px 14px; }
+          .s7-golive-block { padding: 22px 16px; }
+          .s7-golive-title { font-size: 22px; }
+          .s7-golive-btn { width: 100%; padding: 16px 20px; font-size: 16px; }
+        }
+        @media (max-width: 420px) {
+          .s7-hero-tiles, .s7-hot-grid { grid-template-columns: 1fr; }
+        }
       `}</style>
 
       {/* Main Layout Grid */}
@@ -2172,7 +2173,7 @@ export default function Stage7Resume({ stage, existingData, candidate, onSaved, 
             <h1 className="s7-hero-title" style={{ color: "#FFFFFF" }}>Resume</h1>
             <div className="s7-hero-subtitle">You don't write it. Talentera builds it from everything you've already proven.</div>
             <div className="s7-hero-desc">
-              Every line is auto-pulled from Stages 01 to 06 and verified — download it, share the live URL, or let HRs scan the QR to verify at source.
+              Every line is auto-pulled from Stages 01 to 06 and verified — download it or share the live verification URL with recruiters.
             </div>
           </div>
 
@@ -2220,7 +2221,7 @@ export default function Stage7Resume({ stage, existingData, candidate, onSaved, 
               <div className="s7-rule-tile">
                 <div className="s7-rule-head"><div className="s7-rule-ico"><i className="fa-solid fa-eye" /></div><div className="s7-rule-title">What companies see</div></div>
                 <div className="s7-rule-body">
-                  The exact resume below plus a Live URL that always shows your current data + QR codes to verify Video Pitch and Live Chart in real-time. One standard format — so a hiring manager reads 50 resumes in the time it used to take for 10, and trusts every one.
+                  The exact resume below plus a Live URL that always shows your current data to verify Video Pitch and Live Chart in real-time. One standard format — so a hiring manager reads 50 resumes in the time it used to take for 10, and trusts every one.
                 </div>
               </div>
               <div className="s7-rule-tile">
@@ -2719,13 +2720,13 @@ export default function Stage7Resume({ stage, existingData, candidate, onSaved, 
                 Share this URL instead of the PDF. It updates automatically every time you improve any stage. HRs who click on Day 1 see current data; if they revisit Day 30, they see your Gold-tier upgrade.
               </div>
               <div className="s7-url-row">
-                <span className="link">{liveResumeUrl}</span>
+                <a href={liveResumeUrl} target="_blank" rel="noopener noreferrer" className="link" style={{ textDecoration: "underline" }}>{liveResumeUrl}</a>
                 <button type="button" onClick={handleCopyLiveUrl} className="s7-url-btn">
                   Copy Link
                 </button>
-                <button type="button" onClick={() => setShowQrModal(true)} className="s7-url-btn">
-                  QR Code
-                </button>
+                <a href={liveResumeUrl} target="_blank" rel="noopener noreferrer" className="s7-url-btn" style={{ textDecoration: "none" }}>
+                  Open Link
+                </a>
               </div>
               <div className="s7-url-hint">
                 3× more shortlists come from Live URLs vs static PDFs — the resume you send today is the same resume they see next month.
@@ -2852,34 +2853,6 @@ export default function Stage7Resume({ stage, existingData, candidate, onSaved, 
           </div>
         </div>
       </div>
-
-      {/* QR Code Modal Popup */}
-      {showQrModal && (
-        <div style={{ position: "fixed", inset: 0, background: "rgba(15,27,61,0.7)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 1000, padding: 20 }}>
-          <div style={{ background: "#FFFFFF", borderRadius: 16, maxWidth: 420, width: "100%", padding: 28, textAlign: "center", border: "2px solid #F5B41A", boxShadow: "0 20px 40px rgba(0,0,0,0.3)" }}>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 16 }}>
-              <div style={{ fontSize: 18, fontWeight: 800, color: "#0F1B3D" }}>Talentera QR Verification</div>
-              <button type="button" onClick={() => setShowQrModal(false)} style={{ background: "none", border: "none", fontSize: 20, cursor: "pointer", color: "#8A91A3" }}>✕</button>
-            </div>
-            <div style={{ width: 160, height: 160, background: "#0F1B3D", color: "#F5B41A", borderRadius: 12, margin: "0 auto 16px", display: "grid", placeItems: "center", fontSize: 72 }}>
-              <i className="fa-solid fa-qrcode"></i>
-            </div>
-            <div style={{ fontSize: 13, fontWeight: 800, color: "#0F1B3D" }}>{verificationId}</div>
-            <div style={{ fontSize: 12, color: "#8A91A3", marginTop: 4 }}>Scan this QR code from any camera to verify candidate authenticity and audit proof records live.</div>
-            <div style={{ background: "#FAFAF7", padding: "10px 14px", borderRadius: 8, marginTop: 14, fontSize: 12, fontFamily: "monospace", color: "#1A4FB8", wordBreak: "break-all" }}>
-              {liveResumeUrl}
-            </div>
-            <div style={{ display: "flex", gap: 10, marginTop: 18 }}>
-              <button type="button" onClick={handleCopyLiveUrl} style={{ flex: 1, padding: "10px 14px", background: "#0F1B3D", color: "#F5B41A", borderRadius: 8, fontWeight: 700, border: "none", cursor: "pointer", fontSize: 12 }}>
-                Copy Link
-              </button>
-              <button type="button" onClick={() => setShowQrModal(false)} style={{ flex: 1, padding: "10px 14px", background: "#E5E7EB", color: "#3A425A", borderRadius: 8, fontWeight: 700, border: "none", cursor: "pointer", fontSize: 12 }}>
-                Close
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
 
       {/* Full Page Preview Modal */}
       {showFullPreviewModal && (

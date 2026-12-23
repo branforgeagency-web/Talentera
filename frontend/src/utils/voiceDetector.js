@@ -24,7 +24,11 @@ const median = (arr) => {
   return v.length ? v[Math.floor(v.length / 2)] : -60;
 };
 
-export function startVoiceDetector(stream, onChange) {
+// Company hiring exams: also catches softer talking at the laptop. The defaults above stay for the other screens.
+export const EXAM_VOICE = { absMinDb: -50, aboveFloorDb: 9, needLoud: 6, minSpeechShare: 0.3, bandLowHz: 120 };
+
+export function startVoiceDetector(stream, onChange, opts = {}) {
+  const { absMinDb = ABS_MIN_DB, aboveFloorDb = ABOVE_FLOOR_DB, needLoud = NEED_LOUD, minSpeechShare = 0.5, bandLowHz = 300 } = opts;
   const tracks = stream && stream.getAudioTracks ? stream.getAudioTracks() : [];
   const AudioCtx = typeof window !== "undefined" && (window.AudioContext || window.webkitAudioContext);
   if (!tracks.length || !AudioCtx) return () => {};
@@ -44,7 +48,7 @@ export function startVoiceDetector(stream, onChange) {
     const freq = new Float32Array(analyser.frequencyBinCount);
     const wave = new Float32Array(analyser.fftSize);
     const binHz = ctx.sampleRate / analyser.fftSize;
-    const lo = Math.floor(300 / binHz);
+    const lo = Math.max(1, Math.floor(bandLowHz / binHz));
     const hi = Math.ceil(3400 / binHz);
     const calib = [];
     let floorDb = -60;
@@ -76,14 +80,14 @@ export function startVoiceDetector(stream, onChange) {
       // The floor follows the room slowly, only from quiet moments
       if (rmsDb < floorDb + 6) floorDb = floorDb * 0.97 + rmsDb * 0.03;
 
-      const loud = rmsDb > ABS_MIN_DB && rmsDb > floorDb + ABOVE_FLOOR_DB && speechShare > 0.5;
+      const loud = rmsDb > absMinDb && rmsDb > floorDb + aboveFloorDb && speechShare > minSpeechShare;
       hist.push({ loud, bandDb });
       if (hist.length > WINDOW) hist.shift();
 
       const loudCount = hist.filter((h) => h.loud).length;
       const bands = hist.map((h) => h.bandDb);
       const modulation = bands.length ? Math.max(...bands) - Math.min(...bands) : 0;
-      const speaking = hist.length === WINDOW && loudCount >= NEED_LOUD && modulation >= MIN_MODULATION_DB;
+      const speaking = hist.length === WINDOW && loudCount >= needLoud && modulation >= MIN_MODULATION_DB;
 
       if (speaking) quietTicks = 0; else quietTicks += 1;
       if (speaking && !active) { active = true; onChange(true); }

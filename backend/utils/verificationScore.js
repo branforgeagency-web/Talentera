@@ -7,7 +7,7 @@
  *
  * Fresher Candidate Points (Unchanged):
  *   01 Identity (Basic + Aadhaar)        15
- *   02 Foundation (Academy & Training)   15
+ *   02 Foundation (Academy & Training)   10, plus 3 to 5 when the academy scores the student (15)
  *   03 Certification                     15 (up to 20 when verified)
  *   04 Assessment (Flagship)             20
  *   05 Video Pitch (Portfolio Video)     15
@@ -102,6 +102,23 @@ function isSelfTrainedCandidate(candidate) {
 function isNonCertified(s3 = {}) {
   const type = String(s3.certType || s3.status || "").toLowerCase();
   return s3.nonCertified === true || s3.isCertified === false || s3.certStatus === "non-certified" || type.includes("non-cert");
+}
+
+// Fresher Stage 2: 10 points for the training details, plus the academy's own points once it scores the student
+// (80%+ = 5, 60-79% = 4, below 60% = 3). Self-trained and Non-Trained freshers have no academy to score them,
+// so they keep the full 15. Keep in sync with step3Points in frontend/src/components/wizard/Stage2Training.jsx.
+const ACADEMY_POINTS_MAX = 5;
+function academyScoreOf(s2 = {}) {
+  const raw = [s2.academyAssessmentScore, s2.assessmentScore, s2.score].find((v) => v !== undefined && v !== null && String(v).replace(/[^0-9.]/g, "") !== "");
+  return raw === undefined ? null : Number(String(raw).replace(/[^0-9.]/g, ""));
+}
+function academyPoints(score) {
+  return score >= 80 ? 5 : score >= 60 ? 4 : 3;
+}
+function fresherStage2Points(candidate) {
+  if (isSelfTrainedCandidate(candidate)) return STAGE_POINTS[2];
+  const score = academyScoreOf(candidate.stage2 || {});
+  return STAGE_POINTS[2] - ACADEMY_POINTS_MAX + (score === null ? 0 : academyPoints(score));
 }
 
 // ---- Evidence checks -------------------------------------------------------------------
@@ -290,8 +307,9 @@ function calculateVerificationScore(completedStages = [], candidate = null) {
         stageScores[2] = pts2;
         verifiedStages.push(2);
       } else {
-        score += STAGE_POINTS[2]; // 15 pts
-        stageScores[2] = STAGE_POINTS[2];
+        const pts2 = candidate ? fresherStage2Points(candidate) : STAGE_POINTS[2];
+        score += pts2;
+        stageScores[2] = pts2;
         verifiedStages.push(2);
       }
     } else if (stage === 3) {
@@ -452,6 +470,9 @@ function calculateVerificationScore(completedStages = [], candidate = null) {
 }
 
 module.exports = {
+  fresherStage2Points,
+  academyScoreOf,
+  academyPoints,
   calculateVerificationScore,
   isExperiencedCandidate,
   isNonCertified,

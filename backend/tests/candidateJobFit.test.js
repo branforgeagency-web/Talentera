@@ -8,6 +8,8 @@ jest.mock("../models/Candidate");
 jest.mock("../models/Company");
 jest.mock("../models/Application");
 jest.mock("../models/Job");
+jest.mock("../models/Academy");
+jest.mock("../models/Notification");
 jest.mock("../utils/email", () => ({ sendTransactionalEmail: jest.fn().mockResolvedValue({}), wrapEmailTemplate: (t, b) => b, isBrevoConfigured: () => false }));
 jest.mock("../utils/academyEvents", () => ({ emitAcademyEvent: jest.fn().mockResolvedValue() }));
 jest.mock("../utils/careerReadiness", () => ({ careerReadiness: () => ({ complete: true, missing: [] }) }));
@@ -45,6 +47,7 @@ beforeEach(() => {
   jest.clearAllMocks();
   me = biller();
   Candidate.findById = jest.fn(() => q(me));
+  ["find", "findOne", "findById"].forEach((k) => { require("../models/Academy")[k] = jest.fn(() => q(k === "find" ? [] : null)); });
   Company.find = jest.fn(() => q([]));
   Company.findOne = jest.fn(() => q(null));
   Company.findById = jest.fn(() => q({ companyName: "Omega" }));
@@ -89,9 +92,52 @@ test("new-job emails follow the same rule", () => {
   expect(candidateCanSeeJob(me, describeJob(JOBS.MB))).toBe(true);
 });
 test("city names typed differently count as one city", () => {
-  for (const c of ["HYD", "hyderabad ", "Hyderabad"]) expect(jobFit.cleanLocation(c)).toBe("Hyderabad");
+  for (const c of ["HYD", "hyderabad ", "Hyderabad", "Hyderabad\u200B", "Hyderabad, Telangana", "HYD, Hyderabad", "Hyderabad."]) expect(jobFit.cleanLocation(c)).toBe("Hyderabad");
+  expect(jobFit.cleanLocation("Chennai, HYD")).toBe("Chennai, Hyderabad");
   expect(jobFit.cityPriority(["Hyderabad"], "Chennai, HYD")).toBe(1);
   expect(jobFit.cityPriority(["Hyderabad"], "Tirupathi")).toBeNull();
+});
+
+describe("Match my profile and certification", () => {
+  const STAGE3 = { nonCertified: true, isCertified: false, certType: "non-certified", certCode: "NON-CERT", certName: "Non-Certified / Trainee Coder", certStatus: "non-certified" };
+  const get = async () => (await request(app).get("/api/candidate/jobs")).body;
+  test("the filter needs the right work, city and certification, not just the city", async () => {
+    const { jobs, candidateCertified } = await get();
+    expect(candidateCertified).toBe(false);
+    expect(jobs.filter((j) => j.isProfileMatch).map((j) => j.jobId)).toEqual(["MB"]);
+  });
+  test("a non-certified candidate does not match a job that requires a certification; a certified one does", async () => {
+    Job.find = jest.fn(() => q([{ _id: "C", jobId: "C", fields: { ...JOBS.MB, certs: ["CPB"] }, companyId: { companyName: "Omega" } }]));
+    me = biller({ stage3: STAGE3 });
+    let r = await get();
+    expect([r.candidateCertified, r.jobs[0].isProfileMatch]).toEqual([false, false]);
+    me = biller({ stage3: { isCertified: true, certType: "certified", certCode: "CPB", certName: "Certified Professional Biller", certifications: [{ code: "CPB", name: "Certified Professional Biller", memberId: "1" }] } });
+    r = await get();
+    expect([r.candidateCertified, r.jobs[0].isProfileMatch]).toEqual([true, true]);
+  });
+  test.each([
+    ["Non-Certified", STAGE3],
+    ["Non-Certified with an old certificate left behind", { ...STAGE3, certifications: [{ code: "CPC", memberId: "1" }] }],
+    ["pursuing", { certType: "pursuing", certCode: "CPC", certName: "Pursuing CPC", isCertified: false }],
+    ["skipped", { skipped: true, certCode: "CPC" }],
+    ["rejected", { certCode: "CPC", certName: "CPC", certStatus: "rejected" }],
+    ["nothing saved", undefined],
+  ])("%s does not count as certified", (_n, stage3) => expect(jobFit.isCertified({ stage3 })).toBe(false));
+
+  test("college-enrolled billing fresher (rcmDomainSelection.primaryDomain) only matches billing jobs", async () => {
+    me = biller({ stage2: {}, rcmDomainSelection: { primaryDomain: "Medical Billing" } });
+    const jobs = await listed();
+    expect(shown(jobs)).toEqual(["MB", "OPS"]);
+    expect(jobs.QA.roleFit).toBe(false);
+    expect(jobs.QA.isProfileMatch).toBe(false);
+  });
+
+  test("cityStats merges HYD and differently-cased Hyderabad into one entry", async () => {
+    const { cityStats } = await get();
+    const hydEntries = cityStats.filter((c) => /hyderabad/i.test(c.city));
+    expect(hydEntries).toHaveLength(1);
+    expect(hydEntries[0].city).toBe("Hyderabad");
+  });
 });
 
 describe("My Documents", () => {
@@ -104,5 +150,24 @@ describe("My Documents", () => {
   test("an uploaded certificate is listed", async () => {
     me = biller({ stage2: { course: "Medical Billing", academyName: "Some Academy", certDocUrl: "https://x/cert.pdf" } });
     expect(await training()).toEqual([expect.objectContaining({ docUrl: "https://x/cert.pdf" })]);
+  });
+});
+
+describe("the academy score in Stage 2 belongs to the academy", () => {
+  const save = async (stage2, body) => {
+    const doc = { ...biller({ stage2: { academyName: "ThoughtFlows", ...stage2 } }), completedStages: [1, 2], markModified: jest.fn(), save: jest.fn().mockResolvedValue() };
+    doc.toObject = () => ({ ...doc });
+    Candidate.findById = jest.fn(() => q(doc));
+    const res = await request(app).put("/api/candidate/stage/2").send({ isDraft: true, domain: "Medical Billing", academyName: "ThoughtFlows", ...body });
+    expect(res.status).toBe(200);
+    return doc.stage2;
+  };
+  test("a candidate cannot give themselves a score", async () => {
+    const s2 = await save({}, { academyAssessmentScore: 100, assessmentScore: 100, score: 100 });
+    expect([s2.academyAssessmentScore, s2.assessmentScore, s2.score]).toEqual([undefined, undefined, undefined]);
+  });
+  test("saving the page again keeps the academy's score; changing the academy clears it", async () => {
+    expect((await save({ academyAssessmentScore: 95, score: 95 }, { academyAssessmentScore: "—" })).academyAssessmentScore).toBe(95);
+    expect((await save({ academyAssessmentScore: 95, score: 95 }, { academyName: "Another Academy" })).academyAssessmentScore).toBeUndefined();
   });
 });

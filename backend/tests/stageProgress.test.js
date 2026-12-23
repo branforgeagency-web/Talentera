@@ -34,3 +34,24 @@ describe("effectiveStages (stages the candidate has really finished)", () => {
     expect(effectiveStages({ completedStages: [0, 9, "x", 2] })).toEqual([2]);
   });
 });
+
+describe("compute8Stages Stage 6 no-exposure option", () => {
+  const { compute8Stages } = require("../utils/talenteraScore");
+
+  test("marks Stage 6 as completed (green) when candidate chooses option D / no exposure yet", () => {
+    const out = compute8Stages({
+      completedStages: [1, 2, 3, 4, 5, 6],
+      stage1: { aadhaarVerified: true, maskedAadhaar: "XXXX-XXXX-1234" },
+      stage2: { academyName: "Manvi Medical Coding Academy", verified: true, approvedAt: "2026-12-01T00:00:00Z" },
+      stage3: { certCode: "CPC", certNo: "123456" },
+      stage4: { score: 80 },
+      stage5: { overallScore: 75, approvedAt: "2026-12-01T00:00:00Z" },
+      stage6: { evidencePath: "D", option: "none" },
+    });
+    const st6 = out.stages.find((s) => s.stageNumber === 6);
+    expect(st6.isDone).toBe(true);
+    expect(st6.status).toBe("completed");
+    expect(st6.statusLabel).toMatch(/No chart exposure/i);
+    expect(out.isComplete).toBe(true);
+  });
+});

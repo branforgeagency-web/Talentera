@@ -1,4 +1,5 @@
 import React, { useState } from "react";
+import { INDIAN_CITIES } from "../../data/indianCities.js";
 
 /**
  * Operating address list: one address per branch. Add the first address, then
@@ -20,9 +21,25 @@ export function normalizeAddresses(value) {
   return [];
 }
 
+const sameText = (a, b) => String(a || "").replace(/[^a-z0-9]+/gi, "").toLowerCase() === String(b || "").replace(/[^a-z0-9]+/gi, "").toLowerCase();
+
+/** "Bengaluru – Head Office" when the address names a known city, otherwise "Head Office". */
+export function headOfficeLabel(address) {
+  const text = String(address || "").toLowerCase();
+  // The city is written near the end ("..., Bengaluru, Karnataka - 560025"), after any street or area names
+  let best = null;
+  INDIAN_CITIES.forEach(({ city, aliases }) => {
+    [city, ...(aliases || [])].forEach((n) => {
+      const m = [...text.matchAll(new RegExp(`(^|[^a-z])${n.toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![a-z])`, "g"))].pop();
+      if (m && (!best || m.index > best.at || (m.index === best.at && city.length > best.city.length))) best = { at: m.index, city };
+    });
+  });
+  return best ? `${best.city} – Head Office` : "Head Office";
+}
+
 const input = { width: "100%", padding: "10px 12px", border: "1.5px solid #CBD5E1", borderRadius: 10, fontSize: 13.5, fontFamily: "inherit", boxSizing: "border-box", background: "#fff" };
 
-export default function AddressListField({ value, onCommit }) {
+export default function AddressListField({ value, onCommit, registeredAddress = "", sameLabel = "", headOffice = false }) {
   const list = normalizeAddresses(value);
   const [editing, setEditing] = useState(list.length === 0 ? "new" : null); // "new" | index | null
   const [branch, setBranch] = useState("");
@@ -45,6 +62,16 @@ export default function AddressListField({ value, onCommit }) {
     setBranch(""); setAddress(""); setError("");
   }
 
+  // "Same as Registered Address": ticked while the list holds that address; editing or typing others stays possible
+  const registered = String(registeredAddress || "").replace(/\s*\r?\n\s*/g, ", ").trim();
+  const sameIdx = registered ? list.findIndex((a) => sameText(a.address, registered)) : -1;
+  function toggleSame() {
+    if (sameIdx >= 0) { remove(sameIdx); return; }
+    onCommit([{ branch: headOffice ? headOfficeLabel(registered) : "Registered Office", address: registered }, ...list]);
+    setEditing(null);
+    setError("");
+  }
+
   function remove(idx) {
     const next = list.filter((_, i) => i !== idx);
     onCommit(next);
@@ -53,6 +80,15 @@ export default function AddressListField({ value, onCommit }) {
 
   return (
     <div>
+      {sameLabel && (
+        <label style={{ display: "flex", alignItems: "flex-start", gap: 10, border: "1.5px solid #E2E8F0", borderRadius: 12, padding: "11px 14px", marginBottom: 10, background: sameIdx >= 0 ? "#FFFBEB" : "#fff", cursor: registered ? "pointer" : "not-allowed" }}>
+          <input type="checkbox" checked={sameIdx >= 0} disabled={!registered} onChange={toggleSame} style={{ width: 16, height: 16, marginTop: 2, accentColor: "#B47E0E" }} />
+          <span>
+            <span style={{ display: "block", fontWeight: 800, fontSize: 13, color: registered ? "#0A1F3D" : "#64748B" }}>{sameLabel}</span>
+            <span style={{ display: "block", fontSize: 12, color: "#64748B", marginTop: 2 }}>{registered ? "Adds the address from your KYC details. You can still add other addresses by hand." : "Fill in the Registered address in Account & KYC first."}</span>
+          </span>
+        </label>
+      )}
       {list.map((a, idx) => (
         editing === idx ? null : (
           <div key={idx} style={{ border: "1.5px solid #E2E8F0", borderRadius: 12, padding: "11px 14px", marginBottom: 10, background: "#F8FAFC", display: "flex", gap: 12, alignItems: "flex-start" }}>

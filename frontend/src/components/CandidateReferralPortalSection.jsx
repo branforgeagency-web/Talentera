@@ -15,7 +15,7 @@ export default function CandidateReferralPortalSection({
   const [showQrModal, setShowQrModal] = useState(false);
   const [showRedeemModal, setShowRedeemModal] = useState(false);
   const [selectedReward, setSelectedReward] = useState(null);
-  const [redeemForm, setRedeemForm] = useState({ payoutMethod: 'upi', upiId: '', accountHolder: '', accountNumber: '', ifsc: '' });
+  const [redeemForm, setRedeemForm] = useState({ payoutMethod: 'upi', upiId: '', accountHolder: '', accountNumber: '', ifsc: '', courseBatchPref: 'Weekend / Evening Batch', courseNotes: '' });
   const [redeeming, setRedeeming] = useState(false);
   const [showBonusesModal, setShowBonusesModal] = useState(false);
   const [leaderboard, setLeaderboard] = useState([]);
@@ -101,6 +101,10 @@ export default function CandidateReferralPortalSection({
     { id: 'ambassador', title: '₹25,000 + Ambassador Club', pts: 50000, inr: 25000, icon: <i className="fa-solid fa-gem" />, desc: 'Elite Tier · Verified Badge & Cash', color: 'var(--purple)' },
     { id: 'macbook', title: 'Apple MacBook Air M3', pts: 100000, inr: 50000, icon: <i className="fa-solid fa-laptop" />, desc: 'Top Tier Annual Super Reward', color: 'var(--gold-deep)' },
     { id: 'donate', title: 'Donate to Student in Need', pts: 500, inr: 250, icon: <i className="fa-solid fa-heart" />, desc: 'Sponsor another candidate CPC prep', color: 'var(--gold-deep)' },
+    { id: 'course-ed', isCourse: true, title: 'Emergency Department (ED) Specialization', pts: 3000, inr: 1500, icon: <i className="fa-solid fa-truck-medical" />, desc: 'Academy Course · ED Coding & Chart Drills', color: 'var(--blue)' },
+    { id: 'course-em', isCourse: true, title: 'Evaluation & Management (E/M) Specialization', pts: 3500, inr: 1750, icon: <i className="fa-solid fa-stethoscope" />, desc: 'Academy Course · E/M Leveling & Audit Prep', color: 'var(--blue)' },
+    { id: 'course-cpc-fasttrack', isCourse: true, title: 'CPC Fast-Track Course', pts: 6000, inr: 3000, icon: <i className="fa-solid fa-bolt" />, desc: 'Academy Course · Intensive CPC Prep Batch', color: 'var(--purple)' },
+    { id: 'course-revision', isCourse: true, title: 'CPC & Coding Revision Classes', pts: 2500, inr: 1250, icon: <i className="fa-solid fa-chalkboard-user" />, desc: 'Academy Course · Live Revision & Mock Tests', color: 'var(--blue)' },
   ];
 
   const handleSelectReward = (reward) => {
@@ -122,8 +126,14 @@ export default function CandidateReferralPortalSection({
         rewardTitle: selectedReward.title,
         pointsRequired: selectedReward.pts,
         valueInr: selectedReward.inr,
-        payoutMethod: redeemForm.payoutMethod,
-        payoutDetails: redeemForm.payoutMethod === 'upi' ? redeemForm.upiId : `${redeemForm.accountHolder} - ${redeemForm.accountNumber} (${redeemForm.ifsc})`,
+        payoutMethod: selectedReward.isCourse ? 'academy_course' : redeemForm.payoutMethod,
+        payoutDetails: selectedReward.isCourse
+          ? `${redeemForm.courseBatchPref || 'Flexible'}${redeemForm.courseNotes ? ` · ${redeemForm.courseNotes.trim()}` : ''}`
+          : redeemForm.payoutMethod === 'upi'
+          ? redeemForm.upiId
+          : redeemForm.payoutMethod === 'email'
+          ? (candidate?.email || 'Registered Email')
+          : `${redeemForm.accountHolder} - ${redeemForm.accountNumber} (${redeemForm.ifsc})`,
       };
       const res = await api.post('/candidate/referrals/redeem', payload);
       triggerToast(res.data?.message || 'Redemption request submitted successfully!');
@@ -625,6 +635,34 @@ export default function CandidateReferralPortalSection({
                 <div style={{ fontSize: '12px', color: 'var(--gold-deep)', fontWeight: '700' }}>Cost: {selectedReward.pts.toLocaleString()} points · Worth ₹{selectedReward.inr.toLocaleString()}</div>
               </div>
             </div>
+            {selectedReward.isCourse ? (
+              <div style={{ display: 'grid', gap: '12px', marginBottom: '18px' }}>
+                <div>
+                  <label style={{ display: 'block', fontSize: '11px', fontWeight: '800', color: 'var(--navy)', marginBottom: '6px', textTransform: 'uppercase' }}>Preferred Batch Schedule</label>
+                  <select
+                    value={redeemForm.courseBatchPref}
+                    onChange={(e) => setRedeemForm({ ...redeemForm, courseBatchPref: e.target.value })}
+                    style={{ width: '100%', padding: '10px 12px', border: '1.5px solid var(--border)', borderRadius: '8px', fontSize: '13px' }}
+                  >
+                    <option value="Weekday Morning Batch">Weekday Morning Batch</option>
+                    <option value="Weekday Evening Batch">Weekday Evening Batch</option>
+                    <option value="Weekend / Evening Batch">Weekend / Evening Batch</option>
+                    <option value="Self-Paced Recorded + Live Doubt Sessions">Self-Paced Recorded + Live Doubt Sessions</option>
+                  </select>
+                </div>
+                <div>
+                  <label style={{ display: 'block', fontSize: '11px', fontWeight: '800', color: 'var(--navy)', marginBottom: '4px', textTransform: 'uppercase' }}>Preferred Partner Academy / Notes (Optional)</label>
+                  <input
+                    type="text"
+                    placeholder="e.g. City preference or training query"
+                    value={redeemForm.courseNotes}
+                    onChange={(e) => setRedeemForm({ ...redeemForm, courseNotes: e.target.value })}
+                    style={{ width: '100%', padding: '10px 12px', border: '1.5px solid var(--border)', borderRadius: '8px', fontSize: '13px' }}
+                  />
+                </div>
+              </div>
+            ) : (
+            <>
             <div style={{ marginBottom: '14px' }}>
               <label style={{ display: 'block', fontSize: '11px', fontWeight: '800', color: 'var(--navy)', marginBottom: '6px', textTransform: 'uppercase' }}>Payout / Delivery Method</label>
               <select
@@ -673,6 +711,8 @@ export default function CandidateReferralPortalSection({
                   style={{ padding: '10px 12px', border: '1.5px solid var(--border)', borderRadius: '8px', fontSize: '13px', gridColumn: 'span 2' }}
                 />
               </div>
+            )}
+            </>
             )}
             <button
               onClick={handleProcessRedeem}

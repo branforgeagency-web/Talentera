@@ -169,9 +169,10 @@
 .cauth-input:focus { border-color: #1d6fe0 !important; box-shadow: 0 0 0 4px rgba(29, 111, 224, 0.15) !important; outline: none; }
 
 @media (max-width: 640px) {
+  .tl-auth { padding-top: 78px !important; }
   .tl-auth-card { border-radius: 20px !important; }
   .tl-auth::before { opacity: 0.35; }
-}
-@media (max-width: 640px) {
-  .tl-auth { padding-top: 78px !important; }
+  .tl-auth .tl-staff-left { padding: 28px 20px !important; }
+  .tl-auth > header { padding: 12px 14px !important; flex-wrap: wrap; gap: 10px; }
+  .tl-auth > header > div { flex-wrap: wrap; gap: 8px !important; }
 }

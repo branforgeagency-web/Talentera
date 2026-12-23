@@ -6,79 +6,212 @@
 
 /* ---- 1. Never let anything push the page wider than the screen ------ */
 @media (max-width: 900px) {
-  html, body { max-width: 100%; overflow-x: hidden; -webkit-text-size-adjust: 100%; }
-  img, video, canvas, iframe, embed, object { max-width: 100%; }
+  *, *::before, *::after { box-sizing: border-box; }
+  html, body { max-width: 100%; overflow-x: clip; -webkit-text-size-adjust: 100%; }
+  img, video, canvas, iframe, embed, object, svg { max-width: 100%; }
   img, video { height: auto; }
   pre, code { white-space: pre-wrap; word-break: break-word; }
-  /* grid / flex children are allowed to shrink instead of stretching the page */
+  /* grid / flex children shrink instead of stretching page (keep buttons readable!) */
   [style*="display: grid"] > *, [style*="display:grid"] > * { min-width: 0; }
-  [style*="display: flex"] > * { min-width: 0; }
+  [style*="display: flex"] > *:not(button):not(.btn):not(a[class*="btn"]):not([role="button"]) { min-width: 0; }
+  [style*="display: flex"] > button, [style*="display: flex"] > .btn, [style*="display: flex"] > a[class*="btn"] {
+    max-width: 100%;
+  }
   /* wide tables scroll sideways inside their own box instead of widening the page */
   table { max-width: 100%; }
-  .hx-table, .table-wrap, [class*="table-scroll"], [class*="tbl-wrap"] { overflow-x: auto; -webkit-overflow-scrolling: touch; max-width: 100%; }
-  /* long words / emails / links wrap */
-  h1, h2, h3, h4, p, li, td, th, a, label, span { overflow-wrap: anywhere; }
+  div:has(> table), .hx-table, .table-wrap, .pm-table, .aos-table-wrap,
+  [class*="table-scroll"], [class*="tbl-wrap"] {
+    overflow-x: auto !important;
+    -webkit-overflow-scrolling: touch;
+    max-width: 100%;
+  }
+  /* long words / emails / links wrap without breaking tables */
+  h1, h2, h3, h4, p, li, a, label { overflow-wrap: anywhere; }
   td, th { overflow-wrap: normal; word-break: normal; }
 }
 
-/* ---- 2. Inline grids built for a wide screen ------------------------ */
+/* ---- 2. Form inputs on touch screens (prevents iOS Safari auto-zoom) - */
 @media (max-width: 760px) {
-  /* a side panel next to the main column becomes one stacked column */
+  form input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]),
+  form select,
+  form textarea,
+  .hx-modal input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]),
+  .hx-modal select,
+  .hx-modal textarea,
+  .modal-box input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]),
+  .modal-box select,
+  .modal-box textarea,
+  .tl-auth-card input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]),
+  .tl-auth-card select,
+  .tl-auth-card textarea,
+  .cauth-form-side input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]),
+  .cauth-form-side select,
+  .cauth-form-side textarea,
+  .wiz-content input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]),
+  .wiz-content select,
+  .wiz-content textarea {
+    font-size: 16px !important;
+    max-width: 100%;
+  }
+  input[type="checkbox"], input[type="radio"] {
+    min-width: 18px;
+    min-height: 18px;
+  }
+}
+
+/* ---- 3. Inline grids built for a wide screen ------------------------ */
+@media (max-width: 760px) {
+  /* side panel next to main column becomes one stacked column */
   [style*="grid-template-columns: 1fr 340px"], [style*="grid-template-columns: 1fr 320px"],
-  [style*="grid-template-columns: 300px 1fr"], [style*="grid-template-columns: 380px 1fr"],
+  [style*="grid-template-columns: 1fr 300px"], [style*="grid-template-columns: 1fr 280px"],
+  [style*="grid-template-columns: 1fr 260px"], [style*="grid-template-columns: 380px 1fr"],
+  [style*="grid-template-columns: 340px 1fr"], [style*="grid-template-columns: 320px 1fr"],
+  [style*="grid-template-columns: 300px 1fr"], [style*="grid-template-columns: 280px 1fr"],
   [style*="grid-template-columns: 260px 1fr"], [style*="grid-template-columns: 250px 1fr"],
-  [style*="grid-template-columns: 220px 1fr"], [style*="grid-template-columns: 1fr 2fr"],
-  [style*="grid-template-columns: 6fr 4fr"], [style*="grid-template-columns: 2fr 1fr 1fr 1fr"],
+  [style*="grid-template-columns: 240px 1fr"], [style*="grid-template-columns: 220px 1fr"],
+  [style*="grid-template-columns: 1fr 2fr"], [style*="grid-template-columns: 6fr 4fr"],
+  [style*="grid-template-columns: 2fr 1fr 1fr 1fr"],
   [style*="minmax(280px, 380px) minmax(0, 1fr)"], [style*="minmax(200px, 240px) minmax(0,1fr)"],
   [style*="minmax(0,1fr) minmax(0,2fr)"] { grid-template-columns: minmax(0, 1fr) !important; }
   /* card grids with a wide minimum: one per row */
-  [style*="minmax(280px"], [style*="minmax(300px"], [style*="minmax(320px"],
-  [style*="minmax(360px"], [style*="minmax(420px"] { grid-template-columns: minmax(0, 1fr) !important; }
+  [style*="minmax(280px"], [style*="minmax(290px"], [style*="minmax(300px"],
+  [style*="minmax(320px"], [style*="minmax(330px"], [style*="minmax(340px"],
+  [style*="minmax(360px"], [style*="minmax(380px"], [style*="minmax(420px"] {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
 }
-@media (max-width: 560px) {
-  /* stat tiles: 4 or 5 across is too tight, use two */
+@media (max-width: 600px) {
+  /* stat tiles: 3-5 across is too tight, use two */
   [style*="grid-template-columns: repeat(3, 1fr)"], [style*="grid-template-columns: repeat(4, 1fr)"],
   [style*="grid-template-columns: repeat(5, 1fr)"], [style*="grid-template-columns: 1fr 1fr 1fr"],
-  [style*="grid-template-columns: repeat(3, minmax(0, 1fr))"] { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
-  /* form rows: label + input pairs go one per row */
-  [style*="grid-template-columns: 1fr 1fr"]:has(input, select, textarea) { grid-template-columns: minmax(0, 1fr) !important; }
+  [style*="grid-template-columns: repeat(3, minmax(0, 1fr))"],
+  [style*="grid-template-columns: repeat(4, minmax(0, 1fr))"] {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  }
+  /* form rows & split modal columns stack to one per row */
+  [style*="grid-template-columns: 1fr 1fr"],
+  [style*="grid-template-columns: repeat(2, 1fr)"],
+  [style*="grid-template-columns: repeat(2, minmax(0, 1fr))"] {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+}
+@media (max-width: 380px) {
+  [style*="grid-template-columns: repeat(3, 1fr)"], [style*="grid-template-columns: repeat(4, 1fr)"],
+  [style*="grid-template-columns: repeat(5, 1fr)"] {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
 }
 
-/* ---- 3. Company pages: the top bar ---------------------------------- */
+/* ---- 4. Modals, popups & wide inline paddings on phones ------------- */
+@media (max-width: 640px) {
+  div[style*="position: fixed"][style*="inset: 0"] {
+    padding: 10px !important;
+  }
+  div[style*="position: fixed"][style*="inset: 0"] > div {
+    max-width: 100% !important;
+    max-height: 92dvh !important;
+    overflow-y: auto !important;
+    border-radius: 16px !important;
+  }
+  [style*="padding: 40px 36px"], [style*="padding: 36px 40px"],
+  [style*="padding: 36px 32px"], [style*="padding: 32px 36px"],
+  [style*="padding: 28px 34px"], [style*="padding: 26px 30px"],
+  [style*="padding: 48px 36px"], [style*="padding: 52px 48px"],
+  [style*="padding: 52px 44px"] {
+    padding: 22px 16px !important;
+  }
+}
+
+/* ---- 5. Company, Jobs, Learn & Onboarding top bars + shells --------- */
 @media (max-width: 900px) {
-  header[style*="16px 48px"] { padding: 12px 16px !important; flex-wrap: wrap !important; gap: 10px 14px !important; }
-  header[style*="16px 48px"] > div:last-child { flex-wrap: wrap !important; gap: 6px 14px !important; row-gap: 8px !important; }
-  header[style*="16px 48px"] a, header[style*="16px 48px"] button { white-space: nowrap; }
+  header[style*="16px 48px"], header[style*="16px 32px"], nav[style*="14px 36px"] {
+    padding: 12px 14px !important;
+    flex-wrap: wrap !important;
+    gap: 10px 12px !important;
+  }
+  header[style*="16px 48px"] > div:last-child,
+  header[style*="16px 32px"] > div:last-child,
+  nav[style*="14px 36px"] > div:last-child {
+    flex-wrap: wrap !important;
+    gap: 8px 12px !important;
+  }
+  header[style*="16px 48px"] a, header[style*="16px 48px"] button,
+  header[style*="16px 32px"] a, header[style*="16px 32px"] button {
+    white-space: nowrap;
+  }
   .cm-top { flex-wrap: wrap; }
   .cm-top > * { min-width: 0; }
+  /* Company onboarding inline 100vh lock override */
+  .conb-page-shell {
+    height: auto !important;
+    max-height: none !important;
+    min-height: 100dvh;
+    overflow: visible !important;
+  }
 }
 
-/* ---- 4. Candidate registration wizard ------------------------------- */
+/* ---- 6. Candidate registration wizard & sidebar strip --------------- */
 @media (max-width: 900px) {
-  .wiz-shell { height: auto !important; min-height: 100vh; overflow: visible !important; flex-direction: column !important; align-items: stretch !important; }
-  .wiz-sidebar { width: auto !important; height: auto !important; margin: 8px !important; position: relative !important; top: auto !important; border-radius: 16px !important; }
-  .wiz-layout-main { height: auto !important; overflow: visible !important; padding: 14px !important; gap: 14px !important; flex-direction: column !important; }
-  .wiz-content, .wiz-layout-main > * { min-width: 0; max-width: 100%; }
-}
-
-/* ---- 5. Registration wizard header strip ---------------------------- */
-@media (max-width: 900px) {
-  .wiz-sidebar { flex-direction: column !important; align-items: stretch !important; overflow-x: hidden !important; padding: 14px !important; }
+  .wiz-shell { height: auto !important; min-height: 100dvh; overflow: visible !important; flex-direction: column !important; align-items: stretch !important; }
+  .wiz-sidebar { width: auto !important; height: auto !important; margin: 8px !important; position: relative !important; top: auto !important; border-radius: 16px !important; flex-direction: column !important; align-items: stretch !important; overflow-x: hidden !important; padding: 14px !important; }
   .wiz-sidebar-brand { padding-bottom: 10px !important; margin-bottom: 10px !important; }
   .wiz-sidebar-brand img { height: 26px !important; width: auto !important; max-width: none !important; }
   .wiz-progress-strip { margin-bottom: 10px !important; }
   .wiz-nav-list { flex-direction: row !important; overflow-x: auto; gap: 6px; padding-bottom: 4px; -webkit-overflow-scrolling: touch; }
   .wiz-nav-item { flex: 0 0 auto; }
+  .wiz-layout-main { height: auto !important; overflow: visible !important; padding: 14px !important; gap: 14px !important; flex-direction: column !important; }
+  .wiz-content, .wiz-layout-main > * { min-width: 0; max-width: 100%; }
+}
+@media (max-width: 680px) {
+  .sticky-bar, .s2-sticky-bar, .s3-sticky-bar {
+    flex-direction: column !important;
+    align-items: stretch !important;
+    gap: 14px !important;
+    padding: 16px !important;
+  }
+  .sticky-progress, .s2-sticky-progress, .s3-sticky-progress {
+    width: 100% !important;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .stick-bar-inner, .s2-stick-bar-inner, .s3-stick-bar-inner {
+    flex: 1 1 120px;
+    width: auto !important;
+    max-width: 180px;
+  }
+  .sticky-actions, .s2-sticky-actions, .s3-sticky-actions {
+    width: 100% !important;
+    flex-direction: column !important;
+    align-items: stretch !important;
+    gap: 10px !important;
+  }
+  .sticky-actions > button, .s2-sticky-actions > button, .s3-sticky-actions > button,
+  .sticky-actions > a, .s2-sticky-actions > a, .s3-sticky-actions > a {
+    width: 100% !important;
+    text-align: center;
+    white-space: normal !important;
+    justify-content: center;
+  }
 }
 
-/* ---- 6. Hiring flow: funnel tiles ----------------------------------- */
+/* ---- 7. Hiring flow: funnel tiles ----------------------------------- */
 @media (max-width: 760px) { .hx-funnel { grid-template-columns: repeat(3, minmax(0, 1fr)) !important; } }
 @media (max-width: 520px) { .hx-funnel { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; } }
 
-/* ---- 7. Portals with a left sidebar: slide-in menu on phones --------- */
+/* ---- 8. Portals with a left sidebar (College OS & Academy OS) ------- */
 .mnav-burger { display: none; }
 .mnav-backdrop { display: none; }
 @media (max-width: 900px) {
+  .cos-shell, .cos-shell > .mnav-main, .aos-shell, .aos-shell > .mnav-shell, .aos-shell .mnav-main {
+    height: auto !important;
+    min-height: 0;
+    overflow: visible !important;
+  }
+  .cos-shell {
+    min-height: 100dvh;
+    flex-direction: column !important;
+  }
   .mnav-burger { display: inline-flex; align-items: center; justify-content: center; width: 38px; height: 38px; flex: none; border-radius: 10px; border: 1px solid #CBD5E1 !important; background: #fff !important; color: #0A1F3D !important; cursor: pointer; padding: 0; }
   .mnav-burger svg { stroke: currentColor; }
   header[style*="06152A"] .mnav-burger { background: rgba(255,255,255,.08) !important; border-color: rgba(255,255,255,.22) !important; color: #fff !important; }
@@ -98,7 +231,7 @@
 }
 @media (max-width: 640px) { .mnav-hide-sm { display: none !important; } }
 
-/* ---- 8. Staff hub top bar -------------------------------------------- */
+/* ---- 9. Staff hub top bar -------------------------------------------- */
 @media (max-width: 900px) {
   .staff-topbar-v2 { flex-wrap: wrap; gap: 8px; }
   .staff-topbar-v2 > * { min-width: 0; }
@@ -106,40 +239,34 @@
   .staff-topbar-actions > * { flex: 0 0 auto; }
 }
 
-/* ---- 9. Resume page ---------------------------------------------------- */
+/* ---- 10. Resume builder & live preview ------------------------------- */
 @media (max-width: 640px) {
   .s7-id-recap { flex-wrap: wrap; }
   .s7-id-recap .locked-badge { align-self: flex-start; }
-  .s7-resume-preview { max-width: 100%; overflow-x: auto; }
+  .s7-resume-preview { max-width: 100%; overflow-x: auto; padding-left: 16px !important; padding-right: 16px !important; }
   .s7-verified-stamp { max-width: 100%; }
-}
-@media (max-width: 640px) {
   .s7-resume-preview .s7-verified-stamp { position: static !important; float: none !important; margin: 12px 0 0 !important; max-width: 100% !important; }
   .s7-card { padding: 14px !important; }
   .s7-card-head, .s7-card > div:first-child { flex-wrap: wrap; gap: 8px; }
-  .s7-resume-preview { padding-left: 16px !important; padding-right: 16px !important; }
-}
-@media (max-width: 640px) {
   .s7-resume-header { grid-template-columns: minmax(0, 1fr) !important; }
   .s7-section { padding: 14px !important; }
   .s7-section-header { flex-wrap: wrap; gap: 8px; }
   .s7-section-title { flex: 1 1 200px; min-width: 0; }
+  .s7-url-row { flex-wrap: wrap; gap: 8px; }
 }
 
-/* ---- 10. Candidate dashboard top bar --------------------------------- */
+/* ---- 11. Candidate dashboard top bar & shells ------------------------ */
 @media (max-width: 900px) {
-  .topbar { padding: 10px 12px !important; flex-wrap: wrap; gap: 8px; }
+  .topbar { padding: 10px 12px !important; flex-wrap: wrap; gap: 8px; height: auto !important; }
   .topbar > * { min-width: 0; }
   .top-actions { width: 100%; flex-wrap: wrap !important; gap: 8px !important; }
   .top-search-wrap, .top-actions > div:has(> .top-search) { flex: 1 1 160px; min-width: 0; }
   .top-search { width: 100% !important; min-width: 0; }
-}
-
-/* ---- 11. Candidate dashboards (Fresher / Experienced) ----------------- */
-@media (max-width: 900px) {
+  .ps-seg { margin-right: 0; max-width: 100%; }
   .sidebar.mnav-aside { margin: 0 !important; border-radius: 0 !important; max-height: none !important; top: 0 !important; background-attachment: scroll; }
   .welcome-hero { padding: 20px 16px !important; }
   .wh-grid { grid-template-columns: minmax(0, 1fr) !important; gap: 18px !important; justify-items: stretch; }
+  .wh-grid > :last-child { justify-self: center; }
   .btn-open-stages-hero, .btn-view-profile-hero { width: 100%; justify-content: center; }
   .btn-open-stages-hero { flex-wrap: wrap; gap: 6px; }
   .hero-btn-pill { white-space: nowrap; writing-mode: horizontal-tb !important; }
@@ -147,24 +274,28 @@
   .qs-card { grid-template-columns: 36px minmax(0, 1fr) !important; padding: 12px !important; gap: 10px !important; }
   .qs-ico { width: 36px; height: 36px; }
   .card [style*="grid-template-columns: 1fr 1fr 1fr"]:has(.qs-card) { grid-template-columns: minmax(0, 1fr) !important; }
-}
-@media (max-width: 420px) { .quick-stats { grid-template-columns: minmax(0, 1fr) !important; } }
-
-@media (max-width: 900px) {
-  .wh-grid > :last-child { justify-self: center; }
   .sf-dir-cta { white-space: normal !important; max-width: 100%; min-width: 0; grid-column: 1 / -1 !important; justify-self: start; overflow-wrap: anywhere; }
-}
-
-@media (max-width: 900px) {
+  .sf-dir-badge { white-space: normal !important; max-width: 100%; }
   .tt-row { grid-template-columns: minmax(0, 1fr) !important; }
   .tt-card { min-width: 0; max-width: 100%; }
-}
-
-@media (max-width: 900px) {
   .cp-directory-grid { grid-template-columns: minmax(0, 1fr) !important; }
   .cp-directory-grid > * { min-width: 0; }
 }
+@media (max-width: 420px) { .quick-stats { grid-template-columns: minmax(0, 1fr) !important; } }
 
-@media (max-width: 900px) {
-  .sf-dir-badge { white-space: normal !important; max-width: 100%; }
+/* ---- 12. Candidate dashboard modals & toasts on phones --------------- */
+@media (max-width: 640px) {
+  .modal-overlay { padding: 10px !important; }
+  .modal-box { border-radius: 16px !important; max-height: 92dvh !important; }
+  .modal-header { padding: 16px 44px 16px 16px !important; gap: 12px !important; border-radius: 14px 14px 0 0 !important; }
+  .modal-header .ico-lg { width: 42px !important; height: 42px !important; font-size: 20px !important; border-radius: 12px !important; }
+  .modal-header .title { font-size: 16px !important; }
+  .modal-header .close { top: 12px !important; right: 12px !important; }
+  .modal-body { padding: 16px !important; }
+  .modal-step { padding: 14px !important; }
+  .modal-step-body { padding-left: 0 !important; }
+  .modal-link-row { margin-left: 0 !important; flex-wrap: wrap; }
+  .modal-share-row { margin-left: 0 !important; grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
+  .modal-footer { padding: 14px 16px !important; flex-wrap: wrap; gap: 10px; }
+  .toast { left: 12px !important; right: 12px !important; bottom: 14px !important; padding: 12px 14px !important; }
 }

@@ -194,7 +194,7 @@ export function exportResumeWord(data) {
     mobile = "",
     email = "",
     verificationId = "TLR-2026-VERIFIED",
-    liveResumeUrl = "https://talentera.io/candidate",
+    liveResumeUrl = "https://talentera.in/verify/candidate",
     careerObjective = "",
     totalPoints = 85,
     assessmentScore = null,
@@ -485,7 +485,7 @@ export function exportResumeWord(data) {
             ${mobile ? `${mobile} &nbsp;|&nbsp; ` : ""}${email ? `${email} &nbsp;|&nbsp; ` : ""}${locality}
           </div>
           <div style="font-size: 9.5pt; color: ${isBw ? "#000000" : secAccentColor}; margin-top: 4pt; font-weight: bold;">
-            Live Profile: <a href="${liveResumeUrl}" style="color: ${isBw ? "#000000" : "#93C5FD"};">${liveResumeUrl.replace("https://", "")}</a>
+            Live Profile: <a href="${liveResumeUrl}" style="color: ${isBw ? "#000000" : "#93C5FD"};">${liveResumeUrl.replace(/^https?:\/\//i, "")}</a>
           </div>
         </td>
         <td style="padding: ${isBw ? "4pt 0" : "14pt 16pt"}; text-align: right; vertical-align: middle; width: 170pt;">

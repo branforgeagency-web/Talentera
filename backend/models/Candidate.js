@@ -95,6 +95,20 @@ const CandidateSchema = new mongoose.Schema(
     otherDomainExperience: { type: mongoose.Schema.Types.Mixed, default: null },
     // Stage 8: Track (employment status)
     stage8: { type: mongoose.Schema.Types.Mixed, default: null },
+    // Candidate dashboard Settings toggles (Visibility & Hiring, Notifications, Privacy, Account)
+    dashboardSettings: {
+      type: mongoose.Schema.Types.Mixed,
+      default: () => ({
+        availableImmediately: false,
+        openToRelocation: false,
+        usNightShift: false,
+        smsOnInterview: true,
+        learningReminders: false,
+        dataConsentActive: true,
+        anonymizeRejections: true,
+        twoFactorAuth: false,
+      }),
+    },
 
     // Academic & Professional Document Vault
     documentVault: {

@@ -108,10 +108,10 @@ const TRACKER_STAGES = [
   { num: 6, title: "Live Chart Practice", desc: "Medical charts audited", who: "Practice Lab" },
 ];
 const TRACKER_STATUS_META = {
-  completed: { label: "Completed", bg: "#DCFCE7", color: "#15803D" },
-  in_progress: { label: "In progress", bg: "#FEF3C7", color: "#B45309" },
-  pending: { label: "Pending", bg: "#F1F5F9", color: "#475569" },
-  rejected: { label: "Rejected", bg: "#FEE2E2", color: "#B91C1C" },
+  completed: { label: "Completed", bg: "#DCFCE7", color: "#15803D", border: "#86EFAC" },
+  in_progress: { label: "In progress", bg: "#FEF3C7", color: "#B45309", border: "#FDE68A" },
+  pending: { label: "Pending", bg: "#FEE2E2", color: "#B91C1C", border: "#FCA5A5" },
+  rejected: { label: "Rejected", bg: "#FEE2E2", color: "#991B1B", border: "#F87171" },
 };
 const trackerStatusOf = (student, idx) => (student.registrationPending ? "pending" : (student.stages || [])[idx]?.status || "pending");
 const trackerLabelOf = (student, idx) => (student.registrationPending ? "Candidate has not registered yet" : (student.stages || [])[idx]?.statusLabel || "");
@@ -1150,10 +1150,13 @@ export default function AcademyPortal() {
       if (candidateSearch.trim()) {
         const q = candidateSearch.toLowerCase().trim();
         const candId = String(s.id || s._id || "").toLowerCase();
+        const candCode = candId ? `tal-${candId.slice(-6)}` : "";
         const name = (s.name || "").toLowerCase();
         const email = (s.email || "").toLowerCase();
         const mobile = (s.mobile || "").replace(/\D/g, "");
-        if (!name.includes(q) && !email.includes(q) && !candId.includes(q) && !mobile.includes(q.replace(/\D/g, ""))) {
+        const qDigits = q.replace(/\D/g, "");
+        const matchesMobile = qDigits.length > 0 && mobile.includes(qDigits);
+        if (!name.includes(q) && !email.includes(q) && !candId.includes(q) && !candCode.includes(q) && !matchesMobile) {
           return false;
         }
       }
@@ -2441,16 +2444,31 @@ export default function AcademyPortal() {
               {/* Candidate-wise verification status */}
               {(() => {
                 const q = trackerSearch.trim().toLowerCase();
-                const rows = students.filter((stu) => {
-                  if (q && !`${stu.name || ""} ${stu.email || ""} ${stu.phone || ""}`.toLowerCase().includes(q)) return false;
-                  if (trackerStatus !== "All") {
-                    const idxs = trackerStage === "All" ? [0, 1, 2, 3, 4, 5] : [Number(trackerStage) - 1];
-                    if (!idxs.some((ix) => trackerStatusOf(stu, ix) === trackerStatus)) return false;
-                  } else if (trackerStage !== "All") {
+                const scoreOf = (stu) => {
+                  const idxs = [0, 1, 2, 3, 4, 5];
+                  const completedCnt = idxs.filter((ix) => trackerStatusOf(stu, ix) === "completed").length;
+                  const inProgCnt = idxs.filter((ix) => trackerStatusOf(stu, ix) === "in_progress").length;
+                  const allReady = !stu.registrationPending && completedCnt === 6;
+                  return { allReady, completedCnt, inProgCnt };
+                };
+                const rows = students
+                  .filter((stu) => {
+                    if (q && !`${stu.name || ""} ${stu.email || ""} ${stu.phone || ""}`.toLowerCase().includes(q)) return false;
+                    if (trackerStatus !== "All") {
+                      const idxs = trackerStage === "All" ? [0, 1, 2, 3, 4, 5] : [Number(trackerStage) - 1];
+                      if (!idxs.some((ix) => trackerStatusOf(stu, ix) === trackerStatus)) return false;
+                    }
                     return true;
-                  }
-                  return true;
-                });
+                  })
+                  .sort((a, b) => {
+                    const sa = scoreOf(a);
+                    const sb = scoreOf(b);
+                    if (sa.allReady !== sb.allReady) return sa.allReady ? -1 : 1;
+                    if (Boolean(a.registrationPending) !== Boolean(b.registrationPending)) return a.registrationPending ? 1 : -1;
+                    if (sb.completedCnt !== sa.completedCnt) return sb.completedCnt - sa.completedCnt;
+                    if (sb.inProgCnt !== sa.inProgCnt) return sb.inProgCnt - sa.inProgCnt;
+                    return String(a.name || "").localeCompare(String(b.name || ""));
+                  });
                 return (
                   <div style={{ background: "#FFFFFF", border: "1px solid #E2E8F0", borderRadius: 12, padding: 16, marginTop: 14 }}>
                     <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 8, marginBottom: 10 }}>
@@ -2481,24 +2499,34 @@ export default function AcademyPortal() {
                         <tbody>
                           {rows.length === 0 ? (
                             <tr><td colSpan={7} style={{ padding: 24, textAlign: "center", color: "#94A3B8" }}>No candidates match these filters.</td></tr>
-                          ) : rows.map((stu) => (
-                            <tr key={stu.id} style={{ borderBottom: "1px solid #F1F5F9" }}>
+                          ) : rows.map((stu) => {
+                            const allCompleted = !stu.registrationPending && [0, 1, 2, 3, 4, 5].every((ix) => trackerStatusOf(stu, ix) === "completed");
+                            return (
+                            <tr key={stu.id} style={{ borderBottom: "1px solid #F1F5F9", background: allCompleted ? "#F0FDF4" : "#FFFFFF" }}>
                               <td style={{ padding: "9px 10px" }}>
-                                <div style={{ fontWeight: 700, color: "#0F172A" }}>{stu.name}</div>
+                                <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
+                                  <span style={{ fontWeight: 700, color: allCompleted ? "#14532D" : "#0F172A" }}>{stu.name}</span>
+                                  {allCompleted && (
+                                    <span style={{ background: "#DCFCE7", color: "#15803D", border: "1px solid #86EFAC", fontSize: 10, fontWeight: 800, padding: "1px 6px", borderRadius: 999 }}>
+                                      Job Ready ✓
+                                    </span>
+                                  )}
+                                </div>
                                 <div style={{ fontSize: 10.5, color: "#64748B" }}>{stu.email}</div>
                               </td>
                               {TRACKER_STAGES.map((st, ix) => {
                                 const k = trackerStatusOf(stu, ix);
-                                const m = TRACKER_STATUS_META[k];
+                                const m = TRACKER_STATUS_META[k] || TRACKER_STATUS_META.pending;
                                 return (
                                   <td key={st.num} style={{ padding: "9px 10px", verticalAlign: "top" }}>
-                                    <span style={{ background: m.bg, color: m.color, padding: "2px 8px", borderRadius: 6, fontSize: 10.5, fontWeight: 800, whiteSpace: "nowrap" }}>{m.label}</span>
-                                    <div style={{ fontSize: 10, color: "#64748B", marginTop: 3, maxWidth: 150 }}>{trackerLabelOf(stu, ix)}</div>
+                                    <span style={{ background: m.bg, color: m.color, border: `1px solid ${m.border || "transparent"}`, padding: "2px 8px", borderRadius: 6, fontSize: 10.5, fontWeight: 800, whiteSpace: "nowrap", display: "inline-block" }}>{m.label}</span>
+                                    <div style={{ fontSize: 10, color: k === "pending" ? "#B91C1C" : k === "completed" ? "#15803D" : "#64748B", marginTop: 3, maxWidth: 150 }}>{trackerLabelOf(stu, ix)}</div>
                                   </td>
                                 );
                               })}
                             </tr>
-                          ))}
+                            );
+                          })}
                         </tbody>
                       </table>
                     </div>

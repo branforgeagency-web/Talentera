@@ -972,6 +972,18 @@ router.put("/stage/:n", async (req, res) => {
       }
     }
 
+    // The academy's score earns points, so only the academy may set it - never the candidate's own save.
+    // It belongs to one academy: moving to another one clears it.
+    if (stageNum === 2) {
+      ["academyAssessmentScore", "assessmentScore", "score"].forEach((k) => delete req.body[k]);
+      const norm = (v) => String(v || "").trim().toLowerCase();
+      const prev = candidate.stage2 || {};
+      if (norm(prev.academyName) && req.body.academyName !== undefined && norm(req.body.academyName) !== norm(prev.academyName)) {
+        candidate.stage2 = { ...prev };
+        ["academyAssessmentScore", "assessmentScore", "score"].forEach((k) => delete candidate.stage2[k]);
+      }
+    }
+
     const key = `stage${stageNum}`;
     candidate[key] = {
       ...(candidate[key] || {}),
@@ -1004,9 +1016,10 @@ router.put("/stage/:n", async (req, res) => {
         ? candidate.stage3.certifications[0]
         : candidate.stage3;
 
-      candidate.stage3.certName = req.body.certName || firstCert.name || firstCert.certName || firstCert.code || firstCert.certCode || "Certified Professional Coder";
+      const isPursuing = !isNonCertified && (req.body.pursuing === true || req.body.certType === "pursuing");
+      candidate.stage3.certName = req.body.certName || firstCert.name || firstCert.certName || firstCert.code || firstCert.certCode || (isNonCertified ? "Non-Certified" : isPursuing ? "Pursuing Certification" : "Certified Professional Coder");
       candidate.stage3.certificationName = candidate.stage3.certName;
-      candidate.stage3.certCode = req.body.certCode || firstCert.code || firstCert.certCode || "CPC";
+      candidate.stage3.certCode = req.body.certCode || firstCert.code || firstCert.certCode || (isNonCertified ? "NON-CERT" : "");
       candidate.stage3.issuingBody = req.body.issuingBody || firstCert.body || firstCert.issuingBody || "AAPC";
       candidate.stage3.body = candidate.stage3.issuingBody;
       candidate.stage3.memberId = req.body.memberId || firstCert.memberId || "";
@@ -4511,7 +4524,8 @@ router.get("/jobs", async (req, res) => {
     const candidateMedal = candidate?.stage4?.medal || "Silver";
     const candidateScore = candidate?.stage4?.score || 80;
     const candidateCerts = (candidate?.stage3?.certifications || []).map(c => (c.code || c.certCode || "").toUpperCase());
-    if (candidate?.stage3?.certCode) candidateCerts.push(candidate.stage3.certCode.toUpperCase());
+    if (!jobFit.isCertified(candidate)) candidateCerts.length = 0;
+    else if (candidate?.stage3?.certCode) candidateCerts.push(candidate.stage3.certCode.toUpperCase());
     const candidateCity = candidate?.stage1?.city || candidate?.city || "";
     // Ordered "Willing to Work In" list: index 0 = 1st priority city
     const preferredCityList = jobFit.preferredCitiesOf(candidate);
@@ -4590,29 +4604,9 @@ router.get("/jobs", async (req, res) => {
 
     // ---- Real fit checks used by the Browse Jobs quick filters ----
     const candExperienced = isExperiencedCandidate(candidate);
-    const candSpecs = [
-      ...(Array.isArray(candidate?.stage2?.specialties) ? candidate.stage2.specialties : []),
-      candidate?.stage2?.specialty,
-      candidate?.stage2?.domain,
-    ].filter(Boolean).map((x) => String(x).toLowerCase().trim());
-    const hasCandCert = candidateCerts.filter(Boolean).length > 0;
+    const hasCandCert = jobFit.isCertified(candidate);
     const isRemoteJob = (location, workMode) =>
       /global|remote/i.test(String(location || "")) || /remote/i.test(String(workMode || ""));
-    // Eligible (hiring level + certification rule) AND relevant (specialty overlap, preferred/home city, or remote)
-    const profileFit = (fd, location, specialty, workMode) => {
-      const level = String(fd.level || "").toLowerCase();
-      if (level.includes("fresher") && !level.includes("experienced") && candExperienced) return false;
-      if (level.includes("experienced") && !level.includes("fresher") && !candExperienced) return false;
-      const certs = (Array.isArray(fd.certs) ? fd.certs : fd.certs ? [fd.certs] : []).map(String);
-      const specific = certs.filter((c) => c !== "Non-Certified");
-      if (specific.length && !certs.includes("Non-Certified") && !hasCandCert) return false;
-      const tokens = String(specialty || "").toLowerCase().split("/").map((t) => t.trim()).filter(Boolean);
-      const specMatch = candSpecs.some((cs) => tokens.some((t) => t.includes(cs) || cs.includes(t)));
-      const locLower = String(location || "").toLowerCase();
-      const locMatch = Boolean(cityPriorityOf(location)) || (candidateCity && locLower.includes(candidateCity.toLowerCase())) || isRemoteJob(location, workMode);
-      return Boolean(specMatch || locMatch);
-    };
-
     // roleFit / levelFit / cityFit drive what Browse Jobs lists. The jobs themselves are still returned,
     // because the referral page also uses this list (a friend may work in another domain or city).
     const fitFlags = (fd, title, location, workMode) => ({
@@ -4622,6 +4616,16 @@ router.get("/jobs", async (req, res) => {
         !preferredCityList.length || !location || Boolean(cityPriorityOf(location)) ||
         isRemoteJob(location, workMode) || /^international/i.test(String(fd.intl || "")),
     });
+    // "Match my profile": the candidate's own line of work AND level AND certification AND city
+    const profileFit = (fd, title, location, workMode) => {
+      const level = String(fd.level || "").toLowerCase();
+      if (level.includes("fresher") && !level.includes("experienced") && candExperienced) return false;
+      if (level.includes("experienced") && !level.includes("fresher") && !candExperienced) return false;
+      const certs = (Array.isArray(fd.certs) ? fd.certs : fd.certs ? [fd.certs] : []).map(String);
+      if (certs.length && !certs.includes("Non-Certified") && !hasCandCert) return false;
+      const fit = fitFlags(fd, title, location, workMode);
+      return jobFit.roleMatches(candidate, fd, title) && fit.levelFit && fit.cityFit;
+    };
 
     // Process posted jobs
     for (const j of postedJobs) {
@@ -4644,7 +4648,7 @@ router.get("/jobs", async (req, res) => {
       const cityPriority = cityPriorityOf(location);
       if (cityPriority) matchScore += Math.max(0, 7 - cityPriority);
       matchScore = Math.min(99, matchScore);
-      const isProfileMatch = profileFit(f, location, specialty, workMode);
+      const isProfileMatch = profileFit(f, f.roletitle || "Medical Coding Specialist", location, workMode);
 
       formattedJobs.push({
         id: j._id,
@@ -4711,7 +4715,7 @@ router.get("/jobs", async (req, res) => {
       const cityPriority = cityPriorityOf(location);
       if (cityPriority) matchScore += Math.max(0, 6 - cityPriority);
       matchScore = Math.min(99, matchScore);
-      const isProfileMatch = profileFit(s9, location, specialty, workMode);
+      const isProfileMatch = profileFit(s9, s9.roletitle || "Senior Medical Coder & Auditor", location, workMode);
 
       formattedJobs.push({
         id: c._id,
@@ -4811,19 +4815,20 @@ router.get("/jobs", async (req, res) => {
     // Compute live dynamic stats purely from real database jobs
     const totalOpenings = formattedJobs.reduce((sum, j) => sum + (j.openings || 1), 0);
     const uniqueCompanies = new Set(formattedJobs.map(j => j.company).filter(Boolean)).size;
-    const uniqueCities = new Set(formattedJobs.map(j => j.location).filter(Boolean)).size;
+    const uniqueCities = new Set(formattedJobs.map(j => String(j.location || "").trim().toLowerCase()).filter(Boolean)).size;
     const matchingJobs = formattedJobs.filter(j => j.isProfileMatch).length;
 
-    // City Stats calculation purely from real database jobs
+    // City Stats calculation purely from real database jobs (grouped case-insensitively so casing diffs never split a city)
     const cityMap = {};
     formattedJobs.forEach((j) => {
-      const city = j.location || "Remote";
-      if (!cityMap[city]) {
-        cityMap[city] = { city, jobsCount: 0, companies: new Set(), totalOpenings: 0 };
+      const city = String(j.location || "").trim() || "Remote";
+      const key = city.toLowerCase();
+      if (!cityMap[key]) {
+        cityMap[key] = { city, jobsCount: 0, companies: new Set(), totalOpenings: 0 };
       }
-      cityMap[city].jobsCount += 1;
-      cityMap[city].totalOpenings += (j.openings || 1);
-      if (j.company) cityMap[city].companies.add(j.company);
+      cityMap[key].jobsCount += 1;
+      cityMap[key].totalOpenings += (j.openings || 1);
+      if (j.company) cityMap[key].companies.add(j.company);
     });
 
     const cityStats = Object.values(cityMap).map(c => ({
@@ -4858,6 +4863,7 @@ router.get("/jobs", async (req, res) => {
       success: true,
       careerReadiness: readiness,
       candidateExperience,
+      candidateCertified: hasCandCert,
       jobs: formattedJobs,
       stats: {
         totalOpenings: totalOpenings,
@@ -5269,14 +5275,61 @@ router.post("/renewal-reminders/check", async (req, res) => {
   }
 });
 
+function buildCandidateSettings(candidate) {
+  const s8 = candidate?.stage8 || {};
+  const ds = candidate?.dashboardSettings || {};
+  const liveForHiring = typeof s8.liveForHiring === "boolean"
+    ? s8.liveForHiring
+    : Boolean(s8.isLive || s8.consent || candidate?.isSubmitted);
+  return {
+    liveForHiring,
+    availableImmediately: ds.availableImmediately !== undefined ? Boolean(ds.availableImmediately) : Boolean(s8.availableImmediately),
+    openToRelocation: ds.openToRelocation !== undefined ? Boolean(ds.openToRelocation) : Boolean(s8.openToRelocation),
+    usNightShift: ds.usNightShift !== undefined ? Boolean(ds.usNightShift) : Boolean(s8.usNightShift),
+    smsOnInterview: ds.smsOnInterview !== undefined ? Boolean(ds.smsOnInterview) : true,
+    learningReminders: Boolean(ds.learningReminders),
+    dataConsentActive: ds.dataConsentActive !== undefined ? Boolean(ds.dataConsentActive) : true,
+    anonymizeRejections: ds.anonymizeRejections !== undefined ? Boolean(ds.anonymizeRejections) : true,
+    twoFactorAuth: Boolean(ds.twoFactorAuth),
+  };
+}
+
+// GET /api/candidate/settings - Read candidate dashboard & hiring settings
+router.get("/settings", async (req, res) => {
+  try {
+    const candidate = await Candidate.findById(req.candidateId);
+    if (!candidate) return res.status(404).json({ message: "Candidate not found." });
+    res.json({ success: true, settings: buildCandidateSettings(candidate) });
+  } catch (err) {
+    logger.error(`Load candidate settings error: ${err.message}`);
+    res.status(500).json({ message: "Failed to load settings." });
+  }
+});
+
 // PUT /api/candidate/settings - Update candidate dashboard & hiring settings
 router.put("/settings", async (req, res) => {
   try {
-    const { liveForHiring, preferredCities, stealthMode } = req.body;
+    const {
+      liveForHiring,
+      preferredCities,
+      stealthMode,
+      availableImmediately,
+      openToRelocation,
+      usNightShift,
+      smsOnInterview,
+      learningReminders,
+      dataConsentActive,
+      anonymizeRejections,
+      twoFactorAuth,
+    } = req.body || {};
     const candidate = await Candidate.findById(req.candidateId);
     if (!candidate) return res.status(404).json({ message: "Candidate not found." });
 
-    if (!candidate.stage8) candidate.stage8 = {};
+    if (!candidate.stage8 || typeof candidate.stage8 !== "object") candidate.stage8 = {};
+    if (!candidate.dashboardSettings || typeof candidate.dashboardSettings !== "object") {
+      candidate.dashboardSettings = {};
+    }
+
     if (typeof liveForHiring === "boolean") {
       candidate.stage8.liveForHiring = liveForHiring;
       candidate.stage8.isLive = liveForHiring;
@@ -5284,10 +5337,46 @@ router.put("/settings", async (req, res) => {
     if (typeof stealthMode === "boolean") candidate.stage8.stealthMode = stealthMode;
     if (Array.isArray(preferredCities)) candidate.stage8.preferredCities = preferredCities;
 
+    const settingKeys = [
+      "availableImmediately",
+      "openToRelocation",
+      "usNightShift",
+      "smsOnInterview",
+      "learningReminders",
+      "dataConsentActive",
+      "anonymizeRejections",
+      "twoFactorAuth",
+    ];
+    const incoming = {
+      availableImmediately,
+      openToRelocation,
+      usNightShift,
+      smsOnInterview,
+      learningReminders,
+      dataConsentActive,
+      anonymizeRejections,
+      twoFactorAuth,
+    };
+    for (const k of settingKeys) {
+      if (typeof incoming[k] === "boolean") {
+        candidate.dashboardSettings[k] = incoming[k];
+      }
+    }
+    if (typeof availableImmediately === "boolean") candidate.stage8.availableImmediately = availableImmediately;
+    if (typeof openToRelocation === "boolean") candidate.stage8.openToRelocation = openToRelocation;
+    if (typeof usNightShift === "boolean") candidate.stage8.usNightShift = usNightShift;
+
     candidate.markModified("stage8");
+    candidate.markModified("dashboardSettings");
     await candidate.save();
 
-    res.json({ success: true, message: "Settings saved successfully!" });
+    res.json({
+      success: true,
+      message: "Settings saved successfully!",
+      settings: buildCandidateSettings(candidate),
+      stage8: candidate.stage8,
+      dashboardSettings: candidate.dashboardSettings,
+    });
   } catch (err) {
     logger.error(`Save candidate settings error: ${err.message}`);
     res.status(500).json({ message: "Failed to save settings." });
