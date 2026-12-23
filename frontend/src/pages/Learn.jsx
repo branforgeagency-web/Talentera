@@ -757,7 +757,7 @@ export function LearnContent({ candidate: propCandidate, onEditStage }) {
               How to record, crack, and relieve — by industry experts
             </h2>
             <p style={{ color: "#64748B", fontSize: 13, margin: 0 }}>
-              Practical instructions to prepare, record, and clear the 8 verification stages and corporate interviews.
+              Practical instructions to prepare, record, and clear the verification stages and corporate interviews.
             </p>
           </div>
 

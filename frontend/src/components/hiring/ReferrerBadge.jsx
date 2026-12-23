@@ -30,8 +30,10 @@ export default function ReferrerBadge({ referral, style = {} }) {
         background: "#EFF6FF",
         color: "#1E40AF",
         border: "1px solid #BFDBFE",
-        borderRadius: 999,
-        padding: "2px 9px",
+        borderRadius: 10, // stays a tidy box when the name wraps to a second line
+        maxWidth: "100%",
+        boxSizing: "border-box",
+        padding: "3px 9px",
         fontSize: 11,
         fontWeight: 700,
         lineHeight: 1.4,
@@ -39,7 +41,7 @@ export default function ReferrerBadge({ referral, style = {} }) {
       }}
     >
       <Icon n="user" size={12} />
-      <span>Referred by {label}{sourceTag ? ` · ${sourceTag}` : ""}</span>
+      <span style={{ minWidth: 0 }}>Referred by {label}{sourceTag ? ` · ${sourceTag}` : ""}</span>
       {!referral.verified && (
         <span
           style={{

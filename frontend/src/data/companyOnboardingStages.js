@@ -124,10 +124,10 @@ export const ONBOARDING_STAGES = [
       {
         stage: "4",
         id: "bsignature",
-        name: "Email Signature",
-        desc: "Official signature block appended to candidate communication",
+        name: "Email Signatures",
+        desc: "Add up to 3 signatures, for example one per team or person. The first one is your main signature.",
         tag: "must",
-        input: "textarea",
+        input: "signature-list",
         maxlength: 500,
         placeholder: "e.g. Best regards,\nTalent Acquisition Team\nAcme Healthcare",
       },

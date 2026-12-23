@@ -8,6 +8,7 @@ import CityMultiSelect from "./CityMultiSelect.jsx";
 import RubricField from "./RubricField.jsx";
 import DeptGroupField from "./DeptGroupField.jsx";
 import ProjectsField from "./ProjectsField.jsx";
+import SignatureListField, { signaturesOf } from "./SignatureListField.jsx";
 import { indiaSizeOptions, indiaSizeProblem, indiaSizeValue } from "../../utils/companySize.js";
 import { multiHasOther, multiOtherText, multiToggleOther, multiSetOther } from "../../utils/otherOption.js";
 
@@ -192,6 +193,7 @@ export default function OnboardingField({ item, value, onSave, stageId, showStag
     (typeof text === "string" && text.trim().length > 0) ||
     (typeof text === "number") ||
     (item.input === "multi" && Array.isArray(multiVal) && multiVal.length > 0) ||
+    (item.input === "signature-list" && signaturesOf(value).length > 0) ||
     (item.input === "projects-list" && typeof value === "string" && value.trim().length > 0) ||
     (item.input === "people-list" && Array.isArray(multiVal) && multiVal.length > 0) ||
     (item.input === "file" && Boolean(fileInfo && (fileInfo.docUrl || fileInfo.docName || fileInfo.url || fileInfo.fileUrl))) ||
@@ -401,6 +403,10 @@ export default function OnboardingField({ item, value, onSave, stageId, showStag
         <ProjectsField value={value} onCommit={commit} />
       )}
 
+      {item.input === "signature-list" && (
+        <SignatureListField value={value} onCommit={commit} maxLength={item.maxlength} placeholder={item.placeholder} />
+      )}
+
       {item.input === "rubric" && (
         <RubricField value={value} roles={stageValues.rroles} onCommit={commit} />
       )}
@@ -533,11 +539,16 @@ export default function OnboardingField({ item, value, onSave, stageId, showStag
         </div>
       )}
 
-      {item.id === "bsignaturelogo" && (fileInfo?.docUrl || stageValues.bsignature) && (
+      {item.id === "bsignaturelogo" && (fileInfo?.docUrl || signaturesOf(stageValues.bsignature).length > 0) && (
         <div style={{ marginTop: 12, border: "1.5px dashed #CBD5E1", borderRadius: 10, padding: 14, background: "#fff" }}>
           <div style={{ fontSize: 11, fontWeight: 800, color: "#64748B", letterSpacing: 0.4, marginBottom: 8 }}>SIGNATURE PREVIEW</div>
           {fileInfo?.docUrl && <img src={fileInfo.docUrl} alt="Company logo" style={{ maxHeight: 60, maxWidth: 200, objectFit: "contain", display: "block", marginBottom: 8 }} />}
-          <div style={{ whiteSpace: "pre-line", fontSize: 13.5, color: "#334155", lineHeight: 1.5 }}>{stageValues.bsignature}</div>
+          {signaturesOf(stageValues.bsignature).map((s, i) => (
+            <div key={i} style={i ? { borderTop: "1px solid #E2E8F0", marginTop: 10, paddingTop: 10 } : undefined}>
+              {s.label && <div style={{ fontSize: 11.5, fontWeight: 700, color: "#64748B", marginBottom: 2 }}>{s.label}</div>}
+              <div style={{ whiteSpace: "pre-line", fontSize: 13.5, color: "#334155", lineHeight: 1.5 }}>{s.text}</div>
+            </div>
+          ))}
         </div>
       )}
 

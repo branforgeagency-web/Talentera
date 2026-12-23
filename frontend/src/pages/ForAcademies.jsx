@@ -249,8 +249,8 @@ export default function ForAcademies() {
               <div className="ic"><Ic n="shield" size={22} /></div>
               <h3>AAPC and AHIMA verification</h3>
               <p>Automated credential verification helps healthcare employers identify qualified and certified medical coding professionals.</p>
-              <div className="dp-dots" aria-hidden="true">{[1, 1, 1, 1, 1, 1, 0, 0].map((d, i) => <i key={i} className={d ? "on" : ""} />)}</div>
-              <div className="kv"><span>8-stage student tracker</span></div>
+              <div className="dp-dots" aria-hidden="true">{[1, 1, 1, 1, 1, 0].map((d, i) => <i key={i} className={d ? "on" : ""} />)}</div>
+              <div className="kv"><span>6-stage student tracker</span></div>
             </div>
             <div className="dp-bt w3 gold lp-rv" style={{ transitionDelay: "80ms" }}>
               <div className="ic"><Ic n="coin" size={22} /></div>
