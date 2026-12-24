@@ -145,7 +145,7 @@ router.post("/", async (req, res) => {
     const mobile = String(req.body.mobile || "").trim();
     const designation = String(req.body.designation || "").trim();
     const responsibility = String(req.body.responsibility || "").trim().slice(0, 200);
-    const rounds = (Array.isArray(req.body.rounds) ? req.body.rounds : []).filter((r) => ["technical", "hr"].includes(r));
+    const rounds = (Array.isArray(req.body.rounds) ? req.body.rounds : []).filter((r) => ["technical", "hr", "custom"].includes(r));
     const interviewLimit = Math.max(0, Math.min(500, parseInt(req.body.interviewLimit, 10) || 0));
     const expertise = String(req.body.expertise || "").trim().slice(0, 200);
     const city = String(req.body.city || "").trim().slice(0, 80);
@@ -218,6 +218,24 @@ router.post("/", async (req, res) => {
     res.status(500).json({ message: "Failed to create the login." });
   }
 });
+
+/** The login email was changed: tell the person at the new address, and warn the old one in case it was not expected. */
+async function dispatchEmailChanged({ name, oldEmail, newEmail, companyName }) {
+  const companyTitle = companyName || "Company";
+  const [box, domain] = newEmail.split("@");
+  const send = (to, body, preheader) => sendTransactionalEmail({
+    to, toName: name, subject: `Your Talentera login email has been changed - ${companyTitle}`,
+    html: wrapEmailTemplate("Your login email has been changed", body, { cta: { label: "Log in to Talentera", url: COMPANY_LOGIN_URL }, preheader }),
+  }).catch((err) => logger.warn(`[TEAM EMAIL CHANGE] Email failed for ${to}: ${err.message}`));
+  await Promise.all([
+    send(newEmail, `${K.hello(name, "Team member")}${K.para(`Your company administrator has changed the login email of your <strong>${K.esc(companyTitle)}</strong> account on Talentera. Please use this email address from now on.`)}${K.details("Your login details", [
+      ["Company", companyTitle], ["New login email", newEmail], ["Password", "Same as before"], ["Login page", COMPANY_LOGIN_URL],
+    ])}${K.note("If you do not have your password, please ask your company administrator to set a new one.", "info")}`, "Use this email address to log in from now on"),
+    send(oldEmail, `${K.hello(name, "Team member")}${K.para(`The login email of your <strong>${K.esc(companyTitle)}</strong> account on Talentera has been changed by your company administrator. This address can no longer be used to log in.`)}${K.details("What changed", [
+      ["Company", companyTitle], ["Earlier login email", oldEmail], ["New login email", `${box.slice(0, 2)}***@${domain}`],
+    ])}${K.note("If you did not expect this change, please contact your company administrator.", "warn")}`, "This address can no longer be used to log in"),
+  ]);
+}
 
 // GET /api/company/team/panel/template - Excel template for Panel Member Registration
 router.get("/panel/template", async (_req, res) => {
@@ -305,6 +323,17 @@ router.put("/:id", async (req, res) => {
       if (!n) return res.status(400).json({ message: "Name cannot be empty." });
       user.name = n;
     }
+    let oldEmail = "";
+    if (req.body.email !== undefined) {
+      const email = String(req.body.email).trim().toLowerCase();
+      if (!emailRe.test(email)) return res.status(400).json({ message: "Enter a valid email address." });
+      if (email !== user.email) {
+        const [companyTaken, userTaken] = await Promise.all([Company.exists({ email }), CompanyUser.exists({ email, _id: { $ne: user._id } })]);
+        if (companyTaken || userTaken) return res.status(409).json({ message: "This email already has a login. Use a different email." });
+        oldEmail = user.email;
+        user.email = email; // the email is the login ID; the password stays the same
+      }
+    }
     if (req.body.mobile !== undefined) user.mobile = String(req.body.mobile).trim();
     if (req.body.designation !== undefined) user.designation = String(req.body.designation).trim();
     if (req.body.role !== undefined) {
@@ -325,7 +354,7 @@ router.put("/:id", async (req, res) => {
       user.branch = b;
     }
     if (req.body.responsibility !== undefined) user.responsibility = String(req.body.responsibility).trim().slice(0, 200);
-    if (req.body.rounds !== undefined) user.rounds = (Array.isArray(req.body.rounds) ? req.body.rounds : []).filter((r) => ["technical", "hr"].includes(r));
+    if (req.body.rounds !== undefined) user.rounds = (Array.isArray(req.body.rounds) ? req.body.rounds : []).filter((r) => ["technical", "hr", "custom"].includes(r));
     if (req.body.interviewLimit !== undefined) user.interviewLimit = Math.max(0, Math.min(500, parseInt(req.body.interviewLimit, 10) || 0));
     const wasActive = user.active !== false;
     if (req.body.expertise !== undefined) user.expertise = String(req.body.expertise).trim().slice(0, 200);
@@ -356,6 +385,11 @@ router.put("/:id", async (req, res) => {
       try { released = user.role === "hr_member" ? await releaseHrCandidates(req.companyId, user, "Company admin", "login switched off") : await releasePendingInterviews(req.companyId, user, "Company admin", "login switched off"); } catch (e) { logger.warn(`Release interviews failed: ${e.message}`); }
     }
 
+    if (oldEmail) {
+      const co = await Company.findById(req.companyId).select("companyName").lean();
+      dispatchEmailChanged({ name: user.name, oldEmail, newEmail: user.email, companyName: co?.companyName }).catch((e) => logger.warn(`Email change notice failed: ${e.message}`));
+    }
+
     if (passwordChanged) {
       const head = await Company.findById(req.companyId).select("companyName").lean();
       dispatchPasswordReset({
@@ -374,9 +408,11 @@ router.put("/:id", async (req, res) => {
       user,
       message: passwordChanged
         ? "Password updated. Notification email and SMS dispatched to user."
+        : oldEmail ? `Details updated. ${user.name} now logs in with ${user.email} and the same password. They have been told by email.`
         : released ? `Login updated. ${released} pending interview${released === 1 ? "" : "s"} taken off ${user.name} - re-allocate them in Panel allocation.` : "Login updated.",
     });
   } catch (err) {
+    if (err.code === 11000) return res.status(409).json({ message: "This email already has a login. Use a different email." });
     logger.error(`Update company team login error: ${err.message}`);
     res.status(500).json({ message: "Failed to update the login." });
   }

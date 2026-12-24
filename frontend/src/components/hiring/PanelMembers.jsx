@@ -37,7 +37,7 @@ function MemberForm({ value, onChange, isNew }) {
     <div style={{ display: "grid", gap: 14 }}>
       <div style={grid}>
         <Field label="NAME"><input style={{ ...inputStyle, width: "100%" }} value={value.name} onChange={set("name")} placeholder="Panel member name" /></Field>
-        <Field label="EMAIL"><input style={{ ...inputStyle, width: "100%" }} type="email" value={value.email} onChange={set("email")} disabled={!isNew} placeholder="name@company.com" /></Field>
+        <Field label="EMAIL"><input style={{ ...inputStyle, width: "100%" }} type="email" value={value.email} onChange={set("email")} placeholder="name@company.com" />{!isNew && value.oldEmail && value.email.trim().toLowerCase() !== value.oldEmail.toLowerCase() && <div style={{ fontSize: 11.5, color: "#92400E", marginTop: 5, lineHeight: 1.4 }}>This is their login ID. They must log in with the new email, and their password stays the same.</div>}</Field>
         <Field label="CONTACT NUMBER"><input style={{ ...inputStyle, width: "100%" }} value={value.mobile} onChange={set("mobile")} placeholder="Mobile" /></Field>
         <Field label="DESIGNATION"><input style={{ ...inputStyle, width: "100%" }} value={value.designation} onChange={set("designation")} placeholder="e.g. Senior Medical Coder" /></Field>
       </div>
@@ -120,7 +120,8 @@ export default function PanelMembers({ onOpenHiring }) {
   };
   const saveEdit = async () => {
     if (!edit.name.trim()) return say("Name cannot be empty.", false);
-    const ok = await run(() => companyApi.put(`/company/team/${edit.id}`, payloadOf(edit)), "Details updated.");
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(edit.email.trim())) return say("Enter a valid email address.", false);
+    const ok = await run(() => companyApi.put(`/company/team/${edit.id}`, { ...payloadOf(edit), email: edit.email.trim() }), (r) => r.data?.message || "Details updated.");
     if (ok) setEdit(null);
   };
   const toggle = (m) => run(() => companyApi.put(`/company/team/${m.id}`, { active: m.active === false }), m.active === false ? `${m.name} can log in again.` : `${m.name} was deactivated. Their pending interviews returned to the allocation list.`);
@@ -325,7 +326,7 @@ export default function PanelMembers({ onOpenHiring }) {
                   </dl>
                   <div className="pm-mini"><span><b>{m.s.allocated || 0}</b> allocated</span><span><b>{m.s.interviewsConducted || 0}</b> conducted</span><span><b>{m.s.interviewsPending || 0}</b> pending</span></div>
                   <div className="ac-act" style={{ justifyContent: "flex-start", marginTop: 12 }}>
-                    <button type="button" className="ac-btn" onClick={() => setEdit({ id: m.id, name: m.name, email: m.email, mobile: m.mobile || "", designation: m.designation || "", responsibility: m.responsibility || "Technical", rounds: m.rounds || [], expertise: m.expertise || "", availability: m.availability || "", interviewLimit: m.interviewLimit || "" })}><Icon name="edit" size={13} /> Edit</button>
+                    <button type="button" className="ac-btn" onClick={() => { setMsg({ t: "", ok: true }); setEdit({ id: m.id, name: m.name, email: m.email, oldEmail: m.email, mobile: m.mobile || "", designation: m.designation || "", responsibility: m.responsibility || "Technical", rounds: m.rounds || [], expertise: m.expertise || "", availability: m.availability || "", interviewLimit: m.interviewLimit || "" }); }}><Icon name="edit" size={13} /> Edit</button>
                     <button type="button" className="ac-btn" onClick={() => toggle(m)} disabled={busy}><Icon name="power" size={13} /> {off ? "Activate" : "Deactivate"}</button>
                     <button type="button" className="ac-btn pri" onClick={() => { setFocus(m.id); setSec("performance"); }}><Icon name="trending" size={13} /> View performance</button>
                   </div>
@@ -370,6 +371,7 @@ export default function PanelMembers({ onOpenHiring }) {
       {edit && (
         <Modal title={`Edit ${edit.name}`} onClose={() => setEdit(null)} width={720}>
           <MemberForm value={edit} onChange={setEdit} isNew={false} />
+          {msg.t && !msg.ok && <div role="alert" style={{ marginTop: 12, color: "#B91C1C", fontSize: 13, fontWeight: 700 }}>{msg.t}</div>}
           <div style={{ marginTop: 16, display: "flex", gap: 10 }}><Btn disabled={busy} onClick={saveEdit}>Save changes</Btn><Btn kind="ghost" onClick={() => setEdit(null)}>Cancel</Btn></div>
         </Modal>
       )}

@@ -290,9 +290,10 @@ export default function ClaudeMockInterviewBot({ candidateData, onCompleted }) {
     ? "waiting"
     : "idle";
 
-  // Auto-scroll chat transcript
+  // Auto-scroll the conversation box only: scrolling the page would move the camera and interviewer out of view
   useEffect(() => {
-    chatEndRef.current?.scrollIntoView({ behavior: "smooth" });
+    const box = chatEndRef.current?.parentElement;
+    if (box) box.scrollTo({ top: box.scrollHeight, behavior: "smooth" });
   }, [transcript, loadingTurn, liveInterim]);
 
   // Keep a ref mirror of session so event callbacks registered once on the
@@ -1581,7 +1582,7 @@ export default function ClaudeMockInterviewBot({ candidateData, onCompleted }) {
         </div>
       )}
 
-      {/* 3. LIVE INTERVIEW SCREEN (70% Candidate Camera & AI Proctor / 30% Interviewer & Telemetry) */}
+      {/* 3. LIVE INTERVIEW SCREEN (left: candidate camera, AI interviewer below it / right: question, answers and chat) */}
       {step === "interview" && (
         <div style={{ width: "100%", background: "#06152A", color: "#F8FAFC", display: "flex", flexDirection: "column" }}>
           {/* Question Indicator & Breadcrumbs Top Header */}
@@ -1678,7 +1679,7 @@ export default function ClaudeMockInterviewBot({ candidateData, onCompleted }) {
             </div>
           )}
 
-          {/* MAIN SPLIT-SCREEN CONTAINER (70% Candidate Video Proctoring / 30% AI Interviewer & Chat) */}
+          {/* MAIN SPLIT-SCREEN CONTAINER (left: candidate video with the AI interviewer below it / right: questions and answers) */}
           <div style={{ display: "flex", flexWrap: "wrap", gap: 20, padding: 24, background: "#06152A", alignItems: "stretch" }}>
             {/* ===================== LEFT PANE: 70% ===================== */}
             <div style={{ flex: "1 1 580px", minWidth: 320, display: "flex", flexDirection: "column", gap: 14 }}>
@@ -1687,7 +1688,7 @@ export default function ClaudeMockInterviewBot({ candidateData, onCompleted }) {
                 style={{
                   position: "relative",
                   width: "100%",
-                  height: 480,
+                  height: "clamp(300px, 50vh, 480px)", // leaves room for the interviewer below without scrolling on a laptop
                   borderRadius: 16,
                   overflow: "hidden",
                   background: "#0B192C",
@@ -1848,16 +1849,22 @@ export default function ClaudeMockInterviewBot({ candidateData, onCompleted }) {
 
               </div>
 
+              {/* AI interviewer, below the candidate's video */}
+              <div style={{ background: "#0B192C", border: "1px solid #1E293B", borderRadius: 16, padding: 14, display: "flex", flexWrap: "wrap", alignItems: "center", gap: 18, boxShadow: "0 8px 24px rgba(0,0,0,0.25)" }}>
+                <div style={{ width: 300, maxWidth: "100%" }}><InterviewerVideoAvatar state={avatarState} size="interview" /></div>
+                <div style={{ flex: "1 1 180px", minWidth: 0 }}>
+                  <div style={{ fontSize: 15, fontWeight: 800, color: "#F8FAFC" }}>Jessy</div>
+                  <div style={{ fontSize: 12, color: "#94A3B8", marginTop: 2 }}>Your AI interviewer</div>
+                  <div role="status" style={{ fontSize: 13, color: "#CBD5E1", marginTop: 10, lineHeight: 1.5 }}>
+                    {avatarState === "speaking" ? "Jessy is asking the question. Please listen." : avatarState === "listening" ? "Jessy is listening. Take your time and speak clearly." : avatarState === "waiting" ? "You can start your answer now." : "Please wait a moment."}
+                  </div>
+                </div>
+              </div>
             </div>
 
-            {/* ===================== RIGHT PANE: 30% ===================== */}
+            {/* ===================== RIGHT PANE: question and answers ===================== */}
             <div style={{ flex: "0 0 360px", width: 360, maxWidth: "100%", display: "flex", flexDirection: "column", gap: 14 }}>
-              {/* 1. AI Interviewer Card */}
-              <div style={{ width: "100%", background: "#0B192C", border: "1px solid #1E293B", borderRadius: 16, padding: 14, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", boxShadow: "0 8px 24px rgba(0,0,0,0.25)" }}>
-                <InterviewerVideoAvatar state={avatarState} size="interview" />
-              </div>
-
-              {/* 2. Current Question Block & Dynamic Question State */}
+              {/* 1. Current Question Block & Dynamic Question State */}
               <div style={{ background: "#0B192C", border: "1px solid #1E293B", borderRadius: 16, padding: 16, display: "flex", flexDirection: "column", gap: 10, boxShadow: "0 8px 24px rgba(0,0,0,0.25)" }}>
                 <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
                   <span style={{ fontSize: 11, fontWeight: 900, textTransform: "uppercase", letterSpacing: "0.04em", padding: "4px 10px", borderRadius: 6, background: "#F5B41A", color: "#0A1F3D" }}>
@@ -1874,7 +1881,7 @@ export default function ClaudeMockInterviewBot({ candidateData, onCompleted }) {
                 </h4>
               </div>
 
-              {/* 3. Action Buttons & Real-Time Proctoring Telemetry Pill */}
+              {/* 2. Action Buttons & Real-Time Proctoring Telemetry Pill */}
               <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10 }}>
                 <div style={{ background: "#0B192C", border: "1px solid #1E293B", borderRadius: 10, padding: "8px 12px", display: "flex", alignItems: "center", gap: 6, fontSize: 12, fontWeight: 700, color: "#CBD5E1", flex: 1, boxShadow: "0 2px 8px rgba(0,0,0,0.15)" }}>
                   <span style={{ fontSize: 14 }}></span>
@@ -1912,8 +1919,8 @@ export default function ClaudeMockInterviewBot({ candidateData, onCompleted }) {
                 </button>
               </div>
 
-              {/* 4. Live Conversation Thread */}
-              <div style={{ background: "#0B192C", border: "1px solid #1E293B", borderRadius: 16, padding: 14, display: "flex", flexDirection: "column", gap: 10, height: 260, overflowY: "auto", boxShadow: "0 8px 24px rgba(0,0,0,0.25)" }}>
+              {/* 3. Live Conversation Thread (fills the space down to the bottom of the left side) */}
+              <div style={{ background: "#0B192C", border: "1px solid #1E293B", borderRadius: 16, padding: 14, display: "flex", flexDirection: "column", gap: 10, flex: "1 1 260px", minHeight: 260, overflowY: "auto", boxShadow: "0 8px 24px rgba(0,0,0,0.25)" }}>
                 <div style={{ fontSize: 10.5, fontWeight: 900, textTransform: "uppercase", color: "#64748B", letterSpacing: "0.05em", paddingBottom: 8, borderBottom: "1px solid #1E293B", display: "flex", alignItems: "center", justifyContent: "space-between" }}>
                   <span>Conversation Thread</span>
                   <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
