@@ -24,7 +24,7 @@ const CompanyUserSchema = new mongoose.Schema(
     city: { type: String, default: "", trim: true }, // used to match candidates to an HR by city
     // panel_member: sees only interviews the admin allocated to them (routes/panelAccess.js)
     responsibility: { type: String, default: "", trim: true }, // e.g. "Technical - coding", "HR round"
-    rounds: { type: [String], default: [] }, // subset of ["technical", "hr"]; empty = any round
+    rounds: { type: [String], default: [] }, // subset of ["technical", "hr", "custom"]; custom = extra rounds; empty = any round
     interviewLimit: { type: Number, default: 0 }, // max open interviews; 0 = no limit
     expertise: { type: String, default: "", trim: true }, // e.g. "Inpatient coding, audit"
     availability: { type: String, default: "", trim: true }, // e.g. "Mon-Fri, 10am-6pm"
