@@ -1895,7 +1895,7 @@ companyRouter.post("/applications/:id/bgv", async (req, res) => {
     b.status = status;
     b.note = String(req.body.note || "").slice(0, 400);
     b.updatedAt = new Date().toISOString();
-    H.audit(app, "Recruiter", "BGV " + status.replace("_", " "), `${b.label}${b.note ? ` - ${b.note}` : ""}`);
+    H.audit(app, req.companyUser ? req.companyUser.name : "Company admin", "BGV " + status.replace("_", " "), `${b.label}${b.note ? ` - ${b.note}` : ""}`);
     app.markModified("hiring");
     await app.save();
     res.json({ bgv: b });
@@ -2108,7 +2108,7 @@ companyRouter.post("/applications/:id/hr-submit", async (req, res) => {
     H.audit(app, app.hiring.hr.hrName || "HR", "HR decision", `${decision.toUpperCase()} - HR score ${A.total}/${A.outOf} (${A.pct}%)${offered ? ` - offer ${offered} LPA` : ""}${decisionReason ? ` - ${decisionReason.slice(0, 120)}` : ""}`);
     const email = app.candidateId?.email, name = app.candidateId?.stage1?.fullName;
     if (decision === "hire") {
-      if (proposal && (await HRA.hrLogins(req.companyId)).length) app.hiring.offerFlow = { status: "draft", version: 0, history: [] };
+      if (proposal && (isHrLogin(req) || HRA.heldByHr(app, await HRA.hrLogins(req.companyId)))) app.hiring.offerFlow = { status: "draft", version: 0, history: [] };
       const afterHr = H.nextRound(H.forJob(hrSetup, app.jobId), "hr");
       if (afterHr !== "approval") await enterRound(app, afterHr, req.companyId); else H.setStage(app, "approval");
       await H.notifyCandidate(app, { title: `HR round complete - ${company?.companyName || "employer"}`, message: `Your HR round is complete. ${afterHr === "approval" ? "Your profile is now with management for final approval." : `The ${roundWord(afterHr, hrSetup)} is next - we'll share the schedule soon.`} Background verification: ${BGV_METHODS[bgvKey].label} - ${BGV_METHODS[bgvKey].candidateNote}`, companyName: company?.companyName || "", email, name });
@@ -2606,7 +2606,6 @@ companyRouter.post("/approval/bulk", async (req, res) => {
     if (!action) return res.status(400).json({ message: "Choose approve, hold or reject." });
     const actionReason = String(req.body.reason || "").replace(/\s+/g, " ").trim().slice(0, 600);
     if (action === "reject" && actionReason.length < 5) return res.status(400).json({ message: "Please record the reason for rejecting this offer." });
-    if (action === "approve" && (await HRA.hrLogins(req.companyId)).length) return res.status(403).json({ message: "Offers are sent by the HR executive once you approve them. Open Offers waiting for approval." });
     const company = await Company.findById(req.companyId).select("companyName stage9 jobId jdPublished").lean();
     let apps;
     if (Array.isArray(req.body.applicationIds) && req.body.applicationIds.length) apps = await loadApps(req.companyId, { ids: req.body.applicationIds });
@@ -2618,6 +2617,15 @@ companyRouter.post("/approval/bulk", async (req, res) => {
     }
     apps = apps.filter((a) => a.hiring?.stage === "approval");
     if (!apps.length) return res.status(400).json({ message: "No candidates are waiting for final approval." });
+    let hrSkipped = 0;
+    if (action === "approve") {
+      // A candidate held by an HR executive gets the offer from them. The rest (for example, a panel member did the HR round) are released here.
+      const logins = await HRA.hrLogins(req.companyId);
+      const mine = apps.filter((a) => !HRA.heldByHr(a, logins));
+      if (!mine.length) return res.status(403).json({ message: "These offers are sent by the HR executive once you approve them. Open Offer approvals." });
+      hrSkipped = apps.length - mine.length;
+      apps = mine;
+    }
     let bgvSkipped = 0;
     let bulkGates = null;
     if (action === "approve") {
@@ -2630,7 +2638,7 @@ companyRouter.post("/approval/bulk", async (req, res) => {
       bgvSkipped = apps.length - cleared.length;
       apps = cleared;
       bulkGates = gates;
-      if (!apps.length) return res.status(400).json({ message: "Background verification (BGV) is not complete for the selected candidates. Verify them in the BGV tab first, or release the offers as conditional on BGV.", code: "BGV_PENDING" });
+      if (!apps.length) return res.status(400).json({ message: "Background verification (BGV) is not complete for the selected candidates. Open Final approval, click Mark verified beside the candidate, then release the offer.", code: "BGV_PENDING" });
     }
 
     const offerIn = req.body.offer || {};
@@ -2667,7 +2675,7 @@ companyRouter.post("/approval/bulk", async (req, res) => {
       }
       return { id: app._id };
     }, 10);
-    res.json({ action, bgvSkipped, processed: results.filter((r) => r && !r.error).length, failed: results.filter((r) => r && r.error).length, seconds: Math.round((Date.now() - started) / 100) / 10 });
+    res.json({ action, bgvSkipped, hrSkipped, processed: results.filter((r) => r && !r.error).length, failed: results.filter((r) => r && r.error).length, seconds: Math.round((Date.now() - started) / 100) / 10 });
   } catch (err) {
     logger.error(`Bulk approval error: ${err.message}`);
     res.status(500).json((logger.error(`hiring route failed: ${err && err.message}`), { message: "Bulk action failed." }));

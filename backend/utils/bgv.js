@@ -14,10 +14,10 @@ function bgvGate(app, { conditional = false } = {}) {
   if (!b) return { ok: true, conditional: false, status: "none" };
   const status = b.status || "pending";
   if (status === "verified") return { ok: true, conditional: false, status };
-  if (status === "failed") return { ok: false, code: "BGV_FAILED", status, message: "Background verification failed for this candidate, so the offer cannot be sent. Reject the candidate or ask for a re-check in the BGV tab." };
+  if (status === "failed") return { ok: false, code: "BGV_FAILED", status, message: "Background verification failed for this candidate, so the offer cannot be sent. Reject the candidate, or click Mark verified after a re-check." };
   if (status === "deferred") return { ok: true, conditional: true, status, term: TERM_ONBOARDING };
   if (conditional === true) return { ok: true, conditional: true, status, term: TERM_PENDING };
-  return { ok: false, code: "BGV_PENDING", status, message: `Background verification is not finished yet (${(LABEL[status] || status).toLowerCase()}). Finish it in the BGV tab, or send the offer as conditional on background verification.` };
+  return { ok: false, code: "BGV_PENDING", status, message: `Background verification is not finished yet (${(LABEL[status] || status).toLowerCase()}). Click Mark verified when it is done, or send the offer as conditional on background verification.` };
 }
 
 module.exports = { bgvGate, TERM_PENDING, TERM_ONBOARDING, LABEL };
