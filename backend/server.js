@@ -96,8 +96,12 @@ app.use(
     credentials: true,
   })
 );
-// Smaller responses for candidates on slow connections. Used automatically once `npm i compression` has been run; harmless without it.
-try { app.use(require("compression")()); } catch (_) { /* package not installed */ }
+// Smaller responses for candidates on slow connections (the AWS load balancer does not compress for us).
+// Live streams (interview voice replies, academy activity) are left alone: compressing would hold the text back.
+try {
+  const compression = require("compression");
+  app.use(compression({ filter: (req, res) => !/event-stream/i.test(String(res.getHeader("Content-Type") || "")) && compression.filter(req, res) }));
+} catch (_) { /* package not installed */ }
 app.use(express.json({ limit: "100mb" }));
 app.use(express.urlencoded({ extended: true, limit: "2mb" }));
 app.use(security.stripMongoOperators);
@@ -172,8 +176,9 @@ const server = app.listen(PORT, () => {
     logger.info("[SCHEDULERS] Disabled on this instance (RUN_SCHEDULERS=false).");
   }
 });
-server.keepAliveTimeout = 65000; // longer than the load balancer's idle timeout, so it never reuses a socket we just closed
-server.headersTimeout = 66000;
+// Must be longer than the load balancer's idle timeout, so it never reuses a socket we just closed (set in deploy/aws/backend-stack.yml)
+server.keepAliveTimeout = Number(process.env.KEEP_ALIVE_TIMEOUT_MS) || 65000;
+server.headersTimeout = server.keepAliveTimeout + 1000;
 
 // One bad request or stray promise must not take the whole API down for every other user.
 process.on("unhandledRejection", (reason) => logger.error(`[unhandledRejection] ${reason && reason.stack ? reason.stack : reason}`));

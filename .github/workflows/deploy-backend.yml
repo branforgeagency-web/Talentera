@@ -1,0 +1,86 @@
+name: Deploy backend to AWS ECS
+
+# Runs on every push to main that touches backend/, or by hand from the Actions tab.
+# Skipped until the repository variable AWS_DEPLOY_ROLE_ARN exists (see deploy/aws/README.md).
+
+on:
+  push:
+    branches: [main]
+    paths: ["backend/**", ".github/workflows/deploy-backend.yml"]
+  workflow_dispatch:
+    inputs:
+      rollback_to:
+        description: "Roll back: full commit SHA of an earlier deploy (leave empty for a normal deploy)"
+        required: false
+
+concurrency:
+  group: deploy-backend
+  cancel-in-progress: false
+
+permissions:
+  id-token: write
+  contents: read
+
+env:
+  AWS_REGION: ${{ vars.AWS_REGION || 'ap-south-1' }}
+  ECR_REPOSITORY: talentera-backend
+  ECS_CLUSTER: talentera
+  ECS_SERVICE: talentera-backend
+
+jobs:
+  deploy:
+    if: vars.AWS_DEPLOY_ROLE_ARN != '' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        if: ${{ !inputs.rollback_to }}
+        with:
+          node-version: "22"
+          cache: "npm"
+          cache-dependency-path: backend/package-lock.json
+
+      - name: Test
+        if: ${{ !inputs.rollback_to }}
+        working-directory: backend
+        run: npm ci && npm test
+
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - uses: aws-actions/amazon-ecr-login@v2
+        id: ecr
+
+      - name: Build and push image
+        if: ${{ !inputs.rollback_to }}
+        env:
+          IMAGE: ${{ steps.ecr.outputs.registry }}/${{ env.ECR_REPOSITORY }}
+        run: |
+          docker build --platform linux/amd64 -t "$IMAGE:$GITHUB_SHA" -t "$IMAGE:live" backend
+          docker push "$IMAGE:$GITHUB_SHA"
+          docker push "$IMAGE:live"
+
+      - name: Point "live" at an earlier image
+        if: ${{ inputs.rollback_to }}
+        env:
+          IMAGE: ${{ steps.ecr.outputs.registry }}/${{ env.ECR_REPOSITORY }}
+          ROLLBACK_TO: ${{ inputs.rollback_to }}
+        run: docker buildx imagetools create -t "$IMAGE:live" "$IMAGE:$ROLLBACK_TO"
+
+      - name: Deploy and wait until healthy
+        run: |
+          DEPLOYMENT=$(aws ecs update-service --cluster "$ECS_CLUSTER" --service "$ECS_SERVICE" --force-new-deployment \
+            --query "service.deployments[?status=='PRIMARY'].id | [0]" --output text)
+          echo "Started $DEPLOYMENT"
+          aws ecs wait services-stable --cluster "$ECS_CLUSTER" --services "$ECS_SERVICE"
+          # A failed start is rolled back automatically by ECS, which also ends "stable" - so check it is still ours.
+          NOW=$(aws ecs describe-services --cluster "$ECS_CLUSTER" --services "$ECS_SERVICE" \
+            --query "services[0].deployments[?status=='PRIMARY'].id | [0]" --output text)
+          if [ "$NOW" != "$DEPLOYMENT" ]; then
+            echo "::error::The new version did not become healthy. ECS went back to the previous one. See the /ecs/talentera-backend logs."
+            exit 1
+          fi

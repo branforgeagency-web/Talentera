@@ -1,0 +1,402 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: Talentera backend on ECS Fargate (load balancer, HTTPS, persistent uploads, secrets, GitHub deploys)
+
+Parameters:
+  CertificateArn:
+    Type: String
+    Description: ACM certificate for the API domain (e.g. api.talentera.in), issued in THIS region
+    AllowedPattern: "arn:aws:acm:.+"
+  DesiredCount:
+    Type: Number
+    Default: 0
+    MaxValue: 1
+    MinValue: 0
+    Description: 0 for the first create (no image yet), then 1. More than 1 is not safe yet, live-verify and password-reset state is in memory.
+  RunSchedulers:
+    Type: String
+    Default: "false"
+    AllowedValues: ["true", "false"]
+    Description: Reminder emails / WhatsApp jobs. Keep false while Render is still running them, true after cutover.
+  StaticOutboundIp:
+    Type: String
+    Default: "false"
+    AllowedValues: ["true", "false"]
+    Description: true gives the backend one fixed outgoing IP (NAT gateway, extra monthly cost) for providers that whitelist IPs
+  Cpu:
+    Type: String
+    Default: "1024"
+    AllowedValues: ["512", "1024", "2048"]
+  Memory:
+    Type: String
+    Default: "2048"
+    AllowedValues: ["1024", "2048", "4096"]
+    Description: In MB. Uploads of up to 100 MB are held in memory, so keep 2048 or more.
+  GitHubRepo:
+    Type: String
+    Default: branforgeagency-web/Talentera
+  ExistingGitHubOidcProviderArn:
+    Type: String
+    Default: ""
+    Description: Fill in if this AWS account already has the GitHub provider (IAM > Identity providers > token.actions.githubusercontent.com)
+
+Conditions:
+  UseNat: !Equals [!Ref StaticOutboundIp, "true"]
+  CreateOidc: !Equals [!Ref ExistingGitHubOidcProviderArn, ""]
+
+Resources:
+  # ---------- Network ----------
+  Vpc:
+    Type: AWS::EC2::VPC
+    Properties:
+      CidrBlock: 10.40.0.0/16
+      EnableDnsHostnames: true
+      EnableDnsSupport: true
+      Tags: [{ Key: Name, Value: talentera }]
+  InternetGateway:
+    Type: AWS::EC2::InternetGateway
+  GatewayAttachment:
+    Type: AWS::EC2::VPCGatewayAttachment
+    Properties: { VpcId: !Ref Vpc, InternetGatewayId: !Ref InternetGateway }
+  PublicSubnetA:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !Ref Vpc
+      CidrBlock: 10.40.0.0/24
+      AvailabilityZone: !Select [0, !GetAZs ""]
+      Tags: [{ Key: Name, Value: talentera-public-a }]
+  PublicSubnetB:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !Ref Vpc
+      CidrBlock: 10.40.1.0/24
+      AvailabilityZone: !Select [1, !GetAZs ""]
+      Tags: [{ Key: Name, Value: talentera-public-b }]
+  PublicRoutes:
+    Type: AWS::EC2::RouteTable
+    Properties: { VpcId: !Ref Vpc }
+  PublicDefaultRoute:
+    Type: AWS::EC2::Route
+    DependsOn: GatewayAttachment
+    Properties: { RouteTableId: !Ref PublicRoutes, DestinationCidrBlock: 0.0.0.0/0, GatewayId: !Ref InternetGateway }
+  PublicRoutesA:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Properties: { SubnetId: !Ref PublicSubnetA, RouteTableId: !Ref PublicRoutes }
+  PublicRoutesB:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Properties: { SubnetId: !Ref PublicSubnetB, RouteTableId: !Ref PublicRoutes }
+
+  # Only with StaticOutboundIp=true
+  NatIp:
+    Type: AWS::EC2::EIP
+    Condition: UseNat
+    DependsOn: GatewayAttachment
+    Properties: { Domain: vpc }
+  NatGateway:
+    Type: AWS::EC2::NatGateway
+    Condition: UseNat
+    Properties: { SubnetId: !Ref PublicSubnetA, AllocationId: !GetAtt NatIp.AllocationId }
+  PrivateSubnetA:
+    Type: AWS::EC2::Subnet
+    Condition: UseNat
+    Properties:
+      VpcId: !Ref Vpc
+      CidrBlock: 10.40.10.0/24
+      AvailabilityZone: !Select [0, !GetAZs ""]
+      Tags: [{ Key: Name, Value: talentera-private-a }]
+  PrivateSubnetB:
+    Type: AWS::EC2::Subnet
+    Condition: UseNat
+    Properties:
+      VpcId: !Ref Vpc
+      CidrBlock: 10.40.11.0/24
+      AvailabilityZone: !Select [1, !GetAZs ""]
+      Tags: [{ Key: Name, Value: talentera-private-b }]
+  PrivateRoutes:
+    Type: AWS::EC2::RouteTable
+    Condition: UseNat
+    Properties: { VpcId: !Ref Vpc }
+  PrivateDefaultRoute:
+    Type: AWS::EC2::Route
+    Condition: UseNat
+    Properties: { RouteTableId: !Ref PrivateRoutes, DestinationCidrBlock: 0.0.0.0/0, NatGatewayId: !Ref NatGateway }
+  PrivateRoutesA:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Condition: UseNat
+    Properties: { SubnetId: !Ref PrivateSubnetA, RouteTableId: !Ref PrivateRoutes }
+  PrivateRoutesB:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Condition: UseNat
+    Properties: { SubnetId: !Ref PrivateSubnetB, RouteTableId: !Ref PrivateRoutes }
+
+  AlbSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: Talentera load balancer - public web traffic
+      VpcId: !Ref Vpc
+      SecurityGroupIngress:
+        - { IpProtocol: tcp, FromPort: 443, ToPort: 443, CidrIp: 0.0.0.0/0 }
+        - { IpProtocol: tcp, FromPort: 80, ToPort: 80, CidrIp: 0.0.0.0/0 }
+  TaskSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: Talentera backend - reachable only from the load balancer
+      VpcId: !Ref Vpc
+      SecurityGroupIngress:
+        - { IpProtocol: tcp, FromPort: 5000, ToPort: 5000, SourceSecurityGroupId: !Ref AlbSecurityGroup }
+  EfsSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: Talentera uploads volume - reachable only from the backend
+      VpcId: !Ref Vpc
+      SecurityGroupIngress:
+        - { IpProtocol: tcp, FromPort: 2049, ToPort: 2049, SourceSecurityGroupId: !Ref TaskSecurityGroup }
+
+  # ---------- Load balancer ----------
+  LoadBalancer:
+    Type: AWS::ElasticLoadBalancingV2::LoadBalancer
+    DependsOn: GatewayAttachment
+    Properties:
+      Name: talentera-backend
+      Scheme: internet-facing
+      Subnets: [!Ref PublicSubnetA, !Ref PublicSubnetB]
+      SecurityGroups: [!Ref AlbSecurityGroup]
+      LoadBalancerAttributes:
+        # The app has requests of up to 5 minutes (AI scoring, bulk Excel). KEEP_ALIVE_TIMEOUT_MS below must stay higher.
+        - { Key: idle_timeout.timeout_seconds, Value: "300" }
+  TargetGroup:
+    Type: AWS::ElasticLoadBalancingV2::TargetGroup
+    Properties:
+      VpcId: !Ref Vpc
+      Port: 5000
+      Protocol: HTTP
+      TargetType: ip
+      HealthCheckPath: /api/health
+      HealthCheckIntervalSeconds: 30
+      HealthCheckTimeoutSeconds: 10
+      HealthyThresholdCount: 2
+      # 5 minutes, so a short MongoDB interruption does not get the only task replaced
+      UnhealthyThresholdCount: 10
+      TargetGroupAttributes:
+        - { Key: deregistration_delay.timeout_seconds, Value: "60" }
+  HttpsListener:
+    Type: AWS::ElasticLoadBalancingV2::Listener
+    Properties:
+      LoadBalancerArn: !Ref LoadBalancer
+      Port: 443
+      Protocol: HTTPS
+      SslPolicy: ELBSecurityPolicy-TLS13-1-2-2021-06
+      Certificates: [{ CertificateArn: !Ref CertificateArn }]
+      DefaultActions: [{ Type: forward, TargetGroupArn: !Ref TargetGroup }]
+  HttpListener:
+    Type: AWS::ElasticLoadBalancingV2::Listener
+    Properties:
+      LoadBalancerArn: !Ref LoadBalancer
+      Port: 80
+      Protocol: HTTP
+      DefaultActions:
+        - Type: redirect
+          RedirectConfig: { Protocol: HTTPS, Port: "443", StatusCode: HTTP_301 }
+
+  # ---------- Persistent /uploads ----------
+  UploadsFileSystem:
+    Type: AWS::EFS::FileSystem
+    DeletionPolicy: RetainExceptOnCreate
+    UpdateReplacePolicy: Retain
+    Properties:
+      Encrypted: true
+      ThroughputMode: elastic
+      BackupPolicy: { Status: ENABLED }
+      FileSystemTags: [{ Key: Name, Value: talentera-uploads }]
+  UploadsMountA:
+    Type: AWS::EFS::MountTarget
+    Properties: { FileSystemId: !Ref UploadsFileSystem, SubnetId: !Ref PublicSubnetA, SecurityGroups: [!Ref EfsSecurityGroup] }
+  UploadsMountB:
+    Type: AWS::EFS::MountTarget
+    Properties: { FileSystemId: !Ref UploadsFileSystem, SubnetId: !Ref PublicSubnetB, SecurityGroups: [!Ref EfsSecurityGroup] }
+  UploadsAccessPoint:
+    Type: AWS::EFS::AccessPoint
+    Properties:
+      FileSystemId: !Ref UploadsFileSystem
+      PosixUser: { Uid: "1000", Gid: "1000" }
+      RootDirectory:
+        Path: /uploads
+        CreationInfo: { OwnerUid: "1000", OwnerGid: "1000", Permissions: "0750" }
+
+  # ---------- Image, secret, logs ----------
+  Repository:
+    Type: AWS::ECR::Repository
+    DeletionPolicy: RetainExceptOnCreate
+    UpdateReplacePolicy: Retain
+    Properties:
+      RepositoryName: talentera-backend
+      ImageScanningConfiguration: { ScanOnPush: true }
+      LifecyclePolicy:
+        LifecyclePolicyText: '{"rules":[{"rulePriority":1,"selection":{"tagStatus":"any","countType":"imageCountMoreThan","countNumber":30},"action":{"type":"expire"}}]}'
+  AppSecret:
+    Type: AWS::SecretsManager::Secret
+    DeletionPolicy: RetainExceptOnCreate
+    UpdateReplacePolicy: Retain
+    Properties:
+      Name: talentera/backend-env
+      Description: The backend's environment variables as .env text (KEY=value lines)
+      # Placeholder only. Paste the real values in the console; stack updates do not overwrite them. Never edit this line.
+      SecretString: "PLACEHOLDER=replace-me"
+  LogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties: { LogGroupName: /ecs/talentera-backend, RetentionInDays: 30 }
+
+  # ---------- ECS ----------
+  Cluster:
+    Type: AWS::ECS::Cluster
+    Properties: { ClusterName: talentera }
+  ExecutionRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement: [{ Effect: Allow, Principal: { Service: ecs-tasks.amazonaws.com }, Action: "sts:AssumeRole" }]
+      ManagedPolicyArns: ["arn:aws:iam::aws:policy/service-role/AmazonECSTaskExecutionRolePolicy"]
+      Policies:
+        - PolicyName: read-app-secret
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement: [{ Effect: Allow, Action: "secretsmanager:GetSecretValue", Resource: !Ref AppSecret }]
+  TaskRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement: [{ Effect: Allow, Principal: { Service: ecs-tasks.amazonaws.com }, Action: "sts:AssumeRole" }]
+      Policies:
+        - PolicyName: ecs-exec
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action:
+                  - ssmmessages:CreateControlChannel
+                  - ssmmessages:CreateDataChannel
+                  - ssmmessages:OpenControlChannel
+                  - ssmmessages:OpenDataChannel
+                Resource: "*"
+  TaskDefinition:
+    Type: AWS::ECS::TaskDefinition
+    Properties:
+      Family: talentera-backend
+      RequiresCompatibilities: [FARGATE]
+      NetworkMode: awsvpc
+      Cpu: !Ref Cpu
+      Memory: !Ref Memory
+      RuntimePlatform: { CpuArchitecture: X86_64, OperatingSystemFamily: LINUX }
+      ExecutionRoleArn: !GetAtt ExecutionRole.Arn
+      TaskRoleArn: !GetAtt TaskRole.Arn
+      Volumes:
+        - Name: uploads
+          EFSVolumeConfiguration:
+            FilesystemId: !Ref UploadsFileSystem
+            TransitEncryption: ENABLED
+            AuthorizationConfig: { AccessPointId: !Ref UploadsAccessPoint }
+      ContainerDefinitions:
+        - Name: backend
+          Image: !Sub "${Repository.RepositoryUri}:live"
+          Essential: true
+          StopTimeout: 30
+          LinuxParameters: { InitProcessEnabled: true }
+          PortMappings: [{ ContainerPort: 5000 }]
+          MountPoints: [{ SourceVolume: uploads, ContainerPath: /app/uploads }]
+          Environment:
+            - { Name: NODE_ENV, Value: production }
+            - { Name: PORT, Value: "5000" }
+            - { Name: TRUST_PROXY, Value: "1" }
+            - { Name: KEEP_ALIVE_TIMEOUT_MS, Value: "310000" }
+            - { Name: RUN_SCHEDULERS, Value: !Ref RunSchedulers }
+          Secrets:
+            - { Name: APP_ENV, ValueFrom: !Ref AppSecret }
+          LogConfiguration:
+            LogDriver: awslogs
+            Options:
+              awslogs-group: !Ref LogGroup
+              awslogs-region: !Ref AWS::Region
+              awslogs-stream-prefix: backend
+  Service:
+    Type: AWS::ECS::Service
+    DependsOn: [HttpsListener, UploadsMountA, UploadsMountB, PublicDefaultRoute]
+    Properties:
+      ServiceName: talentera-backend
+      Cluster: !Ref Cluster
+      TaskDefinition: !Ref TaskDefinition
+      LaunchType: FARGATE
+      DesiredCount: !Ref DesiredCount
+      EnableExecuteCommand: true
+      HealthCheckGracePeriodSeconds: 90
+      DeploymentConfiguration:
+        # Start the new version, wait until healthy, then stop the old one: no downtime
+        MinimumHealthyPercent: 100
+        MaximumPercent: 200
+        DeploymentCircuitBreaker: { Enable: true, Rollback: true }
+      NetworkConfiguration:
+        AwsvpcConfiguration:
+          AssignPublicIp: !If [UseNat, DISABLED, ENABLED]
+          SecurityGroups: [!Ref TaskSecurityGroup]
+          Subnets: !If
+            - UseNat
+            - [!Ref PrivateSubnetA, !Ref PrivateSubnetB]
+            - [!Ref PublicSubnetA, !Ref PublicSubnetB]
+      LoadBalancers:
+        - { ContainerName: backend, ContainerPort: 5000, TargetGroupArn: !Ref TargetGroup }
+
+  # ---------- GitHub deploys (no AWS keys stored in GitHub) ----------
+  GitHubOidcProvider:
+    Type: AWS::IAM::OIDCProvider
+    Condition: CreateOidc
+    # Account-wide: other projects may use it too, so it stays if this stack is deleted
+    DeletionPolicy: RetainExceptOnCreate
+    UpdateReplacePolicy: Retain
+    Properties:
+      Url: https://token.actions.githubusercontent.com
+      ClientIdList: [sts.amazonaws.com]
+  GitHubDeployRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Federated: !If [CreateOidc, !Ref GitHubOidcProvider, !Ref ExistingGitHubOidcProviderArn]
+            Action: sts:AssumeRoleWithWebIdentity
+            Condition:
+              StringEquals:
+                token.actions.githubusercontent.com:aud: sts.amazonaws.com
+                token.actions.githubusercontent.com:sub: !Sub "repo:${GitHubRepo}:ref:refs/heads/main"
+      Policies:
+        - PolicyName: deploy-backend
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - { Effect: Allow, Action: "ecr:GetAuthorizationToken", Resource: "*" }
+              - Effect: Allow
+                Action:
+                  - ecr:BatchCheckLayerAvailability
+                  - ecr:BatchGetImage
+                  - ecr:CompleteLayerUpload
+                  - ecr:GetDownloadUrlForLayer
+                  - ecr:InitiateLayerUpload
+                  - ecr:PutImage
+                  - ecr:UploadLayerPart
+                Resource: !GetAtt Repository.Arn
+              - Effect: Allow
+                Action: ["ecs:UpdateService", "ecs:DescribeServices"]
+                Resource: !Sub "arn:aws:ecs:${AWS::Region}:${AWS::AccountId}:service/${Cluster}/talentera-backend"
+
+Outputs:
+  LoadBalancerDns:
+    Description: Point api.talentera.in here (CNAME)
+    Value: !GetAtt LoadBalancer.DNSName
+  GitHubDeployRoleArn:
+    Description: GitHub repository variable AWS_DEPLOY_ROLE_ARN
+    Value: !GetAtt GitHubDeployRole.Arn
+  OutboundIp:
+    Condition: UseNat
+    Description: Fixed outgoing IP to whitelist with providers
+    Value: !Ref NatIp

@@ -1,0 +1,16 @@
+# Secrets must never be baked into the image
+.env
+.env.*
+*-key.json
+*.pem
+
+node_modules
+uploads
+_to_delete
+tests
+tmp-email-previews
+*.tmp.js
+.git
+.vite
+Dockerfile
+.dockerignore
