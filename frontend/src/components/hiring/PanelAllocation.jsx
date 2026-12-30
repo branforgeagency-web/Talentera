@@ -33,7 +33,7 @@ function AllocateByCount({ members, candidates, run }) {
       <div style={{ fontSize: 12, color: "#64748B", marginTop: 8 }}>{free.length} unallocated of {inRound.length} available in this round. For an equal split across all members use Auto-allocate below; to move work off an absent member use "Move pending interviews".</div>
       <div style={{ marginTop: 12 }}>
         <div style={{ fontSize: 12.5, fontWeight: 700 }}>{done} / {total} candidates allocated</div>
-        <div style={{ height: 8, background: "#E2E8F0", borderRadius: 99, overflow: "hidden", marginTop: 4 }}><div style={{ width: `${total ? Math.round((done / total) * 100) : 0}%`, height: "100%", background: "#16A34A" }} /></div>
+        <div style={{ height: 8, background: "var(--t-line, #E2E8F0)", borderRadius: 99, overflow: "hidden", marginTop: 4 }}><div style={{ width: `${total ? Math.round((done / total) * 100) : 0}%`, height: "100%", background: "#16A34A" }} /></div>
         <div style={{ display: "flex", gap: 14, flexWrap: "wrap", marginTop: 8, fontSize: 12.5, color: "#475569" }}>{members.map((m) => <span key={m.id}>{m.name}: <b>{m.assigned}</b></span>)}</div>
       </div>
     </Card>
@@ -56,7 +56,7 @@ function AllocationHistory({ refreshKey }) {
           <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 12.5 }}>
             <thead><tr style={{ textAlign: "left", color: "#64748B", fontSize: 11 }}><th style={{ padding: 6 }}>WHEN</th><th style={{ padding: 6 }}>CANDIDATE</th><th style={{ padding: 6 }}>EVENT</th><th style={{ padding: 6 }}>DETAIL</th><th style={{ padding: 6 }}>BY</th></tr></thead>
             <tbody>{rows.map((e, i) => (
-              <tr key={`${e.applicationId}-${i}`} style={{ borderTop: "1px solid #E2E8F0" }}>
+              <tr key={`${e.applicationId}-${i}`} style={{ borderTop: "1px solid var(--t-line, #E2E8F0)" }}>
                 <td style={{ padding: 6, whiteSpace: "nowrap" }}>{new Date(e.at).toLocaleString()}</td>
                 <td style={{ padding: 6 }}><strong>{e.candidate}</strong><div style={{ fontSize: 10.5, color: "#64748B" }}>{e.candidateCode}</div></td>
                 <td style={{ padding: 6 }}>{e.action}</td>
@@ -106,15 +106,15 @@ export default function PanelAllocation() {
   const th = { padding: "6px 8px", fontSize: 11.5, color: "#64748B", textAlign: "left" }, td = { padding: "7px 8px", borderTop: "1px solid #F1F5F9", fontSize: 12.5, verticalAlign: "top" };
   return (
     <>
-      <Card title={`Panel members (${members.length})`} right={<Link to="/companies/team" style={{ fontSize: 12.5, fontWeight: 700, color: "#2563EB" }}>+ Add / edit panel members in Team Logins</Link>}>
+      <Card title={`Panel members (${members.length})`} right={<Link to="/companies/team" style={{ fontSize: 12.5, fontWeight: 700, color: "var(--t-acct, #2563EB)" }}>+ Add / edit panel members in Team Logins</Link>}>
         {!members.length ? <div style={{ fontSize: 13, color: "#64748B" }}>No panel members yet. Create 5-6 logins with the "Interview panel member" access level in Team Logins, set each one's responsibility and interview limit, then allocate candidates here.</div> : (
           <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(230px, 1fr))", gap: 10 }}>
             {members.map((m) => (
-              <div key={m.id} style={{ border: "1px solid #E2E8F0", borderRadius: 10, padding: 10, opacity: m.active ? 1 : 0.5 }}>
+              <div key={m.id} style={{ border: "1px solid var(--t-line, #E2E8F0)", borderRadius: 10, padding: 10, opacity: m.active ? 1 : 0.5 }}>
                 <div style={{ fontWeight: 800, fontSize: 13.5 }}>{m.name}</div>
                 <div style={{ fontSize: 12, color: "#64748B" }}>{m.responsibility || "No responsibility set"}</div>
                 <div style={{ fontSize: 12, color: "#64748B" }}>{m.rounds.length ? m.rounds.join(" + ") : "any round"} · {m.memberCode}</div>
-                {(m.expertise || m.availability) && <div style={{ fontSize: 11.5, color: "#64748B" }}>{m.expertise ? `Expertise: ${m.expertise}` : ""}{m.expertise && m.availability ? " · " : ""}{m.availability ? `Available: ${m.availability}` : ""}</div>}
+                {m.expertise && <div style={{ fontSize: 11.5, color: "#64748B" }}>Expertise: {m.expertise}</div>}
                 <div style={{ marginTop: 6 }}><Pill bg={m.interviewLimit && m.assigned >= m.interviewLimit ? "#FEE2E2" : "#DBEAFE"} color={m.interviewLimit && m.assigned >= m.interviewLimit ? "#B91C1C" : "#1D4ED8"}>{m.assigned} / {m.interviewLimit || "∞"} interviews</Pill></div>
               </div>
             ))}

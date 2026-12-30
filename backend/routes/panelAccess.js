@@ -30,8 +30,8 @@ const { requireCompanyAuth } = require("../middleware/auth");
 const { sendTransactionalEmail, wrapEmailTemplate } = require("../utils/email");
 const { appUrl } = require("../utils/appUrl");
 const logger = require("../utils/logger");
-const { HR_CATEGORIES, MARK_MAX, DEFAULT_HR_CUTOFF, scoreHrAssessment, manualsOf } = require("../utils/hrQuestions");
-const { canAdmin, pushInbox } = require("../utils/companyAccess");
+const { HR_CATEGORIES, MARK_MAX, DEFAULT_HR_CUTOFF, scoreHrAssessment, manualsOf, MAX_MANUAL } = require("../utils/hrQuestions");
+const { canAssign, pushInbox } = require("../utils/companyAccess");
 const { memberCode, candidateCode } = require("../utils/ids");
 const { allocationEvents } = require("../utils/allocationHistory");
 const { buildCandidateHistory, offerStatusOf } = require("../utils/candidateHistory");
@@ -124,7 +124,7 @@ async function loadFlowApps(companyId, extra = {}) {
 }
 const adminOnly = (req, res, next) => (req.companyUser && req.companyUser.role === "panel_member" ? res.status(403).json({ message: "Admin access only." }) : next());
 // Allocation and reassignment are the admin's (head admin, branch admin or backup admin) - not a plain recruiter.
-const adminWrite = (req, res, next) => (canAdmin(req) ? next() : res.status(403).json({ message: "Only the company admin (or backup admin) can allocate candidates." }));
+const adminWrite = (req, res, next) => (canAssign(req) ? next() : res.status(403).json({ message: "Only the company admin (or backup admin) can allocate candidates." }));
 const panelOnly = (req, res, next) => (req.companyUser && req.companyUser.role === "panel_member" ? next() : res.status(403).json({ message: "This page is for panel member logins." }));
 
 // `apps` stays the Technical / HR candidates (what allocation and reassignment work on); `load` also counts candidates a member holds in an extra round,
@@ -334,6 +334,25 @@ router.get("/members/feedback", requireCompanyAuth, adminOnly, async (req, res) 
   } catch (err) { res.status(500).json({ message: "Could not load feedback." }); }
 });
 
+// GET /members/interview-records - every submitted interview result of the company, newest first (Training Manager and admins)
+router.get("/members/interview-records", requireCompanyAuth, adminOnly, async (req, res) => {
+  try {
+    const apps = await Application.find({ companyId: req.companyId, "hiring.panelFeedback.0": { $exists: true } }).populate("candidateId", "stage1.fullName stage1.specialty email").lean();
+    const jobIds = [...new Set(apps.map((a) => a.jobId).filter(Boolean))];
+    const [jobs, co] = await Promise.all([Job.find({ jobId: { $in: jobIds } }).select("jobId fields.roletitle").lean(), Company.findById(req.companyId).select("jobId stage9.roletitle").lean()]);
+    const titles = Object.fromEntries(jobs.map((j) => [j.jobId, (j.fields && j.fields.roletitle) || ""]));
+    if (co && co.jobId && !titles[co.jobId]) titles[co.jobId] = (co.stage9 && co.stage9.roletitle) || "";
+    const records = apps.flatMap((a) => (a.hiring.panelFeedback || []).map((f) => ({
+      id: `${a._id}-${f.memberId}-${f.round}-${f.roundId || ""}`, applicationId: String(a._id), candidate: candName(a.candidateId), email: (a.candidateId && a.candidateId.email) || "",
+      specialty: [].concat((a.candidateId && a.candidateId.stage1 && a.candidateId.stage1.specialty) || []).join(", "),
+      jobTitle: titles[a.jobId] || a.jobId || "", stageNow: a.hiring.stage, round: f.round === "custom" ? f.roundName || "Extra round" : f.round === "hr" ? "HR round" : "Technical round",
+      interviewer: f.memberName || "", pct: f.pct ?? null, passMark: f.passMark ?? null, recommendation: f.recommendation || "", reason: f.reason || "", notes: f.notes || "",
+      scores: Object.entries(f.scores || {}).map(([label, value]) => ({ label, value })), at: f.at || null,
+    }))).sort((x, y) => new Date(y.at || 0) - new Date(x.at || 0));
+    res.json({ records });
+  } catch (err) { logger.error(`Interview records: ${err.message}`); res.status(500).json({ message: "Could not load the interview records." }); }
+});
+
 // ---------------------------------------------------------------- panel member side
 /** Is the HR round still ahead of a candidate who is in round `afterKey`? */
 function hrIsAhead(setup, jobId, afterKey) {
@@ -408,7 +427,7 @@ router.get("/panel/my-interviews", requireCompanyAuth, panelOnly, async (req, re
         roundName: round === "custom" ? ((h.custom && h.custom.name) || "Extra round") : round === "hr" ? "HR round" : "Technical round",
         jobId: a.jobId || "", jobTitle: titles[a.jobId] || "",
         durationMin: round === "custom" ? ((h.custom && h.custom.durationMin) || 30) : round === "hr" ? ((H.forJob(setup, a.jobId).hrDurationMin) || 30) : ((H.forJob(setup, a.jobId).technicalDurationMin) || 45),
-        candidate: { code: candidateCode(c._id), email: c.email || "", mobile: c.mobile || s1.mobile || "", hasResume: !!c.resumeUrl, name: candName(c), city: s1.city || "", experience: s1.experience || "", degree: s1.degree || "", college: s1.collegeName || "", specialty: c.stage2?.specialty || c.rcmDomainSelection?.primaryDomain || "" },
+        candidate: { code: candidateCode(c._id), email: c.email || "", mobile: c.mobile || s1.mobile || "", hasResume: !!c.resumeUrl, name: candName(c), city: s1.city || "", experience: s1.experience || "", degree: s1.degree || "", college: s1.collegeName || "", specialty: c.stage2?.specialty || c.rcmDomainSelection?.primaryDomain || "", certification: c.stage3 && !c.stage3.skipped ? String(c.stage3.certName || c.stage3.name || "") : "" },
         referral: sanitizeReferralSummary(a.referral),
         examPct: h.exam?.pct ?? h.exam?.score ?? null,
         stage: h.stage,
@@ -430,7 +449,7 @@ router.get("/panel/my-interviews", requireCompanyAuth, panelOnly, async (req, re
       };
     });
     const hrList = items.some((x) => x.active && x.canChooseHr) ? await hrChoices(req.companyId).catch(() => []) : [];
-    res.json({ jobs: await jobDescriptionMap(req.companyId, mine.map((a) => a.jobId)), hrChoices: hrList, hrAllocMode: HRA.modeOf(setup), officeAddress: (setup && setup.officeAddress) || "", canAddRounds: !setup || setup.panelCanAddRounds !== false, member: { name: req.companyUser.name, responsibility: req.companyUser.responsibility || "", limit: req.companyUser.interviewLimit || 0 }, criteria: (setup && setup.scorecardCriteria) || [], hrCategories: HR_CATEGORIES, hrMarkMax: MARK_MAX, hrPassMark: Number(setup && setup.hrCutoffPct) > 0 ? Number(setup.hrCutoffPct) : DEFAULT_HR_CUTOFF, checklistQuestions: ((setup && setup.checklistQuestions) || []).slice(0, 10), qaQuestions: ((setup && setup.qaQuestions) || []).slice(0, 30).map((x) => ({ q: x.q, a: x.a })), questionBankPresets: buildQuestionBankPresets(), cutoffs: { exam: (setup && setup.examCutoffPct) || 65, technical: (setup && setup.technicalCutoffPct) || 60, hr: (setup && setup.hrCutoffPct) || 60 }, durations: { technical: (setup && setup.technicalDurationMin) || 45, hr: (setup && setup.hrDurationMin) || 30 }, items });
+    res.json({ jobs: await jobDescriptionMap(req.companyId, mine.map((a) => a.jobId)), hrChoices: hrList, hrAllocMode: HRA.modeOf(setup), officeAddress: (setup && setup.officeAddress) || "", canAddRounds: !setup || setup.panelCanAddRounds !== false, member: { name: req.companyUser.name, responsibility: req.companyUser.responsibility || "", limit: req.companyUser.interviewLimit || 0 }, criteria: (setup && setup.scorecardCriteria) || [], hrCategories: HR_CATEGORIES, hrMarkMax: MARK_MAX, hrMaxQuestions: MAX_MANUAL, hrPassMark: Number(setup && setup.hrCutoffPct) > 0 ? Number(setup.hrCutoffPct) : DEFAULT_HR_CUTOFF, checklistQuestions: ((setup && setup.checklistQuestions) || []).slice(0, 10), qaQuestions: ((setup && setup.qaQuestions) || []).slice(0, 30).map((x) => ({ q: x.q, a: x.a })), questionBankPresets: buildQuestionBankPresets(), cutoffs: { exam: (setup && setup.examCutoffPct) || 65, technical: (setup && setup.technicalCutoffPct) || 60, hr: (setup && setup.hrCutoffPct) || 60 }, durations: { technical: (setup && setup.technicalDurationMin) || 45, hr: (setup && setup.hrDurationMin) || 30 }, items });
   } catch (err) { logger.error(`My interviews: ${err.message}`); res.status(500).json({ message: "Could not load your interviews." }); }
 });
 
@@ -590,7 +609,10 @@ router.put("/panel/:id/schedule", requireCompanyAuth, panelOnly, async (req, res
     }
     const by = req.companyUser.name || req.companyUser.email || "Panel member";
     if (round === "technical") {
-      Object.assign(r, { mode, scheduledAt: whenIso, meetingLink: walkIn ? "" : link, office: walkIn ? address : "", scheduledByPanel: true });
+      // What to carry and the instructions come from the company's Setup
+      const setup = await Promise.resolve(HiringSetup.findOne({ companyId: req.companyId }).select("documentsToCarry interviewInstructions").lean()).catch(() => null);
+      if (setup) { r.documentsToCarry = r.documentsToCarry || setup.documentsToCarry || ""; r.instructions = r.instructions || setup.interviewInstructions || ""; }
+      Object.assign(r, { mode, status: r.status || "scheduled", scheduledAt: whenIso, meetingLink: walkIn ? "" : link, office: walkIn ? address : "", scheduledByPanel: true });
       if (walkIn && !r.checkinToken) r.checkinToken = H.randomToken(6);
       if (!walkIn) r.checkinToken = "";
     } else {
@@ -824,8 +846,15 @@ router.post("/panel/:id/feedback", requireCompanyAuth, panelOnly, async (req, re
     // HR round: the same standardized scorecard the admin's HR form uses (5 mandatory categories + the optional manual question).
     let hrA = null;
     if (round === "hr") {
-      const scored = scoreHrAssessment(req.body, h.hr && h.hr.questions);
+      // Questions the interviewer added during the interview join the prepared ones (up to MAX_MANUAL in all).
+      const added = (Array.isArray(req.body.addedQuestions) ? req.body.addedQuestions : []).map((q) => String(q || "").trim()).filter(Boolean);
+      const prepared = manualsOf(h.hr && h.hr.questions);
+      if (prepared.length + added.length > MAX_MANUAL) return res.status(400).json({ message: `You can ask up to ${MAX_MANUAL} questions of your own in the HR round.` });
+      const all = manualsOf([...prepared, ...added]);
+      const questions = added.length ? { ...((h.hr && h.hr.questions) || {}), manual: all[0] || "", manualList: all } : h.hr && h.hr.questions;
+      const scored = scoreHrAssessment(req.body, questions);
       if (!scored.ok) return res.status(400).json({ message: scored.message });
+      if (added.length) h.hr = { ...(h.hr || {}), questions };
       hrA = scored.data;
     }
     const pct = hrA ? hrA.pct : entries.length ? Math.round((entries.reduce((s, [, v]) => s + v, 0) / (entries.length * 10)) * 100) : null;
@@ -909,6 +938,13 @@ router.post("/panel/:id/feedback", requireCompanyAuth, panelOnly, async (req, re
     }
     app.markModified("hiring");
     await app.save();
+    // Tell the company side (Training Manager and admins) that a result is in; the full record is under "Interview Records".
+    const recWord = { advance: "Recommended for the next round", hold: "Hold", reject: "Not recommended" }[recommendation];
+    Promise.resolve(Notification.create({
+      recipientType: "company", recipientId: String(req.companyId), type: "hiring_update", title: `Interview result: ${candName(app.candidateId)}`,
+      message: `${req.companyUser.name} submitted the ${round === "hr" ? "HR round" : round === "custom" ? h.custom?.name || "extra round" : "technical round"} result${pct != null ? ` (${pct}%)` : ""}. ${recWord}.`,
+      meta: { actionUrl: "/companies/home?section=records" },
+    })).catch((e) => logger.warn(`Interview result notice failed: ${e.message}`));
     const hrName = nextStage === "hr" && round !== "hr" ? (h.hr && (h.hr.hrName || (h.hr.assignedMemberNames || [])[0])) || "" : "";
     res.json({ feedback: fb, stage: nextStage, ...(hrName ? { hrName } : {}), ...(held ? { held } : {}), ...(adhoc && h.custom ? { custom: h.custom } : {}) });
   } catch (err) { logger.error(`Panel feedback: ${err.message}`); res.status(500).json({ message: "Could not save feedback." }); }
@@ -987,7 +1023,7 @@ async function enterNextStageFromPanel({ app, setup, companyId, afterKey, reason
 /** Admin inbox for a company (branch admins and backup admins). */
 async function notifyAdmins(companyId, payload) {
   try {
-    const heads = (await CompanyUser.find({ companyId, active: true, $or: [{ role: "branch_admin" }, { isBackupAdmin: true }] }).select("_id").lean()) || [];
+    const heads = (await CompanyUser.find({ companyId, active: true, $or: [{ role: { $in: ["branch_admin", "hr_manager"] } }, { isBackupAdmin: true }] }).select("_id").lean()) || [];
     if (heads.length) await pushInbox(heads.map((u) => u._id), payload);
   } catch (_) { /* optional */ }
 }
@@ -1424,6 +1460,20 @@ async function hrDocsAccess(req) {
   if (!kyc || !eduUnlocked(app)) return { error: [403, "Documents are not unlocked yet."] };
   return { app, cand: app.candidateId };
 }
+// Does this login hold the candidate's current interview? A panel member they are allocated to or, in the HR round, their HR executive.
+const interviews = (u, h) => Boolean(u) && ((u.role === "panel_member" && idsOf(h.stage === "custom" ? h.custom : h[ownerKey(h.stage)]).includes(String(u._id)))
+  || (u.role === "hr_member" && h.stage === "hr" && String((h.hr && h.hr.hrId) || "") === String(u._id)));
+// GET /panel/:id/profile - the complete profile, only for the interviewer who has this candidate in the current round
+router.get("/panel/:id/profile", requireCompanyAuth, async (req, res) => {
+  try {
+    const app = await Application.findOne({ _id: req.params.id, companyId: req.companyId }).populate("candidateId");
+    const h = app && app.hiring;
+    if (!app || !h || ![...ROUND_STAGES, "custom"].includes(h.stage) || !interviews(req.companyUser, h)) return res.status(403).json({ message: "This candidate is not allocated to you." });
+    const [titles, setup] = await Promise.all([jobTitleMap(req.companyId, [app.jobId]), HiringSetup.findOne({ companyId: req.companyId }).lean()]);
+    const c = app.candidateId || {};
+    res.json(require("../utils/panelProfile").panelProfile(c.toObject ? c.toObject() : c, app, { round: h.stage, jobTitle: titles[app.jobId] || "", setup }));
+  } catch (err) { logger.error(`Panel candidate profile: ${err.message}`); res.status(500).json({ message: "Could not load the profile." }); }
+});
 // GET /panel/:id/resume - only the panel member allocated to this candidate in the current round
 router.get("/panel/:id/resume", requireCompanyAuth, panelOnly, require("../utils/lightLimiter").lightLimiter({ keyFn: (r) => `${r.companyId}:${r.companyUser?._id}` }), async (req, res) => {
   try {
@@ -1478,13 +1528,18 @@ router.post("/members/instruction", requireCompanyAuth, adminOnly, adminWrite, a
 });
 
 // ---------------------------------------------------------------- admin monitoring dashboard
+const specialtyOf = (c) => [].concat((c && ((c.stage2 && c.stage2.specialty) || (c.rcmDomainSelection && c.rcmDomainSelection.primaryDomain))) || []).join(", ");
 router.get("/members/dashboard", requireCompanyAuth, adminOnly, async (req, res) => {
   try {
-    const [users, apps, setup] = await Promise.all([
+    const [newApplicants, users, apps, setup] = await Promise.all([
+      // Applied, and nobody has shortlisted or rejected them yet
+      Promise.resolve(Application.countDocuments({ companyId: req.companyId, status: "applied", "hiring.stage": { $in: [null, "", "applied"] } })).catch(() => 0),
       CompanyUser.find({ companyId: req.companyId, role: "panel_member" }).lean(),
-      Application.find({ companyId: req.companyId, "hiring.stage": { $exists: true, $ne: null } }).populate("candidateId", "stage1.fullName stage1.city email"),
+      Application.find({ companyId: req.companyId, "hiring.stage": { $exists: true, $ne: null } }).populate("candidateId", "stage1.fullName stage1.city email stage2.specialty rcmDomainSelection.primaryDomain"),
       HiringSetup.findOne({ companyId: req.companyId }).select("workflow technicalCutoffPct technicalDurationMin hrDurationMin jobConfigs officeAddress").lean(),
     ]);
+    // The same new applicants by name, so the Training Manager can see them by specialty
+    const waiting = await Promise.resolve(Application.find({ companyId: req.companyId, status: "applied", "hiring.stage": { $in: [null, "", "applied"] } }).populate("candidateId", "stage1.fullName stage2.specialty rcmDomainSelection.primaryDomain")).catch(() => []);
     const inFlow = apps.filter((a) => a.hiring && a.hiring.stage);
     const stages = { exam: 0, technical: 0, hr: 0, custom: 0, approval: 0, offered: 0, hold: 0, rejected: 0 };
     const customDoneOf = (a) => Object.keys((a.hiring && a.hiring.customDone) || {}).length;
@@ -1506,7 +1561,7 @@ router.get("/members/dashboard", requireCompanyAuth, adminOnly, async (req, res)
       return { id, memberCode: memberCode(u._id), name: u.name, responsibility: u.responsibility || "", expertise: u.expertise || "", availability: u.availability || "", rounds: u.rounds || [], limit: u.interviewLimit || 0, active: u.active !== false, allocated, interviewsConducted: conducted, interviewsPending: pendingFeedback, candidatesCompleted: completed, pendingFeedback, recommendations: rec };
     });
 
-    const titles = await jobTitleMap(req.companyId, inFlow.map((a) => a.jobId));
+    const titles = await jobTitleMap(req.companyId, [...inFlow, ...waiting].map((a) => a.jobId));
     const nameById = Object.fromEntries(users.map((u) => [String(u._id), u.name]));
     // Interview time: one row per interviewer, round and candidate, next to the planned length for that job.
     const interviewTimes = inFlow.flatMap((a) => {
@@ -1526,6 +1581,7 @@ router.get("/members/dashboard", requireCompanyAuth, adminOnly, async (req, res)
         id: String(a._id), code: candidateCode(a.candidateId && a.candidateId._id), name: candName(a.candidateId), stage: h.stage, outcome, reason,
         referral: sanitizeReferralSummary(a.referral),
         jobId: a.jobId || "", jobTitle: titles[a.jobId] || "", offerStatus: offerStatusOf(h),
+        specialty: specialtyOf(a.candidateId),
         interviewDates: [t.scheduledAt || (t.interview && t.interview.scheduledAt), (hr.interview && hr.interview.scheduledAt) || hr.scheduledAt, ...customsOf(a).map((c) => c.interview && c.interview.scheduledAt)].filter(Boolean),
         rounds: [...(h.technical ? ["technical"] : []), ...(h.hr && (h.hr.assignedMemberId || (h.hr.assignedMemberIds || []).length || h.hr.status) ? ["hr"] : []), ...(customsOf(a).length ? ["custom"] : [])],
         rejectedAt: h.stage === "rejected" ? h.rejection?.round || "" : "",
@@ -1533,15 +1589,20 @@ router.get("/members/dashboard", requireCompanyAuth, adminOnly, async (req, res)
         interviewers: [...new Set([...namesOf(t), ...namesOf(hr), ...customsOf(a).flatMap((c) => namesOf(c))])],
         recommendations: (h.panelFeedback || []).map((f) => ({ member: f.memberName, round: f.round, recommendation: f.recommendation, reason: f.reason, pct: f.pct, final: !!f.recommendFinal, at: f.at || f.submittedAt || f.createdAt || null })),
         activeRound: ["technical", "hr", "custom"].includes(h.stage) ? h.stage : "",
+        // In a round, but nobody (panel member or HR executive) has been given the interview
+        needsInterviewer: ["technical", "hr", "custom"].includes(h.stage) && !PW.workloadIds(a).length && !(h.stage === "hr" && hr.hrId),
+        interviewerIds: ["technical", "hr", "custom"].includes(h.stage) ? PW.workloadIds(a) : [],
         activeRoundName: h.stage === "custom" ? ((h.custom && h.custom.name) || "Extra round") : "",
         // Panel members allocated for the current round (Technical, HR or an extra round) who have not submitted their evaluation yet.
         pendingMembers: ["technical", "hr", "custom"].includes(h.stage) ? PW.workloadIds(a).filter((mid) => !PW.hasFeedback(a, mid)).map((mid) => nameById[mid] || "Panel member") : [],
         // What the admin needs to book (or re-book) the current round's interview from the Interview Scheduling screen.
         slot: h.stage === "technical"
-          ? { round: "technical", booked: !!t.panelId, at: t.scheduledAt || null, mode: t.mode || "", meetingLink: t.meetingLink || "", address: t.office || "", locked: !!(t.interviewCompletedAt || (t.scores || []).length), rescheduleRequest: t.rescheduleRequest || null }
+          ? { round: "technical", booked: !!t.scheduledAt, at: t.scheduledAt || null, mode: t.mode || "", meetingLink: t.meetingLink || "", address: t.office || "", locked: !!(t.interviewCompletedAt || (t.scores || []).length), rescheduleRequest: t.rescheduleRequest || null }
           : h.stage === "hr"
             ? { round: "hr", booked: !!(hr.interview && hr.interview.scheduledAt), at: (hr.interview && hr.interview.scheduledAt) || null, mode: (hr.interview && hr.interview.mode) || "", meetingLink: (hr.interview && hr.interview.meetingLink) || "", phone: (hr.interview && hr.interview.phone) || "", address: (hr.interview && hr.interview.office) || "", hrType: (hr.interview && hr.interview.type) || "standard", locked: false, rescheduleRequest: hr.rescheduleRequest || null }
-            : null,
+            : h.stage === "custom" && h.custom
+              ? { round: "custom", booked: !!(h.custom.interview && h.custom.interview.scheduledAt), at: (h.custom.interview && h.custom.interview.scheduledAt) || null, mode: { online: "virtual", phone: "telephonic" }[h.custom.interview && h.custom.interview.mode] || (h.custom.interview && h.custom.interview.mode) || "", rescheduleRequest: h.custom.rescheduleRequest || null }
+              : null,
         schedule: [
           ...((t.scheduledAt || t.interview?.scheduledAt) ? [{ round: "technical", at: t.scheduledAt || t.interview.scheduledAt, interviewers: namesOf(t) }] : []),
           ...(((hr.interview && hr.interview.scheduledAt) || hr.scheduledAt) ? [{ round: "hr", at: (hr.interview && hr.interview.scheduledAt) || hr.scheduledAt, interviewers: namesOf(hr) }] : []),
@@ -1566,6 +1627,8 @@ router.get("/members/dashboard", requireCompanyAuth, adminOnly, async (req, res)
         offerLettersGenerated: offersGenerated,
         offerLettersPending: awaitingOffer.length,
       },
+      newApplicants: Number(newApplicants) || 0,
+      waitingApplicants: waiting.map((a) => ({ id: String(a._id), name: candName(a.candidateId), specialty: specialtyOf(a.candidateId), jobId: a.jobId || "", jobTitle: titles[a.jobId] || "" })),
       officeAddress: setup?.officeAddress || "",
       workflow: setup?.workflow || { exam: true, technical: true, hr: true },
       totals: {

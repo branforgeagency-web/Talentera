@@ -5,7 +5,7 @@ const { pushInbox } = require("./companyAccess");
 const logger = require("./logger");
 
 async function adminIds(companyId) {
-  try { return ((await CompanyUser.find({ companyId, active: true, $or: [{ role: "branch_admin" }, { isBackupAdmin: true }] }).select("_id").lean()) || []).map((u) => u._id); } catch (_) { return []; }
+  try { return ((await CompanyUser.find({ companyId, active: true, $or: [{ role: { $in: ["branch_admin", "hr_manager"] } }, { isBackupAdmin: true }] }).select("_id").lean()) || []).map((u) => u._id); } catch (_) { return []; }
 }
 
 async function notifyHiringTeam(companyId, { title, message, hrId = "", extraIds = [], type = "application_update", meta } = {}) {

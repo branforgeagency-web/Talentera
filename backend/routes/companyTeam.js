@@ -6,7 +6,10 @@ const { requireCompanyAuth, requireCompanyHead } = require("../middleware/auth")
 const { sendTransactionalEmail, wrapEmailTemplate } = require("../utils/email");
 const K = require("../utils/emailKit");
 const { sendTransactionalSms } = require("../utils/sms");
+const { ACCESS_GROUPS, hasAccessList, accessOf, cleanAccess } = require("../utils/loginAccess");
 const logger = require("../utils/logger");
+const { headIsViewOnly, effectivePermissions } = require("../utils/companyAccess");
+const Notification = require("../models/Notification");
 const { releasePendingInterviews } = require("../utils/panelRelease");
 const { releaseHrCandidates } = require("../utils/hrAllocation");
 const { memberCode } = require("../utils/ids");
@@ -15,20 +18,48 @@ const panelImport = require("../utils/panelImport");
 
 const router = express.Router();
 
-const MAX_LOGINS_PER_BRANCH = 5;
 const MAX_LOGINS_TOTAL = 50;
-const ROLES = ["branch_admin", "recruiter", "viewer", "panel_member", "hr_member"];
+const ROLES = [
+  "hr_manager",
+  "branch_admin",
+  "training_manager",
+  "technical_admin",
+  "finance_admin",
+  "recruiter",
+  "viewer",
+  "panel_member",
+  "hr_member",
+];
 const MAX_PANEL_MEMBERS = 10; // panel members are not counted against the per-branch login limit
 const ROLE_NAMES = {
-  branch_admin: "Branch Admin",
+  hr_manager: "HR Manager",
+  branch_admin: "Branch Admin / MD",
+  training_manager: "Training Manager (Specialty Hiring)",
+  technical_admin: "Technical Department",
+  finance_admin: "Finance / Billing Department",
   recruiter: "Recruiter",
   viewer: "Viewer (Read Only)",
   panel_member: "Interview Panel Member",
   hr_member: "HR Executive",
 };
+const ROLE_DEPARTMENT = {
+  hr_manager: "hr",
+  branch_admin: "management",
+  training_manager: "training_hiring",
+  technical_admin: "technical",
+  finance_admin: "finance",
+  recruiter: "hiring",
+  viewer: "management",
+  panel_member: "panel",
+  hr_member: "hr",
+};
 // Shown in the welcome email: what each role can do (same rules as middleware/auth.js and utils/companyAccess.js)
 const ROLE_INTRO = {
+  hr_manager: ["Post jobs and shortlist candidates.", "Add interview panel members and HR executives.", "Allocate candidates, follow every round, and approve and release offers."],
   branch_admin: ["Post jobs and manage applicants.", "Allocate candidates to interviewers.", "Approve the final selection and offers."],
+  training_manager: ["See the candidates and open jobs for each specialty.", "Allocate shortlisted candidates to the interviewers who know that specialty."],
+  technical_admin: ["Configure technical integrations, webhooks, API keys, and plug-ins into Talentera."],
+  finance_admin: ["View Talentera charges, invoices, payment history, and GST billing details."],
   recruiter: ["Post jobs and shortlist applicants.", "Send assessments and schedule interviews."],
   viewer: ["View jobs, applicants and hiring progress. This login cannot make changes."],
   panel_member: ["See the candidates and job descriptions allocated to you.", "Schedule and conduct interviews.", "Submit scores, feedback and your recommendation."],
@@ -118,19 +149,72 @@ async function dispatchPasswordReset({ name, email, mobile, newPassword, branch,
 }
 
 // Everything here is for the head admin only.
-router.use(requireCompanyAuth, requireCompanyHead);
+// Who creates whom: the main admin adds the hierarchy, the HR Manager adds the people who do the hiring.
+const HEAD_ADDS = ["hr_manager", "training_manager", "technical_admin", "finance_admin"];
+const HR_ADDS = ["panel_member", "hr_member", "recruiter"];
+router.use(requireCompanyAuth, async (req, res, next) => {
+  const isHr = Boolean(req.companyUser && req.companyUser.role === "hr_manager");
+  const creating = req.method === "POST" && req.path === "/";
+  const role = req.body && req.body.role;
+  const wrong = (allowed) => (creating && !allowed.includes(role)) || (role !== undefined && !allowed.includes(role));
+  if (!isHr) {
+    // A company that was already hiring without an HR Manager keeps adding every kind of login itself.
+    if (!req.companyUser && !["GET", "HEAD"].includes(req.method) && (await Promise.resolve(headIsViewOnly(req.companyId)).catch(() => false))) {
+      // People the HR Manager added: the main admin sees them and can switch a login off, but the HR Manager changes the rest.
+      const id = (req.path.match(/^\/([a-f0-9]{24})$/i) || [])[1];
+      if (id && (req.method === "DELETE" || Object.keys(req.body || {}).some((k) => !["active", "access"].includes(k)))) {
+        const target = await Promise.resolve(CompanyUser.findOne({ _id: id, companyId: req.companyId })).catch(() => null);
+        if (target && HR_ADDS.includes(target.role)) return res.status(403).json({ message: "Your HR Manager manages this login. You can switch it off if needed." });
+      }
+      if (wrong(HEAD_ADDS) || /^\/panel\//.test(req.path)) return res.status(403).json({ message: "The main admin adds the HR Manager, Training Manager, Technical and Finance logins. Interviewers and recruiters are added by your HR Manager." });
+    }
+    return requireCompanyHead(req, res, next);
+  }
+  req.hrTeam = true;
+  if (Array.isArray(req.companyUser.accessList) && !req.companyUser.accessList.includes("panels.manage")) return res.status(403).json({ message: "Your login does not have access to this. Ask your company admin if you need it." });
+  if (wrong(HR_ADDS)) return res.status(403).json({ message: "You can add interview panel members, HR executives and recruiters. Other logins are created by the main admin." });
+  ["customRoleId", "reportsToUserId", "branchScope", "isBackupAdmin"].forEach((k) => { if (req.body) delete req.body[k]; });
+  return next();
+});
+/** Logins this person may see and change. */
+const teamScope = (req) => ({ companyId: req.companyId, ...(req.hrTeam ? { role: { $in: HR_ADDS } } : {}) });
+
+const totalMax = (company) => Number(company?.seatLimits?.totalUsers) || MAX_LOGINS_TOTAL;
 
 // GET /api/company/team - all sub-logins + limits
 router.get("/", async (req, res) => {
   try {
-    const users = await CompanyUser.find({ companyId: req.companyId }).sort({ branch: 1, createdAt: 1 }).lean();
+    const [users, company] = await Promise.all([
+      CompanyUser.find({ companyId: req.companyId }).sort({ branch: 1, createdAt: 1 }).lean(),
+      Company.findById(req.companyId).select("seatLimits").lean(),
+    ]);
+    const seen = users.filter((u) => !req.hrTeam || HR_ADDS.includes(u.role));
+    const access = await Promise.all(seen.map((u) => (hasAccessList(u.role) ? accessOf(u) : null)));
     res.json({
-      users: users.map(({ passwordHash, inbox, ...u }) => ({ ...u, memberCode: memberCode(u._id) })),
-      limits: { perBranch: MAX_LOGINS_PER_BRANCH, total: MAX_LOGINS_TOTAL },
+      users: seen.map(({ passwordHash, inbox, accessList, ...u }, i) => ({ ...u, memberCode: memberCode(u._id), accessInfo: access[i] })),
+      accessGroups: ACCESS_GROUPS,
+      limits: { total: totalMax(company) },
     });
   } catch (err) {
     logger.error(`List company team error: ${err.message}`);
     res.status(500).json({ message: "Failed to load team logins." });
+  }
+});
+
+// POST /api/company/team/more-logins { total } - ask Talentera for a higher login limit
+router.post("/more-logins", async (req, res) => {
+  try {
+    if (req.companyUser) return res.status(403).json({ message: "Only the main admin can ask for more logins." });
+    const company = await Company.findById(req.companyId).select("companyName email seatLimits").lean();
+    if (!company) return res.status(404).json({ message: "Company not found." });
+    const total = Number(req.body.total);
+    const max = totalMax(company);
+    if (!Number.isInteger(total) || total <= max || total > 1000) return res.status(400).json({ message: `Enter a number above your current limit of ${max}.` });
+    await Notification.create({ recipientType: "staff", recipientId: "staff", type: "system", title: "More logins requested", message: `${company.companyName || company.email} asks for ${total} logins (now ${max}). Change it under Companies, Fill profile.`, meta: { companyId: String(company._id), total } });
+    return res.json({ message: "Your request is with Talentera. We will tell you when the limit is changed." });
+  } catch (err) {
+    logger.error(`More logins request error: ${err.message}`);
+    return res.status(500).json({ message: "Could not send your request." });
   }
 });
 
@@ -153,13 +237,11 @@ router.post("/", async (req, res) => {
 
     if (!name) return res.status(400).json({ message: "Enter the person's name." });
     if (!emailRe.test(email)) return res.status(400).json({ message: "Enter a valid email address." });
-    if (!branch) return res.status(400).json({ message: "Enter the branch / location for this login." });
     if (password.length < 8) return res.status(400).json({ message: "Password must be at least 8 characters." });
 
-    const [companyTaken, userTaken, branchCount, totalCount] = await Promise.all([
+    const [companyTaken, userTaken, totalCount] = await Promise.all([
       Company.exists({ email }),
       CompanyUser.exists({ email }),
-      CompanyUser.countDocuments({ companyId: req.companyId, branch: new RegExp(`^${branch.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`, "i") }),
       CompanyUser.countDocuments({ companyId: req.companyId }),
     ]);
     if (companyTaken || userTaken) return res.status(409).json({ message: "This email already has a login. Use a different email." });
@@ -169,13 +251,20 @@ router.post("/", async (req, res) => {
     } else if (role === "panel_member") {
       const panelCount = await CompanyUser.countDocuments({ companyId: req.companyId, role: "panel_member" });
       if (panelCount >= MAX_PANEL_MEMBERS) return res.status(400).json({ message: `Maximum ${MAX_PANEL_MEMBERS} panel members reached.` });
-    } else if (branchCount >= MAX_LOGINS_PER_BRANCH) {
-      return res.status(400).json({ message: `Branch "${branch}" already has ${MAX_LOGINS_PER_BRANCH} logins (the maximum). Remove one first.` });
     }
-    if (totalCount >= MAX_LOGINS_TOTAL) return res.status(400).json({ message: `Maximum ${MAX_LOGINS_TOTAL} team logins reached.` });
-
-    const head = await Company.findById(req.companyId).select("contactName companyName").lean();
+    const head = await Company.findById(req.companyId).select("contactName companyName branchName seatLimits").lean();
     const companyName = head?.companyName || "Company";
+    const configuredTotal = Number(head?.seatLimits?.totalUsers || 0);
+    const effectiveTotalMax = configuredTotal > 0 ? configuredTotal : MAX_LOGINS_TOTAL;
+    if (totalCount >= effectiveTotalMax) {
+      return res.status(400).json({ message: `Maximum ${effectiveTotalMax} team logins reached.` });
+    }
+
+    const department = ROLE_DEPARTMENT[role] || "custom";
+    const branchScope =
+      req.body.branchScope === "all_branches" || ["hr_manager", "technical_admin", "finance_admin"].includes(role)
+        ? "all_branches"
+        : "branch";
 
     const user = await CompanyUser.create({
       companyId: req.companyId,
@@ -183,8 +272,12 @@ router.post("/", async (req, res) => {
       email,
       mobile,
       designation,
-      branch,
+      branch: branch || head?.branchName || "Head office", // one account = one branch
       role,
+      department,
+      branchScope,
+      customRoleId: req.body.customRoleId || null,
+      reportsToUserId: req.body.reportsToUserId || null,
       responsibility: role === "panel_member" ? responsibility : role === "hr_member" ? "HR round" : "",
       rounds: role === "panel_member" ? rounds : role === "hr_member" ? ["hr"] : [],
       interviewLimit: role === "panel_member" || role === "hr_member" ? interviewLimit : 0,
@@ -201,7 +294,7 @@ router.post("/", async (req, res) => {
       email,
       mobile,
       password,
-      branch,
+      branch: user.branch || branch,
       role,
       designation,
       companyName,
@@ -290,7 +383,7 @@ router.post("/panel/import", upload.array("doc", 1), async (req, res) => {
       try {
         await CompanyUser.create({
           companyId: req.companyId, role: "panel_member", name: r.name, email: r.email, mobile: r.mobile, designation: r.designation, branch: r.branch,
-          responsibility: r.rounds.length === 1 && r.rounds[0] === "hr" ? "HR" : "Technical", rounds: r.rounds, interviewLimit: r.interviewLimit, expertise: r.expertise, availability: r.availability,
+          responsibility: r.rounds.length === 1 && r.rounds[0] === "hr" ? "HR" : "Technical", rounds: r.rounds, interviewLimit: r.interviewLimit, expertise: r.expertise,
           passwordHash: await bcrypt.hash(password, 10), createdByName: (head && (head.contactName || head.companyName)) || "Head admin",
         });
       } catch (err) {
@@ -315,7 +408,7 @@ router.post("/panel/import", upload.array("doc", 1), async (req, res) => {
 // PUT /api/company/team/:id - edit details / role / branch / active, optionally reset password
 router.put("/:id", async (req, res) => {
   try {
-    const user = await CompanyUser.findOne({ _id: req.params.id, companyId: req.companyId });
+    const user = await CompanyUser.findOne({ _id: req.params.id, ...teamScope(req) });
     if (!user) return res.status(404).json({ message: "Login not found." });
 
     if (req.body.name !== undefined) {
@@ -338,19 +431,23 @@ router.put("/:id", async (req, res) => {
     if (req.body.designation !== undefined) user.designation = String(req.body.designation).trim();
     if (req.body.role !== undefined) {
       if (!ROLES.includes(req.body.role)) return res.status(400).json({ message: "Invalid role." });
+      if (user.role !== req.body.role) user.accessList = undefined; // the new role starts with its standard access
       user.role = req.body.role;
+    }
+    // Edit access: a list of what is allowed, or null for the standard access of the role
+    if (req.body.access !== undefined) {
+      if (!hasAccessList(user.role)) return res.status(400).json({ message: "This login opens only the candidates allocated to it, so there is no access to change." });
+      if (req.body.access === null) user.accessList = undefined;
+      else {
+        if (!Array.isArray(req.body.access)) return res.status(400).json({ message: "Choose what this login may do." });
+        // An HR Manager cannot give more than they have themselves; what the main admin already allowed stays possible.
+        const own = req.hrTeam ? new Set([...(await effectivePermissions(req)), ...(await accessOf(user.toObject ? user.toObject() : user)).access]) : null;
+        user.accessList = cleanAccess(req.body.access, user.role, own);
+      }
     }
     if (req.body.branch !== undefined) {
       const b = String(req.body.branch).trim();
       if (!b) return res.status(400).json({ message: "Branch cannot be empty." });
-      if (user.role !== "panel_member" && user.role !== "hr_member" && b.toLowerCase() !== String(user.branch).toLowerCase()) {
-        const count = await CompanyUser.countDocuments({
-          companyId: req.companyId,
-          _id: { $ne: user._id },
-          branch: new RegExp(`^${b.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`, "i"),
-        });
-        if (count >= MAX_LOGINS_PER_BRANCH) return res.status(400).json({ message: `Branch "${b}" already has ${MAX_LOGINS_PER_BRANCH} logins.` });
-      }
       user.branch = b;
     }
     if (req.body.responsibility !== undefined) user.responsibility = String(req.body.responsibility).trim().slice(0, 200);
@@ -421,8 +518,8 @@ router.put("/:id", async (req, res) => {
 // DELETE /api/company/team/:id - remove a login (access ends immediately)
 router.delete("/:id", async (req, res) => {
   try {
-    const target = await CompanyUser.findOne({ _id: req.params.id, companyId: req.companyId });
-    const result = await CompanyUser.deleteOne({ _id: req.params.id, companyId: req.companyId });
+    const target = await CompanyUser.findOne({ _id: req.params.id, ...teamScope(req) });
+    const result = await CompanyUser.deleteOne({ _id: req.params.id, ...teamScope(req) });
     if (!result.deletedCount) return res.status(404).json({ message: "Login not found." });
     let released = 0;
     if (target && (target.role === "panel_member" || target.role === "hr_member")) {

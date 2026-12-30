@@ -64,6 +64,8 @@ export default function CompanyRegister() {
   const { register, login, demoLogin, company } = useCompanyAuth();
 
   const [activeTab, setActiveTab] = useState(searchParams.get("tab") === "login" ? "login" : "register");
+  const rawSource = String(searchParams.get("source") || "").toLowerCase();
+  const onboardingSource = rawSource === "pitch" ? "in_person_pitch" : rawSource === "outbound" ? "talentera_outbound" : "inbound_ads";
   const [step, setStep] = useState(1);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
@@ -72,6 +74,7 @@ export default function CompanyRegister() {
   const [regName, setRegName] = useState("");
   const [regMobile, setRegMobile] = useState("");
   const [regCompany, setRegCompany] = useState("");
+  const [regBranch, setRegBranch] = useState("");
   const [regEmail, setRegEmail] = useState("");
   const [otpToken, setOtpToken] = useState(null);
   const [testingBypass, setTestingBypass] = useState(false);
@@ -202,6 +205,11 @@ export default function CompanyRegister() {
       return;
     }
 
+    if (!regBranch.trim()) {
+      setError("Please enter the branch you are registering, for example Hyderabad.");
+      return;
+    }
+
     if (!regEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(regEmail)) {
       setError("Please enter a valid work email address.");
       return;
@@ -251,7 +259,8 @@ export default function CompanyRegister() {
         regCompany.trim(),
         regEmail.trim().toLowerCase(),
         password,
-        otpToken
+        otpToken,
+        { onboardingSource, branchName: regBranch.trim() }
       );
 
       if (data?.token) {
@@ -496,6 +505,12 @@ export default function CompanyRegister() {
                     />
                   </div>
 
+                  <div className="cauth-field">
+                    <label className="cauth-label" htmlFor="reg-branch">BRANCH</label>
+                    <input id="reg-branch" type="text" className="cauth-input" placeholder="e.g. Hyderabad" value={regBranch} maxLength={80} onChange={(e) => setRegBranch(e.target.value)} required />
+                    <div style={{ fontSize: 12, color: "#64748B", marginTop: 5 }}>Each branch registers separately and has its own admin login.</div>
+                  </div>
+
                   {/* Work Email */}
                   <div className="cauth-field">
                     <label className="cauth-label">WORK EMAIL</label>
@@ -659,7 +674,7 @@ export default function CompanyRegister() {
                   <h2 className="cauth-form-title">Hiring Account Created!</h2>
                   <p className="cauth-form-sub" style={{ maxWidth: 420, margin: "0 auto 24px" }}>
                     Welcome aboard, <strong style={{ color: "var(--navy)" }}>{regName}</strong>! Your account for{" "}
-                    <strong style={{ color: "var(--gold)" }}>{regCompany}</strong> has been registered. You can now browse verified RCM candidates and post requirements.
+                    <strong style={{ color: "var(--gold)" }}>{regCompany}</strong> has been registered. Our team will now complete your company profile and email it to you for approval.
                   </p>
 
                   <button
@@ -672,7 +687,7 @@ export default function CompanyRegister() {
                       fontSize: 16,
                     }}
                   >
-                    Proceed to Company Dashboard →
+                    Continue →
                   </button>
                 </div>
               )

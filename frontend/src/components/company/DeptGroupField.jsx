@@ -52,7 +52,7 @@ function MultiDropdown({ options, selected, onToggle, placeholder, allowCustom, 
         }}
       />
       {open && (
-        <div style={{ position: "absolute", top: "100%", left: 0, right: 0, zIndex: 30, background: "#fff", border: "1px solid #E2E8F0", borderRadius: 8, marginTop: 4, maxHeight: 260, overflowY: "auto", boxShadow: "0 8px 24px rgba(0,0,0,0.12)" }}>
+        <div style={{ position: "absolute", top: "100%", left: 0, right: 0, zIndex: 30, background: "#fff", border: "1px solid var(--t-line, #E2E8F0)", borderRadius: 8, marginTop: 4, maxHeight: 260, overflowY: "auto", boxShadow: "0 8px 24px rgba(0,0,0,0.12)" }}>
           {list.length === 0 && !canAdd && <div style={{ padding: "10px 14px", color: "#64748B", fontSize: 13 }}>No matches</div>}
           {list.map((o) => {
             const on = selected.includes(o);

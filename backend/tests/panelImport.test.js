@@ -41,7 +41,7 @@ const template = async () => {
 };
 const filled = async (rows) => { const wb = await template(); rows.forEach((r) => wb.getWorksheet("Panel Members").addRow(r)); return Buffer.from(await wb.xlsx.writeBuffer()); };
 const send = (buf, preview, name = "panel.xlsx") => request(app).post(`/api/company/team/panel/import${preview ? "?preview=1" : ""}`).attach("doc", buf, name);
-const PRIYA = ["Priya Sharma", { text: "Priya@X.com", hyperlink: "mailto:priya@x.com" }, 919876543210, "Senior Coder", "", "Technical + HR", "", "", 20];
+const PRIYA = ["Priya Sharma", { text: "Priya@X.com", hyperlink: "mailto:priya@x.com" }, 919876543210, "Senior Coder", "", "Technical + HR", "", 20];
 const RAVI = ["Ravi", "ravi@x.com", "98765 43211", "Lead", "Chennai", "", "", "", ""];
 
 test("the empty template registers nobody", async () => {

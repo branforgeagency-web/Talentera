@@ -20,7 +20,7 @@ const withNewNames = (list) => [...new Set(list.map((v) => RENAMED[v] || v))];
 const TAG_LABEL = { must: "MUST", opt: "OPT", cond: "COND" };
 
 const VALIDATORS = {
-  gstin: { re: /^[0-9A-Z]{15}$/, msg: "Enter a valid 15-character GSTIN." },
+  gstin: { re: /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/, msg: "Enter a valid GSTIN (e.g. 33AAAAA0000A1Z5)." },
   pan: { re: /^[A-Z]{5}[0-9]{4}[A-Z]{1}$/, msg: "Enter a valid 10-character PAN (e.g. AAAAA0000A)." },
   email: { re: /^[^\s@]+@[^\s@]+\.[^\s@]+$/, msg: "Enter a valid email address." },
   url: { re: /^https?:\/\/.+/, msg: "URL must start with http:// or https://" },
@@ -30,7 +30,7 @@ const VALIDATORS = {
 
 function badgeStyle(tag) {
   if (tag === "must") return { background: "#FEE2E2", color: "#DC2626" };
-  if (tag === "cond") return { background: "#E2E8F0", color: "#475569" };
+  if (tag === "cond") return { background: "var(--t-line, #E2E8F0)", color: "#475569" };
   return { background: "#FEF3C7", color: "#D97706" };
 }
 
@@ -57,7 +57,7 @@ function isFieldEmpty(input, val) {
   return false;
 }
 
-export default function OnboardingField({ item, value, onSave, stageId, showStageErrors, isRejectedField, companyPlan = "free", stageValues = {}, registeredAddress = "" }) {
+export default function OnboardingField({ item, value, onSave, stageId, showStageErrors, isRejectedField, companyPlan = "free", stageValues = {}, registeredAddress = "", uploadDoc = null }) {
   const toast = useToast();
   const isUpperType = item.input === "gstin" || item.input === "pan";
   const [text, setText] = useState(() => (typeof value === "string" ? value : ""));
@@ -173,7 +173,8 @@ export default function OnboardingField({ item, value, onSave, stageId, showStag
     try {
       const formData = new FormData();
       formData.append("doc", file);
-      const res = await companyApi.post(`/company/upload/doc/${stageId}`, formData, {
+      // uploadDoc: used by Talentera staff, who have no company login
+      const res = uploadDoc ? { data: await uploadDoc(file) } : await companyApi.post(`/company/upload/doc/${stageId}`, formData, {
         headers: { "Content-Type": "multipart/form-data" },
       });
       const info = { docUrl: res.data.docUrl, docName: res.data.docName };
@@ -181,7 +182,7 @@ export default function OnboardingField({ item, value, onSave, stageId, showStag
       await commit(info);
       toast(`File "${res.data.docName}" uploaded successfully!`, "✓");
     } catch (err) {
-      const uploadErrMsg = err.response?.data?.message || "Upload failed.";
+      const uploadErrMsg = err.response?.data?.message || (uploadDoc && err.message) || "Upload failed.";
       setError(uploadErrMsg);
       toast(`Upload error for ${item.name}: ${uploadErrMsg}`, "!");
     } finally {
@@ -209,7 +210,7 @@ export default function OnboardingField({ item, value, onSave, stageId, showStag
         isRejectedField
           ? { border: "2px solid #EF4444", background: "#FEF2F2", borderRadius: 14, padding: 18, marginBottom: 12 }
           : isLockedByPlan
-          ? { border: "1.5px dashed #CBD5E1", background: "#F8FAFC", borderRadius: 14, padding: 18, marginBottom: 12 }
+          ? { border: "1.5px dashed #CBD5E1", background: "var(--t-tint, #F8FAFC)", borderRadius: 14, padding: 18, marginBottom: 12 }
           : {}
       }
     >
@@ -235,7 +236,7 @@ export default function OnboardingField({ item, value, onSave, stageId, showStag
       </div>
 
       {isLockedByPlan ? (
-        <div style={{ background: "#fff", border: "1px solid #E2E8F0", borderRadius: 10, padding: "14px 16px", marginTop: 6 }}>
+        <div style={{ background: "#fff", border: "1px solid var(--t-line, #E2E8F0)", borderRadius: 10, padding: "14px 16px", marginTop: 6 }}>
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 12 }}>
             <div>
               <div style={{ fontSize: 13, fontWeight: 700, color: "#1E293B", display: "flex", alignItems: "center", gap: 6 }}>
@@ -520,7 +521,7 @@ export default function OnboardingField({ item, value, onSave, stageId, showStag
             <div className="conb-file-done">
               {item.accept && item.accept.includes("image/") && fileInfo.docUrl ? (
                 <span style={{ display: "inline-flex", alignItems: "center", gap: 10 }}>
-                  <img src={fileInfo.docUrl} alt="" style={{ maxHeight: 44, maxWidth: 120, objectFit: "contain", borderRadius: 6, background: "#fff", border: "1px solid #E2E8F0" }} />
+                  <img src={fileInfo.docUrl} alt="" style={{ maxHeight: 44, maxWidth: 120, objectFit: "contain", borderRadius: 6, background: "#fff", border: "1px solid var(--t-line, #E2E8F0)" }} />
                   {fileInfo.docName}
                 </span>
               ) : (
@@ -544,7 +545,7 @@ export default function OnboardingField({ item, value, onSave, stageId, showStag
           <div style={{ fontSize: 11, fontWeight: 800, color: "#64748B", letterSpacing: 0.4, marginBottom: 8 }}>SIGNATURE PREVIEW</div>
           {fileInfo?.docUrl && <img src={fileInfo.docUrl} alt="Company logo" style={{ maxHeight: 60, maxWidth: 200, objectFit: "contain", display: "block", marginBottom: 8 }} />}
           {signaturesOf(stageValues.bsignature).map((s, i) => (
-            <div key={i} style={i ? { borderTop: "1px solid #E2E8F0", marginTop: 10, paddingTop: 10 } : undefined}>
+            <div key={i} style={i ? { borderTop: "1px solid var(--t-line, #E2E8F0)", marginTop: 10, paddingTop: 10 } : undefined}>
               {s.label && <div style={{ fontSize: 11.5, fontWeight: 700, color: "#64748B", marginBottom: 2 }}>{s.label}</div>}
               <div style={{ whiteSpace: "pre-line", fontSize: 13.5, color: "#334155", lineHeight: 1.5 }}>{s.text}</div>
             </div>

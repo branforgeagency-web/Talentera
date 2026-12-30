@@ -1,18 +1,21 @@
 import React, { useCallback, useEffect, useState } from "react";
 import UiIcon from "../components/icons/Icon.jsx";
 import companyApi from "../api/companyClient";
+import { useDashboardTheme } from "../utils/dashboardTheme.js";
 import { useCompanyAuth } from "../context/CompanyAuthContext.jsx";
-import EducationDocsBox from "../components/company/EducationDocsBox.jsx";
 import ReferrerBadge from "../components/hiring/ReferrerBadge.jsx";
 import RatingSelect from "../components/hiring/RatingSelect.jsx";
 import PanelAddRound, { blankExtraRound, extraRoundProblem, extraRoundPayload } from "../components/hiring/PanelAddRound.jsx";
 import { ratingGuide } from "../utils/hrRating";
+import { dashboardName } from "../utils/dashboardName.js";
 import { isOverdue, waLink } from "../utils/panelOverdue";
+import CandidateSide from "../components/hiring/CandidateSide.jsx";
 import JobDescription from "../components/hiring/JobDescription.jsx";
 import HrChoice from "../components/hiring/HrChoice.jsx";
 import JoinRoom, { isDueNow, useJoinPolling } from "../components/hiring/JoinRoom.jsx";
 import { INTERVIEW_TYPES, fmtMinutes, scheduleProblem, typeOfInterview } from "../utils/interviewType";
 import { openProtectedFile } from "../components/hiring/openProtectedFile.js";
+import { clearDraft, readDraft, startingQuestions, writeDraft } from "../utils/interviewDraft.js";
 import "../styles/panelDashboard.css";
 
 const REC = { advance: "Recommend for next round", hold: "Hold", reject: "Reject" };
@@ -88,19 +91,7 @@ const Empty = ({ title, children }) => (
   <div className="pd-empty"><svg className="pd-empty-ico" width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M4 13l2.5-7h11L20 13v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-5z"/><path d="M4 13h4l1.5 2.5h5L16 13h4"/></svg><b>{title}</b><div className="pd-empty-text">{children}</div></div>
 );
 
-// Student documents (10th / Intermediate / Graduation memos): visible to the HR interviewer during the HR round.
-function HrDocs({ id }) {
-  const [info, setInfo] = useState(null);
-  const [loading, setLoading] = useState(true);
-  useEffect(() => {
-    let live = true;
-    companyApi.get(`/company/hiring/panel/${id}/education-docs`).then((r) => { if (live) setInfo(r.data); }).catch(() => { if (live) setInfo(null); }).finally(() => { if (live) setLoading(false); });
-    return () => { live = false; };
-  }, [id]);
-  return <EducationDocsBox info={info} loading={loading} />;
-}
-
-const SCORE_MODES = [["checklist", "Screening Questions"], ["qa", "Q&A Evaluation"], ["sliders", "Drag to score"]];
+const SCORE_MODES = [["qa", "Questions with a score"], ["checklist", "10 yes / no questions"], ["sliders", "Score by skill"]];
 const keyFor = (i, text) => `${i + 1}) ${String(text || "").trim() || `Question ${i + 1}`}`.slice(0, 100);
 
 function defaultBankFor(it) {
@@ -111,15 +102,32 @@ function defaultBankFor(it) {
   return "Medical Coding";
 }
 
-function InterviewCard({ it, criteria, checklistQs = [], qaBank = [], questionBankPresets = {}, hrCats = [], hrPass = 60, canAddRound = true, officeAddress = "", hrChoices = [], hrMode, job, reload }) {
+/** Right side once the round is over: what this interviewer submitted. */
+function PastFeedback({ it }) {
+  const list = it.allFeedback || [];
+  return (
+    <div style={{ minWidth: 0 }}>
+      <div className="pd-note" style={{ marginTop: 0 }}>This round is over, so feedback can no longer be changed.</div>
+      {list.length === 0 && <div className="pd-muted">You did not submit feedback for this candidate.</div>}
+      {list.map((f, i) => (
+        <div key={i} className="pd-qa"><b>{f.roundName || (f.round === "hr" ? "HR round" : "Technical round")}{f.pct != null ? ` · ${f.pct}%` : ""}</b><div style={{ marginTop: 4 }}>{REC[f.recommendation]}</div>{f.reason && <div className="pd-muted" style={{ marginTop: 4 }}>{f.reason}</div>}</div>
+      ))}
+    </div>
+  );
+}
+
+function InterviewCard({ it, criteria, checklistQs = [], qaBank = [], questionBankPresets = {}, hrCats = [], hrPass = 60, canAddRound = true, officeAddress = "", hrChoices = [], hrMode, job, reload, hrMaxQuestions = 5, workspace = false, onOpen, onBack }) {
   const fb = it.myFeedback;
-  const [open, setOpen] = useState(false);
-  const [scores, setScores] = useState(() => Object.fromEntries(criteria.map((c) => [c, fb?.scores?.[c] ?? 5])));
+  const open = workspace; // the interview form is its own screen: candidate on the left, questions and notes on the right
+  const [draft] = useState(() => (workspace && !fb ? readDraft(it.id, it.round) : null));
+  const [firstQs] = useState(() => ({ checklist: startingQuestions(checklistQs, questionBankPresets, defaultBankFor(it)), qa: startingQuestions(qaBank, questionBankPresets, defaultBankFor(it)) }));
+  const [scores, setScores] = useState(() => draft?.scores || Object.fromEntries(criteria.map((c) => [c, fb?.scores?.[c] ?? 5])));
   const fbEntries = Object.entries(fb?.scores || {});
-  const [mode, setMode] = useState(fb?.mode || "checklist");
-  const [chkQs, setChkQs] = useState(() => Array.from({ length: 10 }, (_, i) => (fb?.mode === "checklist" ? String(fbEntries[i]?.[0] || "").replace(/^\d+\)\s*/, "") : checklistQs[i] || "")));
-  const [chkAns, setChkAns] = useState(() => Array.from({ length: 10 }, (_, i) => (fb?.mode === "checklist" && fbEntries[i] ? (Number(fbEntries[i][1]) >= 5 ? 1 : 0) : null)));
-  const [qaItems, setQaItems] = useState(() => (fb?.mode === "qa" && fb.qa?.length ? fb.qa.map((x) => ({ q: x.q, a: x.a || "", note: x.note || "", score: x.score ?? 5 })) : qaBank.map((x) => ({ q: x.q, a: x.a || "", note: "", score: 5 }))));
+  const [mode, setMode] = useState(draft?.mode || fb?.mode || "qa");
+  const [chkQs, setChkQs] = useState(() => draft?.chkQs || Array.from({ length: 10 }, (_, i) => (fb?.mode === "checklist" ? String(fbEntries[i]?.[0] || "").replace(/^\d+\)\s*/, "") : firstQs.checklist[i]?.q || "")));
+  const [chkAns, setChkAns] = useState(() => draft?.chkAns || Array.from({ length: 10 }, (_, i) => (fb?.mode === "checklist" && fbEntries[i] ? (Number(fbEntries[i][1]) >= 5 ? 1 : 0) : null)));
+  // score null = not asked yet; only the questions that were scored count
+  const [qaItems, setQaItems] = useState(() => draft?.qaItems || (fb?.mode === "qa" && fb.qa?.length ? fb.qa.map((x) => ({ q: x.q, a: x.a || "", note: x.note || "", score: x.score ?? 5 })) : firstQs.qa.map((x) => ({ ...x, note: "", score: null }))));
   const presetKeys = Object.keys(questionBankPresets);
   const [bankChoice, setBankChoice] = useState(() => {
     const def = defaultBankFor(it);
@@ -134,7 +142,7 @@ function InterviewCard({ it, criteria, checklistQs = [], qaBank = [], questionBa
   }, [checklistQs]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (!fb && qaBank.length > 0 && qaItems.length === 0) {
-      setQaItems(qaBank.map((x) => ({ q: x.q, a: x.a || "", note: "", score: 5 })));
+      setQaItems(qaBank.map((x) => ({ q: x.q, a: x.a || "", note: "", score: null })));
     }
   }, [qaBank]); // eslint-disable-line react-hooks/exhaustive-deps
   const loadBank = (targetMode) => {
@@ -145,7 +153,7 @@ function InterviewCard({ it, criteria, checklistQs = [], qaBank = [], questionBa
     if (targetMode === "checklist") {
       setChkQs(Array.from({ length: 10 }, (_, i) => (list[i] && list[i].q) || ""));
     } else {
-      setQaItems(list.map((x) => ({ q: x.q, a: x.a || "", note: "", score: 5 })));
+      setQaItems(list.map((x) => ({ q: x.q, a: x.a || "", note: "", score: null })));
     }
     setBankMsg(`Loaded ${Math.min(targetMode === "checklist" ? 10 : list.length, list.length)} questions from ${bankChoice === "__saved__" ? "Company Question Bank" : bankChoice}.`);
   };
@@ -185,18 +193,24 @@ function InterviewCard({ it, criteria, checklistQs = [], qaBank = [], questionBa
   const [showAns, setShowAns] = useState({});
   // HR round: the same standardized HR scorecard as the admin's HR form (5 mandatory categories + one optional manual question)
   const ha = fb?.hrAssessment;
-  const [hrAns, setHrAns] = useState(() => Object.fromEntries(hrCats.map((c) => {
+  const [hrAns, setHrAns] = useState(() => draft?.hrAns || Object.fromEntries(hrCats.map((c) => {
     const x = ha?.categories?.[c.id] || {};
     return [c.id, { score: x.score ?? "", remarks: x.remarks || "", currentCtc: x.currentCtc ?? "", expectedCtc: x.expectedCtc ?? "", offeredCtc: x.offeredCtc ?? "", relocation: x.relocation || "", shift: x.shift || "", noticeDays: x.noticeDays ?? "" }];
   })));
   const hrQs = Array.isArray(it.hrManualQs) && it.hrManualQs.length ? it.hrManualQs : (it.hrManualQ ? [it.hrManualQ] : []);
   const savedMan = Array.isArray(ha?.manuals) && ha.manuals.length ? ha.manuals : (ha?.manual ? [ha.manual] : []);
-  const [hrManuals, setHrManuals] = useState(() => hrQs.map((_, i) => ({ score: savedMan[i]?.score ?? "", remarks: savedMan[i]?.remarks || "" })));
+  const [hrManuals, setHrManuals] = useState(() => draft?.hrManuals || hrQs.map((_, i) => ({ score: savedMan[i]?.score ?? "", remarks: savedMan[i]?.remarks || "" })));
+  const [hrExtra, setHrExtra] = useState(() => draft?.hrExtra || []); // questions added during this interview: { q, score, remarks }
+  const [adding, setAdding] = useState(false);
+  const setExtraQ = (i, k, v) => setHrExtra((l) => l.map((x, j) => (j === i ? { ...x, [k]: v } : x)));
   const setHrManual = (i, k, v) => setHrManuals((l) => l.map((x, j) => (j === i ? { ...x, [k]: v } : x)));
   const setHr = (id, k, v) => setHrAns((x) => ({ ...x, [id]: { ...x[id], [k]: v } }));
-  const [notes, setNotes] = useState(fb?.notes || "");
-  const [rec, setRec] = useState(fb?.recommendation || "");
-  const [reason, setReason] = useState(fb?.reason || "");
+  const [notes, setNotes] = useState(draft?.notes ?? (fb?.notes || ""));
+  const [rec, setRec] = useState(draft?.rec ?? (fb?.recommendation || ""));
+  const [reason, setReason] = useState(draft?.reason ?? (fb?.reason || ""));
+  useEffect(() => {
+    if (workspace && !fb && it.active) writeDraft(it.id, it.round, { mode, scores, chkQs, chkAns, qaItems, hrAns, hrManuals, hrExtra, notes, rec, reason });
+  }, [workspace, fb, it.active, it.id, it.round, mode, scores, chkQs, chkAns, qaItems, hrAns, hrManuals, hrExtra, notes, rec, reason]);
   const toLocalDt = (v) => {
     if (!v) return "";
     const d = new Date(v);
@@ -281,23 +295,32 @@ function InterviewCard({ it, criteria, checklistQs = [], qaBank = [], questionBa
   const chkTotal = chkAns.reduce((n, v) => n + (v === 1 ? 1 : 0), 0);
   const tech = it.round !== "hr"; // technical and extra rounds use the same criteria scorecard
   const okMark = (v) => v !== "" && v !== undefined && Number.isFinite(Number(v)) && Number(v) >= 0 && Number(v) <= 10;
-  const hrMarks = [...hrCats.map((c) => hrAns[c.id]?.score), ...hrQs.map((_, i) => hrManuals[i]?.score)];
+  const hrMarks = [...hrCats.map((c) => hrAns[c.id]?.score), ...hrQs.map((_, i) => hrManuals[i]?.score), ...hrExtra.map((x) => x.score)];
   const hrFilled = hrMarks.length > 0 && hrMarks.every(okMark)
     && hrCats.every((c) => (c.id !== "relocation" && c.id !== "shift") || hrAns[c.id]?.[c.fields[0]])
     && hrAns.notice?.noticeDays !== "" && hrAns.notice?.noticeDays !== undefined;
   const hrTotal = hrMarks.reduce((n, v) => n + (Number(v) || 0), 0);
   const hrPct = hrMarks.length ? Math.round((hrTotal / (hrMarks.length * 10)) * 1000) / 10 : 0;
-  const scoreReady = tech ? (mode === "sliders" ? criteria.length > 0 : mode === "checklist" ? chkAnswered === 10 : qaItems.length > 0) : (hrCats.length === 0 || hrFilled);
+  const askedQa = qaItems.filter((x) => x.score !== null && x.score !== undefined && x.score !== "");
+  const scoreReady = tech ? (mode === "sliders" ? criteria.length > 0 : mode === "checklist" ? chkAnswered === 10 : askedQa.length > 0) : (hrCats.length === 0 || hrFilled);
   const buildScores = () => {
     if (mode === "checklist") return Object.fromEntries(chkQs.map((q, i) => [keyFor(i, q), chkAns[i] === 1 ? 10 : 0]));
-    if (mode === "qa") return Object.fromEntries(qaItems.map((x, i) => [keyFor(i, x.q), x.score ?? 5]));
+    if (mode === "qa") return Object.fromEntries(askedQa.map((x, i) => [keyFor(i, x.q), Number(x.score)]));
     return scores;
   };
   const addQa = () => {
     const q = newQ.trim();
     if (!q || qaItems.length >= 30) return;
-    setQaItems((l) => [...l, { q, a: newA.trim(), note: "", score: 5 }]);
-    setNewQ(""); setNewA("");
+    setQaItems((l) => [...l, { q, a: newA.trim(), note: "", score: null }]);
+    setNewQ(""); setNewA(""); setAdding(false);
+  };
+
+  const hrLeft = hrMaxQuestions - hrQs.length - hrExtra.length;
+  const canAdd = tech ? mode === "qa" && qaItems.length < 30 : hrLeft > 0;
+  const addQuestion = () => {
+    if (tech) { addQa(); return; }
+    setHrExtra((l) => [...l, { q: newQ.trim(), score: "", remarks: "" }]);
+    setNewQ(""); setAdding(false);
   };
 
   const save = async (advance = false) => {
@@ -310,9 +333,10 @@ function InterviewCard({ it, criteria, checklistQs = [], qaBank = [], questionBa
         round: it.round,
         mode: tech ? mode : undefined,
         scores: tech ? buildScores() : {},
-        qa: tech && mode === "qa" ? qaItems : undefined,
+        qa: tech && mode === "qa" ? askedQa : undefined,
         categories: tech ? undefined : hrAns,
-        manuals: tech ? undefined : hrQs.map((_, i) => hrManuals[i] || { score: "", remarks: "" }),
+        manuals: tech ? undefined : [...hrQs.map((_, i) => hrManuals[i] || { score: "", remarks: "" }), ...hrExtra.map(({ score, remarks }) => ({ score, remarks }))],
+        addedQuestions: tech ? undefined : hrExtra.map((x) => x.q),
         notes,
         recommendation: rec,
         reason,
@@ -322,6 +346,8 @@ function InterviewCard({ it, criteria, checklistQs = [], qaBank = [], questionBa
         ...(it.round === "hr" && advance && rec === "advance" ? { moveToApproval: true } : {}),
         ...(addingRound ? { addRound: extraRoundPayload(extra) } : {}),
       });
+      clearDraft(it.id, it.round);
+      if (hrExtra.length) { setHrManuals((l) => [...hrQs.map((_, i) => l[i] || { score: "", remarks: "" }), ...hrExtra.map(({ score, remarks }) => ({ score, remarks }))]); setHrExtra([]); }
       const nxt = r?.data?.stage;
       const added = r?.data?.custom && r.data.custom.adhoc ? r.data.custom : null;
       const held = r?.data?.held;
@@ -336,7 +362,7 @@ function InterviewCard({ it, criteria, checklistQs = [], qaBank = [], questionBa
             ? `Feedback saved — candidate automatically moved to ${nxt === "hr" ? "HR Round" : nxt === "approval" ? "Final Approval" : "next round"}.`
             : advance && it.round === "hr"
               ? "HR evaluation completed — candidate forwarded to Final Approval."
-              : "Feedback saved. The admin can now see your recommendation."
+              : "Feedback saved. HR can now see your recommendation."
       );
       reload();
     } catch (e) { setMsg(e.response?.status === 403 && /panel member logins/i.test(e.response?.data?.message || "") ? "Your login is not set as an Interview panel member (its Access level may have changed). Sign out, ask your admin to check Team logins, then sign in again." : (e.response?.data?.message || "Could not save.")); }
@@ -360,12 +386,12 @@ function InterviewCard({ it, criteria, checklistQs = [], qaBank = [], questionBa
           <div>
             <div style={{ fontWeight: 800, fontSize: 15 }}>{c.name}</div>
             <div className="pd-muted">{c.code ? `${c.code}` : ""}{it.durationMin ? ` · ${it.durationMin} min interview` : ""}</div>
-            <div className="pd-muted">{profileLine(c)}</div>
+            {!workspace && <><div className="pd-muted">{profileLine(c)}</div>
             <div className="pd-muted">{eduLine(c)}</div>
             {(c.email || c.mobile) && <div className="pd-muted">{[c.email, c.mobile].filter(Boolean).join(" · ")}</div>}
             <JobDescription title={it.jobTitle} role={job} />
             <ReferrerBadge referral={it.referral} style={{ marginTop: 5 }} />
-            {c.hasResume && it.active && <button type="button" className="pd-btn ghost sm" onClick={() => openProtectedFile(companyApi, `/company/hiring/panel/${it.id}/resume`)}>View resume</button>}
+            {c.hasResume && it.active && <button type="button" className="pd-btn ghost sm" onClick={() => openProtectedFile(companyApi, `/company/hiring/panel/${it.id}/resume`)}>View resume</button>}</>}
           </div>
         </div>
         <div className="pd-iv-right">
@@ -379,7 +405,7 @@ function InterviewCard({ it, criteria, checklistQs = [], qaBank = [], questionBa
             </div>
           ) : (it.active && !s.office ? <div className="pd-muted">Interview type not set yet</div> : null)}
           {s.office && <div style={{ maxWidth: 260, overflowWrap: "anywhere" }}>{s.office}</div>}
-          {it.examPct != null && <div>Exam score: <b>{it.examPct}</b></div>}
+          {!workspace && it.examPct != null && <div>Exam score: <b>{it.examPct}</b></div>}
         </div>
       </div>
       {s.rescheduleRequest?.status === "pending" && (
@@ -430,13 +456,13 @@ function InterviewCard({ it, criteria, checklistQs = [], qaBank = [], questionBa
         {fb
           ? <span className="pd-pill selected">You: {REC[fb.recommendation]}{fb.recommendFinal ? " + final selection" : ""}</span>
           : overdue ? <span className="pd-pill rejected">Interview not completed</span> : <span className="pd-pill hold">Feedback pending</span>}
-        {it.active && <button type="button" className="pd-btn ghost sm" onClick={() => setOpen((v) => !v)}>{open ? "Close" : fb ? "Edit feedback" : "Give feedback"}</button>}
+        {!workspace && <button type="button" className={`pd-btn ${fb || !it.active ? "ghost" : "gold"} sm`} onClick={onOpen}>{!it.active ? "View candidate" : fb ? "Open or edit feedback" : "Open interview"}</button>}
         {it.active && it.round === "technical" && fb?.recommendation === "advance" && <button type="button" className="pd-btn gold sm" disabled={busy} onClick={moveToHrDirect}>{busy ? "Moving…" : "Move to HR round →"}</button>}
         {it.active && <button type="button" className="pd-btn ghost sm" onClick={openSchedule}>{linkOpen ? "Hide interview type" : s.meetingLink || s.office ? "Edit interview type" : "+ Set interview type"}</button>}
         {it.active && !fb
           ? <JoinRoom link={s.joinOpen ? s.meetingLink : ""} mode={s.mode} scheduledAt={s.scheduledAt} candidateJoinedAt={s.candidateJoinedAt} time={time} busy={timeBusy} onJoin={() => timer("join")} onStart={() => timer("start")} onEnd={() => timer("end")} />
           : time?.minutes != null ? <span className="pd-muted">Duration: <b>{fmtMinutes(time.minutes)}</b></span> : null}
-        {!it.active && <span className="pd-muted">Round closed by admin</span>}
+        {!it.active && <span className="pd-muted">This round is over</span>}
       </div>
       {linkMsg && <div className={`pd-msg ${linkMsg.includes("interview saved") ? "ok" : "bad"}`} style={{ marginTop: 8 }}>{linkMsg}</div>}
       {linkOpen && it.active && (
@@ -458,14 +484,19 @@ function InterviewCard({ it, criteria, checklistQs = [], qaBank = [], questionBa
           </div>
         </div>
       )}
-      {it.round === "hr" && it.active && <div style={{ marginTop: 12 }}><HrDocs id={it.id} /></div>}
-      {open && it.active && (
-        <div className="pd-form">
+      {open && (
+        <div className="pd-form pd-work">
+          <CandidateSide it={it} job={job} />
+
+          {/* RIGHT PANE: Auto-Loaded Questions, Custom Questions & Notes */}
+          {!it.active ? <PastFeedback it={it} /> : (
+          <div style={{ minWidth: 0 }}>
+          <section className="pd-ask" aria-label="Questions and notes">
+          <div className="pd-ask-head"><h3>{tech ? "Technical questions" : "HR questions"}</h3><span className="pd-muted">{tech ? "Ready for this role" : `Standard HR set${hrQs.length ? ` and ${hrQs.length} from your company` : ""}`}</span></div>
           {tech && (
             <>
-              <div className="pd-label" style={{ marginTop: 0 }}>HOW WOULD YOU LIKE TO SCORE THIS INTERVIEW?</div>
-              <div className="pd-modes">
-                {SCORE_MODES.map(([k, l], n) => <button key={k} type="button" className={`pd-mode${mode === k ? " on" : ""}`} onClick={() => setMode(k)}>{n + 1} · {l}</button>)}
+              <div className="pd-modes" role="group" aria-label="How to score">
+                {SCORE_MODES.map(([k, l]) => <button key={k} type="button" aria-pressed={mode === k} className={`pd-mode${mode === k ? " on" : ""}`} onClick={() => setMode(k)}>{l}</button>)}
               </div>
               {mode === "sliders" && criteria.map((k) => (
                 <div key={k} className="pd-crit">
@@ -476,7 +507,7 @@ function InterviewCard({ it, criteria, checklistQs = [], qaBank = [], questionBa
               ))}
               {mode === "checklist" && (
                 <div>
-                  <div className="pd-note" style={{ margin: "0 0 8px" }}>Load 10 questions from a Question Bank or type your own, save them to reuse for future interviews, and mark each answer: 1 = correct, 0 = wrong.</div>
+                  <div className="pd-note" style={{ margin: "0 0 8px" }}>Questions for this role are ready. You can change them or load another set. Mark each answer: 1 = correct, 0 = wrong.</div>
                   {bankBar("checklist")}
                   {chkQs.map((q, i) => (
                     <div key={i} className="pd-chk">
@@ -491,9 +522,9 @@ function InterviewCard({ it, criteria, checklistQs = [], qaBank = [], questionBa
               )}
               {mode === "qa" && (
                 <div>
-                  <div className="pd-note" style={{ margin: "0 0 8px" }}>Score each answer from 0 to 10. Load from a Question Bank or add custom questions and save them to reuse across interviews.</div>
+                  <div className="pd-note" style={{ margin: "0 0 8px" }}>Score the questions you ask. The rest are left out.</div>
                   {bankBar("qa")}
-                  {qaItems.length === 0 && <div className="pd-muted" style={{ marginBottom: 8 }}>No questions yet. Load from the Question Bank above or add your first question below.</div>}
+                  {qaItems.length === 0 && <div className="pd-muted" style={{ marginBottom: 8 }}>No questions yet. Load a set above, or use Add question below.</div>}
                   {qaItems.map((x, i) => (
                     <div key={i} className="pd-qa">
                       <div className="pd-qa-head">
@@ -506,16 +537,12 @@ function InterviewCard({ it, criteria, checklistQs = [], qaBank = [], questionBa
                       {x.a && showAns[i] && <div className="pd-qa-ans"><b>Expected answer:</b> {x.a}</div>}
                       <div className="pd-qa-row">
                         <input className="pd-input" value={x.note} maxLength={600} placeholder="What the candidate answered (optional)" onChange={(e) => setQaItems((l) => l.map((y, j) => (j === i ? { ...y, note: e.target.value } : y)))} />
-                        <input type="range" min="0" max="10" value={x.score ?? 5} onChange={(e) => setQaItems((l) => l.map((y, j) => (j === i ? { ...y, score: Number(e.target.value) } : y)))} />
-                        <b className="pd-qa-score">{x.score ?? 5}</b>
+                        <select className="pd-input" style={{ width: "auto" }} aria-label={`Score for question ${i + 1}`} value={x.score ?? ""} onChange={(e) => setQaItems((l) => l.map((y, j) => (j === i ? { ...y, score: e.target.value === "" ? null : Number(e.target.value) } : y)))}>
+                          <option value="">Not asked</option>{Array.from({ length: 11 }, (_, n) => <option key={n} value={n}>{n} / 10</option>)}
+                        </select>
                       </div>
                     </div>
                   ))}
-                  <div className="pd-qa add">
-                    <input className="pd-input" value={newQ} maxLength={300} onChange={(e) => setNewQ(e.target.value)} placeholder="Add a question" />
-                    <textarea className="pd-input" rows={2} value={newA} maxLength={1000} onChange={(e) => setNewA(e.target.value)} placeholder="Expected answer (only you see this)" style={{ marginTop: 6 }} />
-                    <button type="button" className="pd-btn gold sm" style={{ marginTop: 8 }} disabled={!newQ.trim() || qaItems.length >= 30} onClick={addQa}>+ Add question</button>
-                  </div>
                 </div>
               )}
             </>
@@ -557,6 +584,15 @@ function InterviewCard({ it, criteria, checklistQs = [], qaBank = [], questionBa
                   </div>
                 </div>
               ))}
+              {hrExtra.map((x, i) => (
+                <div className="pd-qa" key={`extra-${i}`}>
+                  <div className="pd-qa-head"><b style={{ fontSize: 13.5 }}>{hrCats.length + hrQs.length + 1 + i}. {x.q}</b><button type="button" className="pd-btn ghost sm" onClick={() => setHrExtra((l) => l.filter((_, j) => j !== i))}>Remove</button></div>
+                  <div className="pd-hr-grid" style={{ marginTop: 8 }}>
+                    <label className="pd-fld"><span>RATING *</span><RatingSelect className="pd-input" value={x.score} onChange={(v) => setExtraQ(i, "score", v)} /></label>
+                    <label className="pd-fld" style={{ gridColumn: "span 2" }}><span>REMARKS</span><input className="pd-input" value={x.remarks} maxLength={500} onChange={(e) => setExtraQ(i, "remarks", e.target.value)} /></label>
+                  </div>
+                </div>
+              ))}
               <div className={`pd-hr-total ${hrFilled ? (hrPct >= hrPass ? "ok" : "low") : ""}`}>
                 <b>Overall HR score: {hrFilled ? `${hrTotal}/${hrMarks.length * 10} (${hrPct}%)${Number(it.maxMarks) > 0 && Number(it.maxMarks) !== 100 ? ` = ${Math.round(hrPct * it.maxMarks) / 100}/${it.maxMarks} marks` : ""}` : "rate every category"}</b>
                 <span> · pass mark {hrPass}%</span>
@@ -564,8 +600,22 @@ function InterviewCard({ it, criteria, checklistQs = [], qaBank = [], questionBa
               </div>
             </div>
           )}
-          <div className="pd-label">{it.round === "hr" ? "HR FEEDBACK" : it.round === "custom" ? `${String(it.roundName || "EXTRA ROUND").toUpperCase()} FEEDBACK` : "TECHNICAL FEEDBACK"}</div>
-          <textarea className="pd-input" style={{ minHeight: 70 }} value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="What did you observe in the interview?" />
+          <div className="pd-dock">
+            {adding && canAdd && (
+              <div className="pd-dock-add">
+                <input className="pd-input" autoFocus value={newQ} maxLength={300} aria-label="Your question" onChange={(e) => setNewQ(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && newQ.trim()) { e.preventDefault(); addQuestion(); } }} placeholder="Type your question" />
+                {tech && <input className="pd-input" value={newA} maxLength={1000} aria-label="Expected answer" onChange={(e) => setNewA(e.target.value)} placeholder="Expected answer (optional, only you see this)" />}
+                <div className="pd-dock-row"><button type="button" className="pd-btn gold sm" disabled={!newQ.trim()} onClick={addQuestion}>Add to the list</button><button type="button" className="pd-btn ghost sm" onClick={() => { setAdding(false); setNewQ(""); setNewA(""); }}>Cancel</button></div>
+              </div>
+            )}
+            <label className="pd-dock-label" htmlFor={`notes-${it.id}`}>Notes</label>
+            <textarea id={`notes-${it.id}`} className="pd-input" rows={2} value={notes} maxLength={1500} onChange={(e) => setNotes(e.target.value)} placeholder="Write your notes here during the interview" />
+            <div className="pd-dock-row">
+              {!adding && <button type="button" className="pd-btn gold sm" disabled={!canAdd} onClick={() => setAdding(true)}>+ Add question</button>}
+              <span className="pd-muted">{!canAdd ? (tech ? (mode === "qa" ? "You have reached 30 questions." : "To add questions, choose \u201CQuestions with a score\u201D.") : `You have added the maximum of ${hrMaxQuestions} questions.`) : !fb ? "Kept in this browser tab until you save." : ""}</span>
+            </div>
+          </div>
+          </section>
           <div className="pd-label">YOUR RECOMMENDATION</div>
           <div className="pd-recs">
             {Object.entries(REC).map(([k, l]) => (
@@ -575,7 +625,7 @@ function InterviewCard({ it, criteria, checklistQs = [], qaBank = [], questionBa
             ))}
           </div>
           <div className="pd-label">REASON FOR {rec === "reject" ? "REJECTION" : rec === "advance" ? "SELECTION" : "YOUR RECOMMENDATION"} *</div>
-          <textarea className="pd-input" style={{ minHeight: 56 }} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Required - shown to the admin" />
+          <textarea className="pd-input" style={{ minHeight: 56 }} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Required. HR reads this." />
           {rec === "advance" && <PanelAddRound value={extra} onChange={setExtra} allowed={canAddRound} />}
           {rec === "advance" && !addingRound && (it.round === "technical" || it.round === "custom") && (
             <>
@@ -596,6 +646,8 @@ function InterviewCard({ it, criteria, checklistQs = [], qaBank = [], questionBa
             )}
           </div>
           {msg && <div className={`pd-msg ${msg.startsWith("Feedback") || msg.startsWith("Moved") || msg.startsWith("HR evaluation") ? "ok" : "bad"}`}>{msg}</div>}
+          </div>
+          )}
         </div>
       )}
     </div>
@@ -723,6 +775,7 @@ function AssessmentEvaluator() {
 
 export default function PanelInterviews() {
   const { company, logout } = useCompanyAuth();
+  useDashboardTheme(company);
   const [data, setData] = useState(null);
   const [notes, setNotes] = useState({ unread: 0, notifications: [] });
   const [err, setErr] = useState("");
@@ -739,11 +792,17 @@ export default function PanelInterviews() {
   useEffect(() => { load(); }, [load]);
 
   const goTab = (k) => {
+    setOpenKey("");
     setTab(k);
     if (k === "notifications" && notes.unread) companyApi.post("/company/hiring/panel/notifications/read").then(loadNotes).catch(() => {});
   };
 
   const items = data?.items || [];
+  const key = (i) => i.id + i.round;
+  const [openKey, setOpenKey] = useState(""); // the interview that is open on its own screen
+  const current = items.find((i) => key(i) === openKey) || null;
+  const toTop = () => { try { document.querySelector(".pd-scroll")?.scrollTo({ top: 0 }); window.scrollTo({ top: 0 }); } catch { /* ignore */ } };
+  const openIv = (i) => { setOpenKey(key(i)); toTop(); };
   // While an interview is due, "Candidate joined" appears without refreshing the page
   useJoinPolling(items.some((i) => i.active && i.schedule.joinOpen && isDueNow(i.schedule.scheduledAt)), load);
   const crit = data?.criteria || [];
@@ -774,10 +833,10 @@ export default function PanelInterviews() {
     </div>
   );
   const progress = counts.assigned ? Math.round((counts.done / counts.assigned) * 100) : 0;
-    const key = (i) => i.id + i.round;
-  const noneYet = <Empty title="No candidates allocated yet">Your admin will allocate interviews to you. You will get an email and a notification as soon as that happens.</Empty>;
+  const noneYet = <Empty title="No candidates allocated yet">Your HR Manager will allocate interviews to you. You will get an email and a notification as soon as that happens.</Empty>;
   const joinRoom = (i, action = "join") => companyApi.post(`/company/hiring/panel/${i.id}/${action}`).then(load).catch((e) => setErr(e.response?.data?.message || "Could not save the interview time."));
-  const cards = (list) => (list.length ? list.map((it) => <InterviewCard key={key(it)} it={it} criteria={crit} checklistQs={data?.checklistQuestions || []} qaBank={data?.qaQuestions || []} questionBankPresets={data?.questionBankPresets || {}} hrCats={data?.hrCategories || []} hrPass={data?.hrPassMark || 60} canAddRound={data?.canAddRounds !== false} officeAddress={data?.officeAddress || ""} hrChoices={data?.hrChoices || []} hrMode={data?.hrAllocMode} job={data?.jobs?.[it.jobId]} reload={load} />) : noneYet);
+  const card = (it, extra = {}) => <InterviewCard key={key(it)} it={it} criteria={crit} checklistQs={data?.checklistQuestions || []} qaBank={data?.qaQuestions || []} questionBankPresets={data?.questionBankPresets || {}} hrCats={data?.hrCategories || []} hrPass={data?.hrPassMark || 60} canAddRound={data?.canAddRounds !== false} officeAddress={data?.officeAddress || ""} hrChoices={data?.hrChoices || []} hrMode={data?.hrAllocMode} job={data?.jobs?.[it.jobId]} hrMaxQuestions={data?.hrMaxQuestions || 5} reload={load} {...extra} />;
+  const cards = (list) => (list.length ? list.map((it) => card(it, { onOpen: () => openIv(it) })) : noneYet);
   const feedbacks = items.flatMap((i) => (i.allFeedback || []).map((f) => ({ ...f, name: i.candidate.name, id: i.id })));
   const shortlist = items.filter((i) => (i.allFeedback || []).some((f) => f.final) || ["approval", "offered"].includes(i.stage));
   const upcoming = items.filter((i) => i.active && i.schedule.scheduledAt).sort((a, b) => String(a.schedule.scheduledAt).localeCompare(String(b.schedule.scheduledAt))).slice(0, 5);
@@ -796,7 +855,7 @@ export default function PanelInterviews() {
   return (
     <div className="pd-shell">
       <aside className="pd-side">
-        <div className="pd-side-brand"><img src="/logo-white.png" alt="Talentera" /><small>INTERVIEWER PANEL</small></div>
+        <div className="pd-side-brand"><img src="/logo-white.png" alt="Talentera" /><small>PANEL MEMBER DASHBOARD</small></div>
         <div className="pd-side-eyebrow">WORKSPACE</div>
         <nav className="pd-side-nav" aria-label="Panel sections">
           {TABS.map(([k, l]) => (
@@ -810,19 +869,19 @@ export default function PanelInterviews() {
       <div className="pd-main">
         <div className="pd-top">
           <div>
-            <span className="pd-top-eyebrow">{`INTERVIEWER PANEL · ${String((TABS.find(([k]) => k === tab) || [])[1] || "").toUpperCase()}`}</span>
-            <h1>{(TABS.find(([k]) => k === tab) || [])[1]}</h1>
+            <span className="pd-top-eyebrow">{String((TABS.find(([k]) => k === tab) || [])[1] || "").toUpperCase()}</span>
+            <h1>{dashboardName({ role: "panel_member" })}</h1>
             <small>{greeting()}{data?.member?.name ? `, ${String(data.member.name).split(" ")[0]}` : ""}{company?.companyName ? ` · ${company.companyName}` : ""}</small>
           </div>
           <span className="pd-top-chip"><i>{String(data?.member?.name || company?.teamUser?.name || "P").charAt(0).toUpperCase()}</i>{data?.member?.name || "Panel member"}{company?.companyName ? ` · ${company.companyName}` : ""}</span>
         </div>
         <div className="pd-scroll">
     <div className="pd-page">
-      {tab === "dashboard" && (
+      {tab === "dashboard" && !current && (
       <header className="pd-hero">
         <div>
           <span className="pd-eyebrow">INTERVIEWER PANEL</span>
-          <div className="pd-title" role="heading" aria-level={1}>Panel Dashboard</div>
+          <div className="pd-title" role="heading" aria-level={2}>Your interviews</div>
           <div className="pd-hero-sub">{greeting()}{data?.member?.name ? `, ${String(data.member.name).split(" ")[0]}` : ""}{company?.companyName ? ` · ${company.companyName}` : ""}</div>
           <div className="pd-chips">
             {data?.member?.responsibility && <span className="pd-chip">{data.member.responsibility}</span>}
@@ -847,7 +906,13 @@ export default function PanelInterviews() {
 
       {err && <div className="pd-card" style={{ color: "#b91c1c", marginBottom: 12 }}>{err}</div>}
 
-      <div className="pd-fade" key={tab}>
+      {current && (
+        <div key={openKey}>
+          <button type="button" className="pd-btn ghost sm" style={{ marginBottom: 12 }} onClick={() => { setOpenKey(""); toTop(); }}>← Back to {(TABS.find(([k]) => k === tab) || [])[1]}</button>
+          {card(current, { workspace: true })}
+        </div>
+      )}
+      {!current && <div className="pd-fade" key={tab}>
         {tab === "dashboard" && (
           <>
             <div className="pd-stats">
@@ -875,7 +940,7 @@ export default function PanelInterviews() {
                   <div key={key(i)} className="pd-row">
                     <Avatar name={i.candidate.name} small />
                     <div className="pd-row-main"><b>{i.candidate.name}</b><span className="pd-muted">{roundName(i.round, i)} · {when(i.schedule.scheduledAt)}</span></div>
-                    <button type="button" className="pd-btn gold sm" onClick={() => goTab(i.round)}>Evaluate</button>
+                    <button type="button" className="pd-btn gold sm" onClick={() => openIv(i)}>Open interview</button>
                   </div>
                 )) : <div className="pd-muted">You are all caught up. No feedback is pending.</div>}
               </div>
@@ -886,7 +951,7 @@ export default function PanelInterviews() {
                   return (
                     <div key={key(i)} className="pd-row">
                       <div className="pd-datechip"><b>{d.getDate()}</b><small>{d.toLocaleString("en-IN", { month: "short" })}</small></div>
-                      <div className="pd-row-main"><b>{i.candidate.name}</b><span className="pd-muted">{relWhen(i.schedule.scheduledAt)} · {roundName(i.round, i)}</span></div>
+                      <div className="pd-row-main"><button type="button" className="pd-namebtn" onClick={() => openIv(i)}><b>{i.candidate.name}</b></button><span className="pd-muted">{relWhen(i.schedule.scheduledAt)} · {roundName(i.round, i)}</span></div>
                       {i.schedule.meetingLink && i.schedule.joinOpen && !isOverdue(i) && <a className="pd-link" href={i.schedule.meetingLink} target="_blank" rel="noreferrer">Join →</a>}
                     </div>
                   );
@@ -903,7 +968,7 @@ export default function PanelInterviews() {
                 <div className="pd-cand-top">
                   <Avatar name={i.candidate.name} />
                   <div style={{ flex: 1, minWidth: 0 }}>
-                    <div className="pd-name">{i.candidate.name}</div>
+                    <button type="button" className="pd-name pd-namebtn" onClick={() => openIv(i)}>{i.candidate.name}</button>
                     <div className="pd-muted">{profileLine(i.candidate) || "—"}</div>
                     <div className="pd-muted">{eduLine(i.candidate)}</div>
                     <JobDescription title={i.jobTitle} role={data?.jobs?.[i.jobId]} />
@@ -921,10 +986,10 @@ export default function PanelInterviews() {
                 <div className="pd-foot">
                   <StatusPill s={i.status} />
                   {i.active && <span className={`pd-pill ${i.interviewStatus === "Completed" ? "selected" : "pending"}`}>{i.interviewStatus}</span>}
-                  {!i.active && i.stage !== "rejected" ? <span className="pd-muted">moved on</span>
+                  {!i.active ? <button type="button" className="pd-btn ghost sm" onClick={() => openIv(i)}>View</button>
                     : i.active && i.interviewStatus !== "Completed"
-                      ? <button type="button" className="pd-btn gold sm" onClick={() => goTab(i.round)}>{i.interviewStatus === "In Progress" ? "Continue interview" : "Open interview"}</button>
-                      : <button type="button" className="pd-btn ghost sm" onClick={() => goTab(i.round)}>Open round →</button>}
+                      ? <button type="button" className="pd-btn gold sm" onClick={() => openIv(i)}>{i.interviewStatus === "In Progress" ? "Continue interview" : "Open interview"}</button>
+                      : <button type="button" className="pd-btn ghost sm" onClick={() => openIv(i)}>View</button>}
                 </div>
               </div>
             ))}
@@ -944,7 +1009,7 @@ export default function PanelInterviews() {
                     <div className="pd-card pd-lift" style={{ flex: 1, display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap" }}>
                       <Avatar name={i.candidate.name} small />
                       <div style={{ flex: 1, minWidth: 140 }}>
-                        <b>{i.candidate.name}</b>
+                        <button type="button" className="pd-namebtn" onClick={() => openIv(i)}><b>{i.candidate.name}</b></button>
                         <div className="pd-muted">{roundName(i.round, i)} · {MODE[i.schedule.mode] || i.schedule.mode || "Mode not set"}</div>
                         {i.schedule.rescheduleRequest?.status === "pending" && (
                           <div style={{ marginTop: 4, fontSize: 11.5, fontWeight: 700, color: "#B45309" }}>
@@ -995,8 +1060,8 @@ export default function PanelInterviews() {
         )}
 
         {tab === "technical" && <>{filterBar}{cards(byRound("technical"))}</>}
-        {tab === "extra" && <><div className="pd-note">Rounds your admin added after the standard ones. Score each criterion, add feedback and recommend; the admin makes the final decision.</div>{filterBar}{cards(byRound("custom"))}</>}
-        {tab === "hr" && <><div className="pd-note">Student documents (10th, Intermediate, Graduation memos) are visible here for candidates in the HR round.</div>{filterBar}{cards(byRound("hr"))}</>}
+        {tab === "extra" && <><div className="pd-note">Rounds added after the standard ones. Score the candidate, add your notes and recommend; HR makes the final decision.</div>{filterBar}{cards(byRound("custom"))}</>}
+        {tab === "hr" && <><div className="pd-note">Open an interview to see the candidate, their documents (10th, Intermediate, Graduation memos) and the HR questions.</div>{filterBar}{cards(byRound("hr"))}</>}
 
         {tab === "evaluation" && (feedbacks.length ? (
           <div className="pd-card pd-tablewrap">
@@ -1045,7 +1110,7 @@ export default function PanelInterviews() {
 
         {tab === "shortlist" && (
           <>
-            <div className="pd-note">Candidates you recommended for final selection, and where they stand. Final approval and offer letters are released by the admin.</div>
+            <div className="pd-note">Candidates you recommended for final selection, and where they stand. Final approval and offer letters are released by HR.</div>
             {shortlist.length ? (
               <div className="pd-grid">
                 {shortlist.map((i) => {
@@ -1055,7 +1120,7 @@ export default function PanelInterviews() {
                       <div className="pd-cand-top"><Avatar name={i.candidate.name} /><div style={{ flex: 1 }}><div className="pd-name">{i.candidate.name}</div><div className="pd-muted">{profileLine(i.candidate)}</div></div><span style={{ fontSize: 22 }}></span></div>
                       <div className="pd-steps">
                         <div className={`pd-step${rec ? " done" : ""}`}><div className="pd-dot">{rec ? "" : "1"}</div>{rec ? "You recommended" : "Not recommended"}</div>
-                        <div className={`pd-step${i.finalApproval ? " done" : ""}`}><div className="pd-dot">{i.finalApproval ? "" : "2"}</div>{i.finalApproval || "Admin approval"}</div>
+                        <div className={`pd-step${i.finalApproval ? " done" : ""}`}><div className="pd-dot">{i.finalApproval ? "" : "2"}</div>{i.finalApproval || "HR approval"}</div>
                         <div className={`pd-step${i.offer ? " done" : ""}`}><div className="pd-dot">{i.offer ? "" : "3"}</div>{i.offer ? `Offer ${i.offer.status}${i.offer.joinDate ? ` · joins ${new Date(i.offer.joinDate).toLocaleDateString("en-IN")}` : ""}` : "Offer letter"}</div>
                       </div>
                     </div>
@@ -1078,7 +1143,7 @@ export default function PanelInterviews() {
             </div>
           )) : <Empty title="No notifications yet">You will see new allocations, schedule changes and admin instructions here.</Empty>
         )}
-      </div>
+      </div>}
     </div>
         </div>
       </div>

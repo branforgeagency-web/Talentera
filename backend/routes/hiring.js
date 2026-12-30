@@ -30,9 +30,8 @@ const Notification = require("../models/Notification");
 const { sendTransactionalEmail, wrapEmailTemplate } = require("../utils/email");
 const logger = require("../utils/logger");
 const { eduUnlocked, eduDocsForCompany } = require("../utils/educationDocs");
-const { routeCandidates } = require("../utils/panelRouting");
 const CompanyReview = require("../models/CompanyReview");
-const { canAdmin, pushInbox } = require("../utils/companyAccess");
+const { canAdmin, canAssign, canDecide, pushInbox } = require("../utils/companyAccess");
 const IT = require("../utils/interviewTimes");
 const JM = require("../utils/jobMove");
 const SD = require("../utils/shortlistDetails");
@@ -42,7 +41,6 @@ const { validateRelieving, applyRelievingToHistory, summarizeReviews } = require
 const { buildOfferLetterHtml, buildOfferEmailHtml, makeLetterNo, validateJoiningDate, validateOfferProposal, offerExpired, day: formatOfferDay } = require("../utils/offerLetter");
 const { HR_QUESTION_BANK, MAX_QUESTIONS, MIN_RECOMMENDED, buildQuestionList, HR_CATEGORIES, MARK_MAX, DEFAULT_HR_CUTOFF, scoreHrAssessment, hrFlags, manualsOf, MAX_MANUAL } = require("../utils/hrQuestions");
 
-const h2link = (app) => (app.hiring && app.hiring.technical && app.hiring.technical.meetingLink) || "";
 const IN_FLOW = ["exam", "technical", "hr", "custom", "approval", "offered", "hold", "rejected"];
 
 // ---------------------------------------------------------------------------
@@ -529,6 +527,18 @@ companyRouter.param("id", async (req, res, next, id) => {
     if (!a || String(a.hiring?.hr?.hrId || "") !== String(req.companyUser._id)) return res.status(403).json({ message: "This candidate is not allocated to you." });
     next();
   } catch (err) { next(err); }
+});
+
+// HR allocates; the interviewer sets the date, time and link, tells the candidate and holds the interview.
+// The interviewer is the panel member (their routes are in panelAccess.js) or, in the HR round, the HR executive.
+const INTERVIEWER_SCHEDULES = "The interviewer sets the date, time and link from their own login. Allocate the candidate to a panel member.";
+const INTERVIEWER_SCORES = "Only the interviewer can score. If they are not available, allocate the candidate to another panel member.";
+companyRouter.use((req, res, next) => {
+  if (req.method === "GET" || isHrLogin(req)) return next();
+  const path = String(req.path || "");
+  if (/^\/technical\/(allocate|preview)\/?$|^\/applications\/[^/]+\/(technical-reschedule|technical-panel|hr-schedule|custom-schedule)\/?$/.test(path)) return res.status(403).json({ message: INTERVIEWER_SCHEDULES });
+  if (/^\/applications\/[^/]+\/technical-score\/?$/.test(path)) return res.status(403).json({ message: INTERVIEWER_SCORES });
+  return next();
 });
 
 // An HR executive's own notices (new candidate allocated, offer approved, changes requested).
@@ -1503,210 +1513,10 @@ companyRouter.post("/exam-gate", async (req, res) => {
   res.json({ processed: moved });
 });
 
-// Current panel load + the suggested panel for each waiting candidate (specialty match -> capacity -> floater).
-async function planTechnical(companyId, apps, setup) {
-  const all = await loadApps(companyId);
-  const load = {};
-  all.forEach((a) => { const pid = a.hiring?.technical?.panelId; if (pid && a.hiring?.stage === "technical") load[pid] = (load[pid] || 0) + 1; });
-  const routes = routeCandidates(apps.map((a) => ({ id: String(a._id), text: H.candidateText(a.candidateId) })), setup.panels, load);
-  return { load, routes };
-}
 
-// POST /technical/preview { applicationIds?, jobId? } - what auto-allocation WOULD do (nothing is saved or sent)
-companyRouter.post("/technical/preview", async (req, res) => {
-  try {
-    const setup = await getSetup(req.companyId);
-    if (!setup.panels.length) return res.status(400).json({ message: "Add at least one interview panel first." });
-    let apps = await loadApps(req.companyId, Array.isArray(req.body.applicationIds) && req.body.applicationIds.length ? { ids: req.body.applicationIds } : { jobId: req.body.jobId || undefined });
-    apps = apps.filter((a) => a.hiring?.stage === "technical" && !a.hiring?.technical?.panelId);
-    if (!apps.length) return res.status(400).json({ message: "No candidates are waiting for the technical round." });
-    const { load, routes } = await planTechnical(req.companyId, apps, setup);
-    const byId = new Map(apps.map((a) => [String(a._id), a]));
-    const after = { ...load };
-    routes.forEach((r) => { if (r.panel) after[String(r.panel._id)] = (after[String(r.panel._id)] || 0) + 1; });
-    res.json({
-      items: routes.map((r) => {
-        const a = byId.get(r.id);
-        return {
-          id: r.id, name: a.candidateId?.stage1?.fullName || "Candidate", specialty: a.candidateId?.stage2?.specialty || a.candidateId?.stage2?.domain || "",
-          panelId: r.panel ? String(r.panel._id) : "", panelName: r.panel ? r.panel.name : "", reason: r.reason, matched: r.matched, overCapacity: r.overCapacity,
-        };
-      }),
-      panels: setup.panels.map((p) => ({ id: String(p._id), name: p.name, isFloater: !!p.isFloater, capacity: p.capacity || 0, load: load[String(p._id)] || 0, after: after[String(p._id)] || 0 })),
-    });
-  } catch (err) {
-    logger.error(`Technical preview error: ${err.message}`);
-    res.status(500).json((logger.error(`hiring route failed: ${err && err.message}`), { message: "Could not preview the allocation." }));
-  }
-});
 
-// PUT /applications/:id/technical-panel { panelId } - move a candidate to another panel (before scoring starts)
-companyRouter.put("/applications/:id/technical-panel", async (req, res) => {
-  try {
-    const [app] = await loadApps(req.companyId, { ids: [req.params.id] });
-    const t = app?.hiring?.technical;
-    if (!app || app.hiring?.stage !== "technical" || !t?.panelId) return res.status(400).json({ message: "This candidate is not allocated to a technical panel." });
-    if (t.interviewCompletedAt || (t.scores || []).length) return res.status(400).json({ message: "Scoring has started - the panel can no longer be changed." });
-    const setup = await getSetup(req.companyId);
-    const panel = setup.panels.find((p) => String(p._id) === String(req.body.panelId));
-    if (!panel) return res.status(404).json({ message: "Panel not found." });
-    if (String(panel._id) === String(t.panelId)) return res.json({ ok: true, unchanged: true });
-    const from = t.panelName;
-    t.panelId = String(panel._id); t.panelName = panel.name; t.panelSpecialty = panel.specialty;
-    t.members = (panel.members || []).map((m) => m.name);
-    H.audit(app, req.body.by || "Company HR", "Technical panel changed", `${from} -> ${panel.name}`);
-    app.markModified("hiring");
-    await app.save();
-    res.json({ ok: true, panelName: panel.name });
-  } catch (err) {
-    logger.error(`Change panel error: ${err.message}`);
-    res.status(500).json((logger.error(`hiring route failed: ${err && err.message}`), { message: "Could not change the panel." }));
-  }
-});
 
-// PUT /applications/:id/technical-reschedule { scheduledAt, mode?, meetingLink? } - new date/time (and link) for an allocated candidate; candidate is notified
-companyRouter.put("/applications/:id/technical-reschedule", async (req, res) => {
-  try {
-    const [app] = await loadApps(req.companyId, { ids: [req.params.id] });
-    const t = app?.hiring?.technical;
-    if (!app || app.hiring?.stage !== "technical" || !t?.panelId) return res.status(400).json({ message: "This candidate is not allocated to a technical panel." });
-    if (t.interviewCompletedAt || (t.scores || []).length) return res.status(400).json({ message: "The interview has already taken place - it can no longer be rescheduled." });
-    const when = new Date(req.body.scheduledAt || "");
-    if (Number.isNaN(when.getTime())) return res.status(400).json({ message: "Set the new interview date and time." });
-    if (when <= new Date()) return res.status(400).json({ message: "The new date and time must be in the future." });
-    const setup = await getSetup(req.companyId);
-    const mode = (req.body.mode || t.mode) === "offline" ? "offline" : "virtual";
-    // The address typed here, else the one already set for this candidate, else the office address from Setup.
-    const address = mode === "offline" ? String(req.body.address || t.office || setup.officeAddress || "").trim().slice(0, 300) : "";
-    let link = "";
-    if (mode === "virtual") {
-      link = String(req.body.meetingLink || t.meetingLink || "").trim().slice(0, 400);
-      if (!/^https?:\/\/\S+$/i.test(link)) return res.status(400).json({ message: "Paste the meeting link starting with https://" });
-    }
-    const was = t.scheduledAt;
-    t.mode = mode; t.scheduledAt = when.toISOString(); t.meetingLink = link;
-    t.office = address;
-    t.panelStarts = {}; IT.clearOpenTimes(app.hiring, "technical");
-    if (mode === "offline" && !t.checkinToken) t.checkinToken = H.randomToken(6);
-    t.status = "scheduled"; t.joinedAt = null; t.panelJoinedAt = null; t.rescheduleRequest = null;
-    app.interviewType = mode === "virtual" ? "Virtual" : "In-office";
-    app.interviewMeetingLink = link;
-    app.interviewScheduledAt = when; app.interviewTimeText = t.scheduledAt;
-    H.audit(app, req.body.by || "Company HR", "Technical interview rescheduled", `${was || "-"} -> ${t.scheduledAt}`);
-    app.markModified("hiring");
-    await app.save();
-    const company = await Company.findById(req.companyId).select(SD.COMPANY_SELECT).lean();
-    const jobDoc = await Job.findOne({ jobId: app.jobId, companyId: req.companyId }).select("fields").lean().catch(() => null);
-    const whenText = H.formatIst(when);
-    await H.notifyCandidate(app, {
-      title: `Technical interview rescheduled - ${company?.companyName || "employer"}`,
-      message: mode === "virtual"
-        ? `Your technical interview has been rescheduled to ${whenText}. Meeting link: ${link} - or tap "Join video interview" in Hiring Rounds.`
-        : `Your technical interview has been rescheduled to ${whenText}${address ? ` at ${address}` : ""}. Check Hiring Rounds for details.`,
-      type: "interview_scheduled", companyName: company?.companyName || "",
-      email: app.candidateId?.email, name: app.candidateId?.stage1?.fullName,
-      emailHtml: interviewEmailHtml({
-        name: app.candidateId?.stage1?.fullName, round: "technical", roundLabel: "Technical round", companyName: company?.companyName, whenText, walkIn: mode === "offline",
-        address, link, code: t.checkinToken, documents: t.documentsToCarry, instructions: t.instructions, company: SD.companyDetails(company), updated: true,
-        role: SD.roleDetails(jobDoc ? jobDoc.fields : company?.jobId === app.jobId ? company.stage9 : null, app.jobId),
-      }),
-    });
-    { const r = app.hiring.technical || {}; pushInbox(Array.isArray(r.assignedMemberIds) && r.assignedMemberIds.length ? r.assignedMemberIds : [r.assignedMemberId], { title: "Technical interview rescheduled", message: `${app.candidateId?.stage1?.fullName || "Candidate"} - ${t.scheduledAt ? H.formatIst(t.scheduledAt, { dateStyle: "medium", timeStyle: "short" }) : "time updated"}.` }); }
-    res.json({ ok: true, scheduledAt: t.scheduledAt });
-  } catch (err) {
-    logger.error(`Reschedule error: ${err.message}`);
-    res.status(500).json((logger.error(`hiring route failed: ${err && err.message}`), { message: "Could not reschedule." }));
-  }
-});
 
-// POST /technical/allocate { applicationIds?, all?, jobId?, mode: "virtual"|"offline", scheduledAt? } - Step 4
-companyRouter.post("/technical/allocate", async (req, res) => {
-  try {
-    const company = await Company.findById(req.companyId).select(SD.COMPANY_SELECT).lean();
-    const setup = await getSetup(req.companyId);
-    const explicitMode = req.body.mode === "offline" || req.body.mode === "virtual" ? req.body.mode : "";
-    if (!setup.panels.length) return res.status(400).json({ message: "Add at least one interview panel first." });
-    let apps = await loadApps(req.companyId, Array.isArray(req.body.applicationIds) && req.body.applicationIds.length ? { ids: req.body.applicationIds } : { jobId: req.body.jobId || undefined });
-    apps = apps.filter((a) => a.hiring?.stage === "technical" && !a.hiring?.technical?.panelId);
-    if (!apps.length) return res.status(400).json({ message: "No candidates are waiting for the technical round." });
-    const rawModes = await jobInterviewModes(company, apps).catch(() => ({}));
-
-    // Panel per candidate: the recruiter's confirmed choice (from the preview) wins, otherwise the automatic routing.
-    const { routes } = await planTechnical(req.companyId, apps, setup);
-    const panelById = new Map(setup.panels.map((p) => [String(p._id), p]));
-    const overrides = req.body.assignments && typeof req.body.assignments === "object" ? req.body.assignments : {};
-    const panelFor = new Map();
-    routes.forEach((r) => {
-      const o = overrides[r.id] && panelById.get(String(overrides[r.id]));
-      panelFor.set(r.id, o || r.panel);
-    });
-
-    const whenRaw = req.body.scheduledAt || setup.interviewScheduledAt || "";
-    const when = whenRaw ? new Date(whenRaw) : null;
-    if (whenRaw && (!when || Number.isNaN(when.getTime()))) return res.status(400).json({ message: "Choose a valid interview date and time." });
-    if (when && when <= new Date()) return res.status(400).json({ message: "The interview date and time must be in the future." });
-    const roundLink = String(req.body.meetingLink || "").trim().slice(0, 400);
-    if (roundLink && !/^https?:\/\/\S+$/i.test(roundLink)) return res.status(400).json({ message: "The meeting link must start with https://" });
-    for (const app of apps) {
-      const panel = panelFor.get(String(app._id));
-      if (!panel) continue;
-      const h = H.ensureHiring(app);
-      // A schedule the interviewer already set from their own dashboard is kept unless the admin overrides it here.
-      const own = h.technical && h.technical.scheduledByPanel ? h.technical : null;
-      const mode = explicitMode || (own && own.mode) || inferJobInterviewMode(rawModes[app.jobId], setup);
-      // A panel member allocated before scheduling (Panel interviewer picker / Panel members tab) must survive this overwrite.
-      const keep = {};
-      ["assignedMemberId", "assignedMemberName", "assignedMemberIds", "assignedMemberNames", "meetingLink"].forEach((k) => { if (h.technical && h.technical[k] !== undefined) keep[k] = h.technical[k]; });
-      const finalLink = mode === "virtual" ? (roundLink || keep.meetingLink || "") : "";
-      h.technical = {
-        ...keep,
-        mode, panelId: String(panel._id), panelName: panel.name, panelSpecialty: panel.specialty,
-        members: (panel.members || []).map((m) => m.name),
-        scheduledAt: when && !Number.isNaN(when.getTime()) ? when.toISOString() : (own && own.scheduledAt) || null,
-        meetingLink: finalLink,
-        documentsToCarry: setup.documentsToCarry || "", instructions: setup.interviewInstructions || "",
-        checkinToken: mode === "offline" ? H.randomToken(6) : "",
-        office: mode === "offline" ? (own && own.office) || setup.officeAddress : "",
-        scores: [], status: "scheduled",
-      };
-      app.interviewType = mode === "virtual" ? "Virtual" : "In-office";
-      app.interviewMeetingLink = h.technical.meetingLink;
-      if (h.technical.scheduledAt) { app.interviewScheduledAt = new Date(h.technical.scheduledAt); app.interviewTimeText = h.technical.scheduledAt; }
-      H.audit(app, "Company HR", "Technical round allocated", `${panel.name} - ${mode}`);
-      app.markModified("hiring");
-      await app.save();
-    }
-    // notify in parallel - in-app + an email confirmation with every detail the candidate needs
-    const jobRows = await Job.find({ companyId: req.companyId, jobId: { $in: [...new Set(apps.map((x) => x.jobId).filter(Boolean))] } }).select("jobId fields").lean().catch(() => []);
-    const roleOf = (app) => { const j = (jobRows || []).find((x) => x.jobId === app.jobId); return SD.roleDetails(j ? j.fields : company?.jobId === app.jobId ? company.stage9 : null, app.jobId); };
-    const companyInfo = SD.companyDetails(company);
-    await H.runParallel(apps, (app) => {
-      const t = H.ensureHiring(app).technical;
-      const mode = t.mode === "offline" ? "offline" : "virtual";
-      const name = app.candidateId?.stage1?.fullName;
-      const whenText = t.scheduledAt ? H.formatIst(t.scheduledAt) : "To be confirmed - we will update you shortly";
-      return H.notifyCandidate(app, {
-        title: `Technical interview scheduled - ${company?.companyName || "employer"}`,
-        message: mode === "virtual"
-          ? ((h2link(app) || roundLink)
-            ? `Your technical interview is set for ${whenText}. Meeting link: ${h2link(app) || roundLink} - or tap "Join video interview" in Hiring Rounds.`
-            : `Your technical interview panel (${t.panelName}) has been assigned. Your interviewer will share the meeting link and schedule shortly in Hiring Rounds.`)
-          : `Please walk in for your technical interview on ${whenText}${t.office ? ` at ${t.office}` : ""}. Use your check-in code at reception. Check Hiring Rounds for what to carry.`,
-        type: "interview_scheduled", companyName: company?.companyName || "",
-        email: app.candidateId?.email, name,
-        emailHtml: interviewEmailHtml({
-          name, round: "technical", roundLabel: "Technical round", companyName: company?.companyName, whenText: t.scheduledAt ? whenText : "", walkIn: mode === "offline",
-          address: t.office || setup.officeAddress, link: t.meetingLink, code: t.checkinToken, documents: t.documentsToCarry, instructions: t.instructions,
-          company: companyInfo, role: roleOf(app),
-        }),
-      });
-    });
-    res.json({ allocated: apps.length });
-  } catch (err) {
-    logger.error(`Technical allocate error: ${err.message}`);
-    res.status(500).json((logger.error(`hiring route failed: ${err && err.message}`), { message: "Could not allocate panels." }));
-  }
-});
 
 // POST /applications/:id/checkin - reception marks an offline candidate as arrived
 companyRouter.post("/applications/:id/checkin", async (req, res) => {
@@ -1774,65 +1584,6 @@ companyRouter.post("/applications/:id/mark-attended", async (req, res) => {
   }
 });
 
-// POST /applications/:id/technical-score { memberName, scores: {criterion: 0-10}, notes } - live panel scorecard
-companyRouter.post("/applications/:id/technical-score", async (req, res) => {
-  try {
-    const [app] = await loadApps(req.companyId, { ids: [req.params.id] });
-    if (!app || app.hiring?.stage !== "technical" || !app.hiring.technical) return res.status(400).json({ message: "This candidate is not in the technical round." });
-    const member = String(req.body.memberName || "").trim();
-    const attErr = technicalAttendanceError(app.hiring.technical);
-    if (attErr) return res.status(400).json({ message: attErr });
-    if (!member) return res.status(400).json({ message: "Choose or enter the panel member who is scoring." });
-    // Panel members with their own login score from their Panel Dashboard; the admin cannot enter or overwrite those scores.
-    const loginNames = (await CompanyUser.find({ companyId: req.companyId, role: "panel_member" }).select("name").lean()).map((u) => String(u.name || "").trim().toLowerCase());
-    if (loginNames.includes(member.toLowerCase())) return res.status(403).json({ message: `${member} has a panel login and scores from their own Panel Dashboard. Their score cannot be entered or changed here.` });
-    // Mongo field names can't contain "." or start with "$" - question text is used as the key in checklist / Q&A modes
-    const entries = Object.entries(req.body.scores || {}).map(([k, v]) => [String(k).replace(/\./g, "·").replace(/^\$/, "＄").slice(0, 120), Number(v)]);
-    if (!entries.length || entries.some(([, v]) => !Number.isFinite(v) || v < 0 || v > 10)) return res.status(400).json({ message: "Score every criterion from 0 to 10." });
-    const total = entries.reduce((s, [, v]) => s + v, 0);
-    const pctScore = Math.round((total / (entries.length * 10)) * 100);
-    const t = app.hiring.technical;
-    t.scores = (t.scores || []).filter((s) => s.member !== member);
-    const mode = ["sliders", "checklist", "qa"].includes(req.body.mode) ? req.body.mode : "sliders";
-    const qa = mode === "qa" && Array.isArray(req.body.qa)
-      ? req.body.qa.slice(0, 30).map((x) => ({ q: String((x && x.q) || "").slice(0, 300), a: String((x && x.a) || "").slice(0, 1000), note: String((x && x.note) || "").slice(0, 600), score: Number.isFinite(Number(x && x.score)) ? Number(x.score) : null }))
-      : undefined;
-    t.scores.push({ member, mode, criteria: Object.fromEntries(entries), ...(qa ? { qa } : {}), pct: pctScore, notes: String(req.body.notes || "").slice(0, 600), at: new Date().toISOString() });
-    t.avgScore = Math.round(t.scores.reduce((s, x) => s + x.pct, 0) / t.scores.length);
-    t.status = "in_progress";
-
-    // Keep candidate app members synced
-    if (!Array.isArray(t.members)) t.members = [];
-    if (!t.members.includes(member)) t.members.push(member);
-
-    H.audit(app, member, "Technical score", `${pctScore}% (panel average ${t.avgScore}%)`);
-    app.markModified("hiring");
-    await app.save();
-
-    // Persist this member to the panel in HiringSetup so future candidates have this member in dropdown
-    try {
-      const setup = await getSetup(req.companyId);
-      let targetPanel = setup.panels.find((p) => String(p._id) === String(t.panelId))
-        || setup.panels.find((p) => p.name && p.name.toLowerCase() === (t.panelName || "").toLowerCase())
-        || setup.panels.find((p) => p.isFloater)
-        || setup.panels[0];
-      if (!targetPanel) {
-        targetPanel = { name: t.panelName || "General Floater Panel", specialty: "General", keywords: "", isFloater: true, members: [] };
-        setup.panels.push(targetPanel);
-      }
-      if (targetPanel && !targetPanel.members.some((m) => m.name && m.name.toLowerCase() === member.toLowerCase())) {
-        targetPanel.members.push({ name: member });
-        await setup.save();
-      }
-    } catch (saveSetupErr) {
-      logger.warn(`Could not auto-add member to setup: ${saveSetupErr.message}`);
-    }
-
-    res.json({ technical: t });
-  } catch (err) {
-    res.status(500).json((logger.error(`hiring route failed: ${err && err.message}`), { message: "Could not save the score." }));
-  }
-});
 
 // POST /applications/:id/technical-complete { decision?: "pass"|"reject", notes } - "Save & Proceed to HR"
 companyRouter.post("/applications/:id/technical-complete", async (req, res) => {
@@ -1906,7 +1657,7 @@ companyRouter.post("/hr/preview", async (req, res) => {
 // POST /hr/confirm { assignments: [{ applicationId, hrId }], force? } - the admin confirms (or changes) who takes each candidate
 companyRouter.post("/hr/confirm", async (req, res) => {
   try {
-    if (!canAdmin(req)) return res.status(403).json({ message: "Only the company admin (or backup admin) can allocate candidates to HR." });
+    if (!canAssign(req)) return res.status(403).json({ message: "Only the company admin (or backup admin) can allocate candidates to HR." });
     const list = (Array.isArray(req.body.assignments) ? req.body.assignments : []).filter((x) => x && x.applicationId && x.hrId).slice(0, 200);
     if (!list.length) return res.status(400).json({ message: "Choose at least one candidate and an HR." });
     const logins = await HRA.hrLogins(req.companyId);
@@ -2002,7 +1753,7 @@ const offerReady = (app) => {
 const flowOf = (app) => app.hiring.offerFlow || { status: "draft", version: 0, history: [] };
 const flowLog = (flow, by, action, note) => ({ ...flow, history: [...(flow.history || []).slice(-19), { at: new Date().toISOString(), by, action, note: String(note || "").slice(0, 300) }] });
 const adminIds = async (companyId) => {
-  try { return ((await CompanyUser.find({ companyId, active: true, $or: [{ role: "branch_admin" }, { isBackupAdmin: true }] }).select("_id").lean()) || []).map((u) => u._id); } catch (_) { return []; }
+  try { return ((await CompanyUser.find({ companyId, active: true, $or: [{ role: { $in: ["branch_admin", "hr_manager"] } }, { isBackupAdmin: true }] }).select("_id").lean()) || []).map((u) => u._id); } catch (_) { return []; }
 };
 
 // PUT /applications/:id/offer/edit { offerProposal, offeredCtc } - HR changes the letter details. An approved letter that changes goes back for approval.
@@ -2058,7 +1809,7 @@ companyRouter.post("/applications/:id/offer/submit", async (req, res) => {
 // POST /applications/:id/offer/review { decision: "approve"|"changes"|"reject", comment } - the admin's decision on the drafted offer
 companyRouter.post("/applications/:id/offer/review", async (req, res) => {
   try {
-    if (!canAdmin(req)) return res.status(403).json({ message: "Offers are approved by the company admin (or the backup admin)." });
+    if (!canDecide(req)) return res.status(403).json({ message: "Offers are approved by the company admin (or the backup admin)." });
     const decision = ["approve", "changes", "reject"].includes(req.body.decision) ? req.body.decision : null;
     if (!decision) return res.status(400).json({ message: "Choose Approve, Request changes or Reject." });
     const comment = String(req.body.comment || "").replace(/\s+/g, " ").trim().slice(0, 600);
@@ -2303,6 +2054,7 @@ companyRouter.post("/applications/:id/hr-submit", async (req, res) => {
     // When a panel member has submitted the HR scorecard, those marks are the record: the admin cannot change them here.
     // The admin still sets the offered CTC (a management decision), the BGV method, the reason and the decision.
     const panelCards = (app.hiring?.hr?.panelAssessments) || [];
+    if (!panelCards.length && !isHrLogin(req)) return res.status(403).json({ message: `The HR interview has no scorecard yet. ${INTERVIEWER_SCORES}` });
     const usedPa = panelCards.length ? (panelCards.find((x) => x.memberId === String(req.body.panelMemberId || "")) || panelCards[panelCards.length - 1]) : null;
     let scoreBody = req.body;
     if (usedPa) {
@@ -2449,57 +2201,6 @@ companyRouter.get("/custom-rounds", async (req, res) => {
   } catch (err) { res.status(500).json((logger.error(`custom rounds list failed: ${err && err.message}`), { message: "Could not load the extra rounds." })); }
 });
 
-// POST /applications/:id/custom-schedule { scheduledAt, mode, meetingLink?, phone?, location? }
-companyRouter.post("/applications/:id/custom-schedule", async (req, res) => {
-  try {
-    const [app] = await loadApps(req.companyId, { ids: [req.params.id] });
-    if (!app || app.hiring?.stage !== "custom" || !app.hiring.custom) return res.status(400).json({ message: "This candidate is not in an extra round." });
-    const c = app.hiring.custom;
-    const mode = CRN.MODES[req.body.mode] ? req.body.mode : c.mode;
-    const at = req.body.scheduledAt ? new Date(req.body.scheduledAt) : null;
-    if (!at || Number.isNaN(at.getTime())) return res.status(400).json({ message: "Enter the date and time for this round." });
-    if (at.getTime() < Date.now() - 5 * 60 * 1000) return res.status(400).json({ message: "Pick a date and time that has not passed." });
-    const setup = await getSetup(req.companyId);
-    const link = String(req.body.meetingLink || "").trim().slice(0, 400);
-    if (link && !/^https?:\/\//i.test(link)) return res.status(400).json({ message: "The meeting link must start with http:// or https://" });
-    const iv = {
-      mode, modeLabel: CRN.MODES[mode], scheduledAt: at.toISOString(),
-      meetingLink: mode === "online" ? link : "",
-      phone: mode === "phone" ? String(req.body.phone || "").slice(0, 30) : "",
-      location: mode === "offline" ? String(req.body.location || setup.officeAddress || "").slice(0, 300) : "",
-      scheduledBy: req.companyUser?.name || "Recruiter", scheduledOn: new Date().toISOString(),
-    };
-    if (Array.isArray(req.body.assignedMemberIds)) {
-      const asg = await assignCustomMembers(app, req.companyId, req.body.assignedMemberIds, iv.scheduledBy);
-      if (asg && asg.full) return res.status(400).json({ message: `${asg.full} already has ${asg.limit} interviews (the limit). Raise the limit in Panel Member details or choose someone else.` });
-      if (!asg) return res.status(404).json({ message: "A panel member was not found or is switched off." });
-    }
-    const rescheduled = !!c.interview;
-    c.interview = iv;
-    c.joinedAt = null;
-    c.panelJoinedAt = null;
-    c.panelStarts = {}; IT.clearOpenTimes(app.hiring, "custom");
-    c.rescheduleRequest = null;
-    c.status = "scheduled";
-    H.audit(app, iv.scheduledBy, rescheduled ? `${c.name} rescheduled` : `${c.name} scheduled`, `${iv.modeLabel} - ${at.toISOString()}`);
-    app.markModified("hiring");
-    await app.save();
-    const company = await Company.findById(req.companyId).select("companyName").lean();
-    const whenText = H.formatIst(at);
-    if (Array.isArray(c.assignedMemberIds) && c.assignedMemberIds.length) await pushInbox(c.assignedMemberIds, { title: `${c.name} ${rescheduled ? "rescheduled" : "scheduled"}`, message: `${app.candidateId?.stage1?.fullName || "A candidate"} - ${whenText} (${iv.modeLabel}).` });
-    await H.notifyCandidate(app, {
-      title: `${c.name} ${rescheduled ? "rescheduled" : "scheduled"} - ${company?.companyName || "employer"}`,
-      message: `Your ${c.name.toLowerCase()} (${iv.modeLabel}) is on ${whenText}. See Hiring Rounds for details.`,
-      type: "interview_scheduled", companyName: company?.companyName || "",
-      email: app.candidateId?.email, name: app.candidateId?.stage1?.fullName,
-      emailHtml: (ctx) => interviewEmailHtml({
-        name: app.candidateId?.stage1?.fullName, round: "custom", roundLabel: c.name, companyName: company?.companyName, whenText, walkIn: iv.mode === "offline", phoneCall: iv.mode === "phone", phone: iv.phone,
-        address: iv.office || iv.location, link: iv.meetingLink, durationMin: c.durationMin, instructions: c.description, company: ctx.companyInfo, role: ctx.role, updated: rescheduled,
-      }),
-    });
-    res.json({ custom: c });
-  } catch (err) { res.status(500).json((logger.error(`custom schedule failed: ${err && err.message}`), { message: "Could not schedule this round." })); }
-});
 
 // POST /applications/:id/custom-submit { score, decision: pass|hold|reject, remarks, reason? } - record the outcome and move the candidate on
 companyRouter.post("/applications/:id/custom-submit", async (req, res) => {
@@ -2510,6 +2211,7 @@ companyRouter.post("/applications/:id/custom-submit", async (req, res) => {
     const c = h.custom;
     const v = CRN.validateOutcome(req.body, Number(c.cutoffPct) || 60);
     if (!v.ok) return res.status(400).json({ message: v.message });
+    if (!(c.panelScores || []).length) return res.status(403).json({ message: `${c.name} has no feedback yet. ${INTERVIEWER_SCORES}` });
     const D = v.data;
     const by = req.companyUser?.name || "Recruiter";
     const done = { ...c, score: D.score, decision: D.decision, remarks: D.remarks, reason: D.reason, passMark: D.passMark, passed: !D.below, status: "completed", completedAt: new Date().toISOString(), completedBy: by };
@@ -2539,7 +2241,7 @@ companyRouter.post("/applications/:id/custom-submit", async (req, res) => {
 
 // ---------------------------------------------------------------- Relieving confirmation (company side)
 // Employees = candidates who accepted an offer through Talentera. Only head admin / branch admin / recruiter may update (not viewers).
-const canRelieve = (req) => !req.companyUser || ["branch_admin", "recruiter"].includes(req.companyUser.role);
+const canRelieve = (req) => !req.companyUser || ["branch_admin", "hr_manager", "recruiter"].includes(req.companyUser.role);
 
 // GET /applications/:id/runner-ups - next-best candidates for the same opening after an offer was declined or expired
 companyRouter.get("/applications/:id/runner-ups", async (req, res) => {
@@ -2841,7 +2543,7 @@ companyRouter.post("/applications/:id/reconsider", async (req, res) => {
 // No offer is sent here; "Release offers" (/approval/bulk) only works for candidates selected here.
 companyRouter.post("/approval/select", async (req, res) => {
   try {
-    if (!canAdmin(req)) return res.status(403).json({ message: "Final selection is approved by the company admin (or the backup admin)." });
+    if (!canDecide(req)) return res.status(403).json({ message: "Final selection is approved by the company admin (or the backup admin)." });
     const ids = Array.isArray(req.body.applicationIds) ? req.body.applicationIds : [];
     const undo = Boolean(req.body.undo);
     const apps = (await loadApps(req.companyId, { ids })).filter((a) => a.hiring?.stage === "approval");
@@ -2899,7 +2601,7 @@ async function releaseOffer(app, { offerIn = {}, joinOverride = null, probation 
 // POST /approval/bulk { applicationIds?, topN?, jobId?, action: "approve"|"hold"|"reject", offer: { role, joinDate, probationMonths, ctc? } } - Steps 6 & 7
 companyRouter.post("/approval/bulk", async (req, res) => {
   try {
-    if (!canAdmin(req)) return res.status(403).json({ message: "Offer letters are released by the company admin (or the backup admin)." });
+    if (!canDecide(req)) return res.status(403).json({ message: "Offer letters are released by the company admin (or the backup admin)." });
     const action = ["approve", "hold", "reject"].includes(req.body.action) ? req.body.action : null;
     if (!action) return res.status(400).json({ message: "Choose approve, hold or reject." });
     const actionReason = String(req.body.reason || "").replace(/\s+/g, " ").trim().slice(0, 600);

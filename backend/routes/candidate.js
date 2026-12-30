@@ -3126,8 +3126,15 @@ router.post("/apply/:jobId", async (req, res) => {
   let companyId = null;
   let roleTitle = "the role";
   let jobFields = {};
-  const postedJob = await Job.findOne({ jobId, published: true });
+  const postedJob = await Job.findOne({ jobId });
   if (postedJob) {
+    // Strict hiring rule: once a position is closed, reject applications even if cached on the client.
+    if (!postedJob.published || postedJob.closedAt || postedJob.isLockedClosed) {
+      return res.status(400).json({
+        code: "JOB_CLOSED",
+        message: "This position is closed and is no longer accepting applications.",
+      });
+    }
     companyId = postedJob.companyId;
     roleTitle = postedJob.fields?.roletitle || roleTitle;
     jobFields = postedJob.fields || {};
@@ -3220,6 +3227,14 @@ router.post("/apply/:jobId", async (req, res) => {
       jobTitle: roleTitle,
       applicationId: application._id,
     }).catch(() => {});
+
+    // Tell the company (and the tools it connected, see utils/companyHooks.js)
+    if (companyId) {
+      Promise.resolve(Notification.create({
+        recipientType: "company", recipientId: String(companyId), type: "application_submitted", title: "New application",
+        message: `${candidate.stage1?.fullName || "A candidate"} applied for ${roleTitle}.`, meta: { jobId, applicationId: String(application._id), actionUrl: "/companies/home?section=hiring&tab=applicants" },
+      })).catch((err) => logger.warn(`New application notice failed: ${err.message}`));
+    }
 
     res.json({ message: "Application submitted successfully!", application });
   } catch (err) {

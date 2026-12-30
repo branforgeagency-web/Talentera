@@ -37,6 +37,12 @@ beforeEach(() => {
   Candidate.findById = jest.fn().mockReturnValue(leanOf({ _id: candId }));
 });
 
+// A company that already hires without an HR Manager: its main admin still runs the hiring (utils/companyAccess.js headIsViewOnly)
+beforeEach(() => {
+  require("../models/CompanyUser").exists = jest.fn().mockResolvedValue(null);
+  require("../models/Job").exists = jest.fn().mockResolvedValue({ _id: "job" });
+});
+
 describe("POST /matched-candidates/application", () => {
   test("creates an application for a matched candidate who has not applied", async () => {
     Application.findOne = jest.fn().mockResolvedValue(null);

@@ -11,13 +11,6 @@ const API = "/company/hiring";
 const AFTER = [["exam", "the Assessment"], ["technical", "the Technical round"], ["hr", "the HR round"]];
 const MODES = { online: "Online (video call)", offline: "In person", phone: "Phone call" };
 const errMsg = (e, d) => e?.response?.data?.message || d;
-const toLocalInput = (iso) => {
-  if (!iso) return "";
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return "";
-  const p = (n) => String(n).padStart(2, "0");
-  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;
-};
 const blank = () => ({ id: "", name: "", description: "", after: "hr", mode: "online", durationMin: 30, cutoffPct: 60, enabled: true });
 
 /** Download a Word or PDF file the server merged for a candidate (base64 in the JSON). */
@@ -47,7 +40,7 @@ export function ExtraRoundsSetup({ setup, act, busy }) {
         Add your own rounds (for example a Managerial round or a Case study). Each one runs right after the round you choose, in the order listed here,
         and is run like an interview: you set the date, then record a score and a decision. Up to 5.
       </div>
-      <label style={{ display: "flex", gap: 10, alignItems: "flex-start", padding: "10px 12px", marginBottom: 12, background: "#F8FAFC", border: "1px solid #E2E8F0", borderRadius: 8, cursor: "pointer" }}>
+      <label style={{ display: "flex", gap: 10, alignItems: "flex-start", padding: "10px 12px", marginBottom: 12, background: "var(--t-tint, #F8FAFC)", border: "1px solid var(--t-line, #E2E8F0)", borderRadius: 8, cursor: "pointer" }}>
         <input type="checkbox" checked={panelAdd} onChange={(e) => setPanelAdd(e.target.checked)} style={{ marginTop: 3 }} />
         <span style={{ fontSize: 12.5, color: "#334155", lineHeight: 1.5 }}>
           <b>Let panel members add a one-off extra round for a single candidate</b> from their own dashboard. They give a reason, choose who conducts it, and you see it in the Extra rounds tab.
@@ -56,7 +49,7 @@ export function ExtraRoundsSetup({ setup, act, busy }) {
       </label>
       {rows.length === 0 && <div style={{ fontSize: 12.5, color: "#94A3B8", padding: "10px 0" }}>No extra rounds yet. Candidates go Assessment, Technical and HR only.</div>}
       {rows.map((r, i) => (
-        <div key={r.id || `n${i}`} style={{ border: "1px solid #E2E8F0", borderRadius: 12, padding: 12, marginBottom: 10, background: r.enabled === false ? "#F8FAFC" : "#fff" }}>
+        <div key={r.id || `n${i}`} style={{ border: "1px solid var(--t-line, #E2E8F0)", borderRadius: 12, padding: 12, marginBottom: 10, background: r.enabled === false ? "var(--t-tint, #F8FAFC)" : "#fff" }}>
           <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "flex-end" }}>
             <Field label="ROUND NAME" style={{ flex: "1 1 200px" }}><input value={r.name} maxLength={60} onChange={(e) => up(i, "name", e.target.value)} placeholder="e.g. Managerial round" style={{ ...inputStyle, width: "100%" }} /></Field>
             <Field label="RUNS AFTER"><select value={r.after} onChange={(e) => up(i, "after", e.target.value)} style={inputStyle}>{AFTER.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></Field>
@@ -136,7 +129,7 @@ export function OfferLetterFile() {
       <input ref={fileRef} type="file" accept=".docx,.html,.htm,.pdf" onChange={upload} style={{ display: "none" }} />
       <Btn disabled={busy} onClick={() => fileRef.current && fileRef.current.click()}>{info ? "Replace the file" : "Upload offer letter file"}</Btn>
       <details style={{ marginTop: 12 }}>
-        <summary style={{ cursor: "pointer", fontSize: 12.5, fontWeight: 800, color: "#0A1F3D" }}>Fields you can use</summary>
+        <summary style={{ cursor: "pointer", fontSize: 12.5, fontWeight: 800, color: "var(--t-ink, #0A1F3D)" }}>Fields you can use</summary>
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(260px, 1fr))", gap: 4, marginTop: 8, fontSize: 12 }}>
           {Object.entries(fields).map(([k, l]) => <div key={k}><code>{`{{${k}}}`}</code> <span style={{ color: "#64748B" }}>{l}</span></div>)}
         </div>
@@ -145,7 +138,7 @@ export function OfferLetterFile() {
   );
 }
 
-/** The "Extra rounds" tab: who is in each extra round, schedule it, record the outcome. */
+/** The "Extra rounds" tab: who is in each extra round, allocate an interviewer, decide after their feedback. */
 export default function ExtraRoundsTab({ onChanged }) {
   const toast = useToast();
   const [d, setD] = useState({ rounds: [], items: [] });
@@ -163,7 +156,7 @@ export default function ExtraRoundsTab({ onChanged }) {
   if (!loaded) return <div style={{ padding: 30, color: "#64748B" }}>Loading…</div>;
   const pa = d.panelAdded || { week: 0, total: 0, byMember: [] };
   const paBar = pa.total > 0 ? (
-    <div style={{ fontSize: 12.5, color: "#334155", background: "#FFFBEB", border: "1px solid #FDE68A", borderRadius: 8, padding: "8px 12px", marginBottom: 12 }}>
+    <div style={{ fontSize: 12.5, color: "#334155", background: "var(--t-tint, #FFFBEB)", border: "1px solid var(--t-line2, #FDE68A)", borderRadius: 8, padding: "8px 12px", marginBottom: 12 }}>
       Panel members added <b>{pa.week}</b> one-off round{pa.week === 1 ? "" : "s"} in the last 7 days ({pa.total} in total){pa.byMember.length ? `: ${pa.byMember.map((m) => `${m.name} ${m.count}`).join(", ")}` : ""}.
       If the same round keeps coming up, add it as a standard round under Setup.
     </div>
@@ -198,14 +191,14 @@ export default function ExtraRoundsTab({ onChanged }) {
                         </>
                       ) : <span style={{ color: "#94A3B8" }}>None yet</span>}
                     </td>
-                    <td style={td}><Pill bg={iv ? "#DBEAFE" : "#FEF3C7"} color={iv ? "#1D4ED8" : "#92400E"}>{iv ? "Scheduled" : "Waiting for a date"}</Pill></td>
+                    <td style={td}><Pill bg={iv ? "#DBEAFE" : "#FEF3C7"} color={iv ? "#1D4ED8" : "#92400E"}>{iv ? "Scheduled" : (a.custom?.assignedMemberNames || []).length ? "Waiting for the panel to set a date" : "Needs an interviewer"}</Pill></td>
                     <td style={td}>
                       <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
-                        <Btn small kind="ghost" onClick={() => setSched({ a, r })}>{iv ? "Reschedule" : "Set date"}</Btn>
-                        <span style={{ fontSize: 11.5, color: iv?.avgScore != null ? "#0F172A" : "#64748B", fontWeight: iv?.avgScore != null ? 700 : 400 }}>
+                        {!(a.custom?.panelScores || []).length && <Btn small kind={(a.custom?.assignedMemberNames || []).length ? "ghost" : "navy"} onClick={() => setSched({ a, r })}>{(a.custom?.assignedMemberNames || []).length ? "Change interviewer" : "Allocate"}</Btn>}
+                        <span style={{ fontSize: 11.5, color: iv?.avgScore != null ? "var(--t-ink, #0F172A)" : "#64748B", fontWeight: iv?.avgScore != null ? 700 : 400 }}>
                           {iv?.avgScore != null ? `Panel score: ${iv.avgScore}% (view-only)` : "Evaluated by Panel Member"}
                         </span>
-                        <Btn small kind="ghost" onClick={() => setOutcome({ a, r })}>Fallback outcome</Btn>
+                        {(a.custom?.panelScores || []).length > 0 && <Btn small kind="navy" onClick={() => setOutcome({ a, r })}>Decide</Btn>}
                       </div>
                     </td>
                   </tr>
@@ -215,44 +208,37 @@ export default function ExtraRoundsTab({ onChanged }) {
           </Card>
         );
       })}
-      {sched && <ScheduleModal {...sched} busy={busy} setBusy={setBusy} onClose={() => setSched(null)} onDone={done} toast={toast} />}
+      {sched && <AssignModal {...sched} busy={busy} setBusy={setBusy} onClose={() => setSched(null)} onDone={done} toast={toast} />}
       {outcome && <OutcomeModal {...outcome} busy={busy} setBusy={setBusy} onClose={() => setOutcome(null)} onDone={done} toast={toast} />}
     </>
   );
 }
 
-function ScheduleModal({ a, r, busy, setBusy, onClose, onDone, toast }) {
-  const iv = a.custom?.interview || {};
-  const [f, setF] = useState({ scheduledAt: toLocalInput(iv.scheduledAt), mode: iv.mode || r.mode, meetingLink: iv.meetingLink || "", phone: iv.phone || "", location: iv.location || "" });
+function AssignModal({ a, r, busy, setBusy, onClose, onDone, toast }) {
   const [members, setMembers] = useState([]);
   const [picked, setPicked] = useState(a.custom?.assignedMemberIds || []);
   useEffect(() => { fetchPanelMembers(false).then((d) => setMembers((d.members || []).filter((m) => m.active !== false))).catch(() => {}); }, []);
   const toggle = (id) => setPicked((l) => (l.includes(id) ? l.filter((x) => x !== id) : [...l, id]));
   const save = async () => {
-    if (!f.scheduledAt) { toast("Pick the date and time.", "!"); return; }
     setBusy(true);
     try {
-      await companyApi.post(`${API}/applications/${a.id}/custom-schedule`, { ...f, scheduledAt: new Date(f.scheduledAt).toISOString(), assignedMemberIds: picked });
-      toast("Scheduled. The candidate has been notified.", "✓");
+      await companyApi.post(`${API}/applications/${a.id}/custom-assign`, { memberIds: picked });
+      toast("Allocated. The panel member sets the date and link.", "✓");
       await onDone();
-    } catch (e) { toast(errMsg(e, "Could not schedule."), "!"); } finally { setBusy(false); }
+    } catch (e) { toast(errMsg(e, "Could not allocate."), "!"); } finally { setBusy(false); }
   };
   return (
     <Modal title={`${r.name} · ${a.candidate.name}`} onClose={onClose} width={520}>
-      <div style={{ display: "grid", gap: 10 }}>
-        <Field label="DATE AND TIME"><input type="datetime-local" value={f.scheduledAt} onChange={(e) => setF({ ...f, scheduledAt: e.target.value })} style={{ ...inputStyle, width: "100%" }} /></Field>
-        <Field label="MODE"><select value={f.mode} onChange={(e) => setF({ ...f, mode: e.target.value })} style={{ ...inputStyle, width: "100%" }}>{Object.entries(MODES).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></Field>
-        <Field label="PANEL INTERVIEWERS (THEY SCORE AND GIVE FEEDBACK FROM THEIR OWN LOGIN)">
-          {members.length === 0 ? <div style={{ fontSize: 12, color: "#94A3B8" }}>No active panel members yet. Add them under Panel members.</div> : (
+      <div style={{ display: "grid", gap: 12 }}>
+        <Field label="WHO INTERVIEWS THIS CANDIDATE?">
+          {members.length === 0 ? <div style={{ fontSize: 12.5, color: "#64748B" }}>No active panel members yet. Add them under Panel Members.</div> : (
             <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
               {members.map((m) => <label key={m.id} style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 12.5, fontWeight: 700 }}><input type="checkbox" checked={picked.includes(m.id)} onChange={() => toggle(m.id)} />{m.name}{m.designation ? <span style={{ fontWeight: 400, color: "#64748B" }}> · {m.designation}</span> : null}</label>)}
             </div>
           )}
         </Field>
-        {f.mode === "online" && <Field label="MEETING LINK (OPTIONAL IF SET IN SETUP)"><input value={f.meetingLink} onChange={(e) => setF({ ...f, meetingLink: e.target.value })} placeholder="https://" style={{ ...inputStyle, width: "100%" }} /></Field>}
-        {f.mode === "phone" && <Field label="PHONE NUMBER TO CALL"><input value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} style={{ ...inputStyle, width: "100%" }} /></Field>}
-        {f.mode === "offline" && <Field label="VENUE (OPTIONAL IF OFFICE ADDRESS IS SET)"><input value={f.location} onChange={(e) => setF({ ...f, location: e.target.value })} style={{ ...inputStyle, width: "100%" }} /></Field>}
-        <div style={{ display: "flex", gap: 10 }}><Btn disabled={busy} onClick={save}>Save and notify the candidate</Btn><Btn kind="ghost" onClick={onClose}>Cancel</Btn></div>
+        <div style={{ fontSize: 12.5, color: "#475569" }}>They set the date, time and link. The candidate is told automatically.</div>
+        <div style={{ display: "flex", gap: 10 }}><Btn disabled={busy || picked.length === 0} onClick={save}>Allocate</Btn><Btn kind="ghost" onClick={onClose}>Cancel</Btn></div>
       </div>
     </Modal>
   );
@@ -275,7 +261,7 @@ function OutcomeModal({ a, r, busy, setBusy, onClose, onDone, toast }) {
     <Modal title={`${r.name} outcome · ${a.candidate.name}`} onClose={onClose} width={520}>
       <div style={{ display: "grid", gap: 10 }}>
         {panel.length > 0 && (
-          <div style={{ background: "#F8FAFC", border: "1px solid #E2E8F0", borderRadius: 10, padding: 10, fontSize: 12.5 }}>
+          <div style={{ background: "var(--t-tint, #F8FAFC)", border: "1px solid var(--t-line, #E2E8F0)", borderRadius: 10, padding: 10, fontSize: 12.5 }}>
             <b>Panel feedback</b> (average {a.custom.avgScore}% is filled in as the score; change it if you need to)
             {panel.map((x) => <div key={x.memberId} style={{ marginTop: 6 }}><b>{x.member}</b> · {x.pct}% · {REC[x.recommendation] || x.recommendation}<div style={{ color: "#475569" }}>{x.reason}{x.notes ? ` · ${x.notes}` : ""}</div></div>)}
           </div>

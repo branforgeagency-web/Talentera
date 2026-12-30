@@ -27,9 +27,9 @@ export default function ReferrerBadge({ referral, style = {} }) {
         display: "inline-flex",
         alignItems: "center",
         gap: 5,
-        background: "#EFF6FF",
-        color: "#1E40AF",
-        border: "1px solid #BFDBFE",
+        background: "var(--t-tint, #EFF6FF)",
+        color: "var(--t-ink, #1E40AF)",
+        border: "1px solid var(--t-line2, var(--t-line2, #BFDBFE))",
         borderRadius: 10, // stays a tidy box when the name wraps to a second line
         maxWidth: "100%",
         boxSizing: "border-box",

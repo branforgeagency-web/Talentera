@@ -1,0 +1,83 @@
+/* One look per login. The colours of companyMain.css, hrDashboard.css and deptDashboard.css come from these values.
+   data-dash is set on <html> by utils/dashboardTheme.js, so pop-ups get the theme too. Panel members have their own file (panelDashboard.css). */
+/* The defaults (used when no login is known) are at the top of companyMain.css. */
+
+/* Main admin: charcoal and gold */
+html[data-dash="admin"] {
+  --t-ink:#1A1D24; --t-ink2:#3B404B; --t-deep:#0F1116; --t-hi:#F0D48A; --t-acc:#D0A43C; --t-acct:#7A5A10; --t-glow:208 164 60;
+  --t-line:#E6E5E0; --t-line2:#CFCDC4; --t-tint:#FAF9F5; --t-page:#F4F4F1; --t-top:rgba(255,255,255,.96);
+}
+/* Panel member: teal, the same colours as panelDashboard.css */
+html[data-dash="panel_member"] {
+  --t-ink:#08424E; --t-ink2:#0E6573; --t-deep:#032026; --t-hi:#5EEAD4; --t-acc:#2DD4BF; --t-acct:#0F6B74; --t-glow:45 212 191;
+  --t-line:#D3E8EC; --t-line2:#AFD3DA; --t-tint:#F1FAFB; --t-page:#EFF8FA; --t-top:rgba(239,248,250,.94);
+}
+
+/* HR Manager: wine and peach */
+html[data-dash="hr_manager"] {
+  --t-ink:#4A1027; --t-ink2:#74203F; --t-deep:#2B0816; --t-hi:#FFC9A8; --t-acc:#FF9A76; --t-acct:#A8325A; --t-glow:255 154 118;
+  --t-line:#F3DBDD; --t-line2:#E5BFC6; --t-tint:#FFF5F3; --t-page:#FDF1EF; --t-top:rgba(255,245,243,.94);
+}
+/* Training Manager: indigo and lilac */
+html[data-dash="training_manager"] {
+  --t-ink:#2A1C5E; --t-ink2:#43309A; --t-deep:#170E3B; --t-hi:#D9CEFF; --t-acc:#B39DFF; --t-acct:#5B3FC4; --t-glow:179 157 255;
+  --t-line:#DFD9F5; --t-line2:#C7BDEB; --t-tint:#F6F4FF; --t-page:#F1EEFC; --t-top:rgba(246,244,255,.94);
+}
+/* Technical: olive and lime */
+html[data-dash="technical_admin"] {
+  --t-ink:#2E3A10; --t-ink2:#4A5C1A; --t-deep:#1A2207; --t-hi:#E3F59B; --t-acc:#B8E234; --t-acct:#526B08; --t-glow:184 226 52;
+  --t-line:#E1E8C9; --t-line2:#C6D1A0; --t-tint:#FAFCF2; --t-page:#F4F7E9; --t-top:rgba(250,252,242,.94);
+}
+/* Finance: green and mint */
+html[data-dash="finance_admin"] {
+  --t-ink:#0F3D2B; --t-ink2:#1C5E43; --t-deep:#08271B; --t-hi:#BFE8CF; --t-acc:#7CCB9C; --t-acct:#1F6B4A; --t-glow:124 203 156;
+  --t-line:#D3E3D8; --t-line2:#B2CDBC; --t-tint:#F3F9F5; --t-page:#EDF5EF; --t-top:rgba(255,255,255,.96);
+}
+/* HR executive: terracotta */
+html[data-dash="hr_member"] {
+  --t-ink:#5A2410; --t-ink2:#82381B; --t-deep:#351306; --t-hi:#FFD49A; --t-acc:#F7B15C; --t-acct:#9A4412; --t-glow:247 177 92;
+  --t-line:#F0DDCF; --t-line2:#DEC0AA; --t-tint:#FFF6EE; --t-page:#FCF0E6; --t-top:rgba(255,246,238,.94);
+}
+/* Recruiter: sky blue */
+html[data-dash="recruiter"] {
+  --t-ink:#0D3A6B; --t-ink2:#17589C; --t-deep:#072445; --t-hi:#BFE3FF; --t-acc:#7CC4FA; --t-acct:#17609F; --t-glow:124 196 250;
+  --t-line:#D2E3F2; --t-line2:#AFCBE3; --t-tint:#F1F8FE; --t-page:#E9F3FC; --t-top:rgba(241,248,254,.94);
+}
+/* Branch admin and viewer: quiet slate and sand */
+html[data-dash="branch_admin"], html[data-dash="viewer"] {
+  --t-ink:#2F3A46; --t-ink2:#4A5866; --t-deep:#1C242C; --t-hi:#F0DFC0; --t-acc:#D9BE8C; --t-acct:#7A5B22; --t-glow:217 190 140;
+  --t-line:#DEE2E6; --t-line2:#C3CAD1; --t-tint:#F6F7F8; --t-page:#EEF0F2; --t-top:rgba(246,247,248,.94);
+}
+html[data-dash] { --navy:var(--t-ink); --navy-deep:var(--t-deep); --gold:var(--t-acc); --gold-light:var(--t-hi); }
+html[data-dash] .cm-shell { background-image:none; }
+
+/* ---------- One layout for every company login ----------
+   Only the palettes above differ. Panel members use the pd- classes, everyone else cm- and cd-. */
+html[data-dash] :is(.cm-side,.pd-side) { border-radius:32px; background:linear-gradient(165deg,var(--t-deep) 0%,var(--t-ink) 58%,var(--t-ink2) 100%); }
+/* Scrollbar: a slim pill in the colours of the login, kept clear of the round corners. */
+html[data-dash] ::-webkit-scrollbar { width:12px; height:12px; }
+html[data-dash] ::-webkit-scrollbar-track { background:transparent; }
+html[data-dash] ::-webkit-scrollbar-thumb { border:3px solid transparent; border-radius:99px; background:linear-gradient(180deg,var(--t-acc),var(--t-ink2)) padding-box; min-height:48px; }
+html[data-dash] ::-webkit-scrollbar-thumb:hover { border-width:2px; }
+html[data-dash] :is(.cm-side,.pd-side)::-webkit-scrollbar { width:9px; }
+html[data-dash] :is(.cm-side,.pd-side)::-webkit-scrollbar-track { margin:36px 0; }
+html[data-dash] :is(.cm-side,.pd-side)::-webkit-scrollbar-thumb { background:linear-gradient(180deg,var(--t-hi),var(--t-acc)) padding-box; }
+@supports not selector(::-webkit-scrollbar) { html[data-dash] * { scrollbar-width:thin; scrollbar-color:var(--t-acc) transparent; } }
+@media (max-width:860px) { html[data-dash] :is(.cm-side,.pd-side)::-webkit-scrollbar { display:none; } }
+html[data-dash] :is(.cm-side,.pd-side)::before { display:none; }
+/* The circles stay in the corners while a long menu scrolls. */
+html[data-dash] :is(.cm-side,.pd-side) { background-image:radial-gradient(circle at 100% 0%,rgb(var(--t-glow)/.30) 0 90px,transparent 91px),radial-gradient(circle at 0% 100%,rgb(var(--t-glow)/.16) 0 130px,transparent 131px),linear-gradient(165deg,var(--t-deep) 0%,var(--t-ink) 58%,var(--t-ink2) 100%); }
+html[data-dash] :is(.cm-item,.cm-ico,.pd-side-item,.pd-side-ico) { border-radius:99px; }
+html[data-dash] .cm-item, html[data-dash] .pd-side-item { flex:none; }
+html[data-dash] .pd-side-item.on { background:linear-gradient(135deg,var(--t-hi) 0%,var(--t-acc) 100%); }
+html[data-dash] :is(.cd-hero,.ro-dark,.pd-hero) { border-radius:32px; background:linear-gradient(165deg,var(--t-deep) 0%,var(--t-ink) 62%,var(--t-ink2) 100%); }
+html[data-dash] :is(.cd-hero,.ro-dark)::before, html[data-dash] .pd-hero::after { opacity:1; -webkit-mask-image:none; mask-image:none; background:radial-gradient(circle at 96% 0%,rgb(var(--t-glow)/.34) 0 120px,transparent 121px),radial-gradient(circle at 78% 120%,rgb(var(--t-glow)/.20) 0 110px,transparent 111px); }
+html[data-dash] :is(.hx-card,.pm-card,.ro-kpi,.ac-row,.hrd-task,.hx-modal,.dp-kpi,.pd-card,.pd-stat,.spb-item) { border-radius:26px; }
+html[data-dash] :is(.cd-logo,.ac-av) { border-radius:50%; }
+html[data-dash] .hx-card-head h3::before { width:10px; height:10px; border-radius:50%; }
+html[data-dash] .cm-body section[aria-label="Getting started"] { border-radius:26px !important; }
+html[data-dash] .spb-item { padding-left:20px; padding-right:20px; }
+@media (max-width:860px) { html[data-dash] :is(.cm-side,.pd-side) { border-radius:22px; } html[data-dash] .pd-side { margin:8px; } html[data-dash] :is(.cd-hero,.pd-hero) { border-radius:24px; } }
+html[data-dash] :is(body,.tl-dash-bg) { background:var(--t-page) !important; }
+/* lightTheme.css forces every heading to navy; inside a themed dashboard they follow the theme (dark panels keep white text). */
+html[data-dash]:not(#_) :is(.cm-top h1,.tl-dash-bg h1,.hx-card-head h3,.hx-modal-head h3,.ro-h h2,.pm-sub,.hrd-h,.cm-body h1,.cm-body h2):not(.ro-dark *) { color:var(--t-ink) !important; }

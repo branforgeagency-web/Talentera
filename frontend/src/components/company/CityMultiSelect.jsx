@@ -53,9 +53,9 @@ export default function CityMultiSelect({ value, onCommit, placeholder = "Select
         style={{ minHeight: 46, border: "1.5px solid #CBD5E1", borderRadius: 12, padding: "6px 10px", background: "#fff", display: "flex", flexWrap: "wrap", gap: 6, alignItems: "center", cursor: "text" }}
       >
         {selected.map((c) => (
-          <span key={c} style={{ background: "#F1F5F9", border: "1px solid #E2E8F0", borderRadius: 999, padding: "4px 6px 4px 11px", fontSize: 13, fontWeight: 600, display: "inline-flex", alignItems: "center", gap: 6 }}>
+          <span key={c} style={{ background: "#F1F5F9", border: "1px solid var(--t-line, #E2E8F0)", borderRadius: 999, padding: "4px 6px 4px 11px", fontSize: 13, fontWeight: 600, display: "inline-flex", alignItems: "center", gap: 6 }}>
             {c}
-            <button type="button" aria-label={`Remove ${c}`} onClick={(e) => { e.stopPropagation(); toggle(c); }} style={{ border: "none", background: "#E2E8F0", borderRadius: "50%", width: 18, height: 18, lineHeight: "16px", cursor: "pointer", fontSize: 12, padding: 0 }}>×</button>
+            <button type="button" aria-label={`Remove ${c}`} onClick={(e) => { e.stopPropagation(); toggle(c); }} style={{ border: "none", background: "var(--t-line, #E2E8F0)", borderRadius: "50%", width: 18, height: 18, lineHeight: "16px", cursor: "pointer", fontSize: 12, padding: 0 }}>×</button>
           </span>
         ))}
         <span style={{ color: "#94A3B8", fontSize: 13.5, padding: "4px 4px" }}>{selected.length === 0 ? placeholder : "+ Add more"}</span>
@@ -77,14 +77,14 @@ export default function CityMultiSelect({ value, onCommit, placeholder = "Select
               type="button"
               onClick={addCustom}
               disabled={!q.trim() || exact}
-              style={{ border: "none", borderRadius: 8, padding: "9px 14px", fontSize: 13, fontWeight: 800, cursor: q.trim() && !exact ? "pointer" : "not-allowed", background: q.trim() && !exact ? "#0A1F3D" : "#E2E8F0", color: q.trim() && !exact ? "#fff" : "#94A3B8", whiteSpace: "nowrap" }}
+              style={{ border: "none", borderRadius: 8, padding: "9px 14px", fontSize: 13, fontWeight: 800, cursor: q.trim() && !exact ? "pointer" : "not-allowed", background: q.trim() && !exact ? "var(--t-ink, #0A1F3D)" : "var(--t-line, #E2E8F0)", color: q.trim() && !exact ? "#fff" : "#94A3B8", whiteSpace: "nowrap" }}
             >
               + Add
             </button>
           </div>
           <div style={{ maxHeight: 260, overflowY: "auto" }}>
             {q.trim() && !exact && (
-              <div onClick={addCustom} style={{ padding: "10px 14px", cursor: "pointer", fontSize: 13.5, fontWeight: 700, color: "#0A1F3D", borderBottom: "1px solid #F1F5F9", background: "#FFFBEB" }}>
+              <div onClick={addCustom} style={{ padding: "10px 14px", cursor: "pointer", fontSize: 13.5, fontWeight: 700, color: "var(--t-ink, #0A1F3D)", borderBottom: "1px solid #F1F5F9", background: "#FFFBEB" }}>
                 + Add "{q.trim()}" as a custom location
               </div>
             )}
@@ -106,7 +106,7 @@ export default function CityMultiSelect({ value, onCommit, placeholder = "Select
           </div>
           <div style={{ padding: "8px 14px", borderTop: "1px solid #F1F5F9", display: "flex", justifyContent: "space-between", fontSize: 12, color: "#64748B" }}>
             <span>{selected.length} selected · can't find it? type it and click + Add</span>
-            <button type="button" onClick={() => setOpen(false)} style={{ border: "none", background: "none", fontWeight: 800, color: "#0A1F3D", cursor: "pointer" }}>Done</button>
+            <button type="button" onClick={() => setOpen(false)} style={{ border: "none", background: "none", fontWeight: 800, color: "var(--t-ink, #0A1F3D)", cursor: "pointer" }}>Done</button>
           </div>
         </div>
       )}

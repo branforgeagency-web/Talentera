@@ -2349,7 +2349,7 @@ router.get("/companies", requireStaffAuth, async (req, res) => {
 
     const [rawCompanies, total, jobs, applications] = await Promise.all([
       Company.find(query)
-        .select("-passwordHash")
+        .select("-passwordHash -activationTokenHash -profileDraft.values")
         .sort({ updatedAt: -1, createdAt: -1 })
         .skip(skip)
         .limit(maxLimit)
@@ -2447,6 +2447,8 @@ router.get("/companies", requireStaffAuth, async (req, res) => {
         planAssignedAt: comp.planAssignedAt || null,
         planAssignedBy: comp.planAssignedBy || "",
         kycStatus: comp.kycStatus || "pending",
+        branchName: comp.branchName || "",
+        profileDraft: comp.profileDraft ? { status: comp.profileDraft.status } : null,
         kycSubmittedAt: comp.kycSubmittedAt || null,
         kycVerifiedAt: comp.kycVerifiedAt || null,
         kycApprovedBy: comp.kycApprovedBy || "",
@@ -2499,7 +2501,7 @@ router.get("/companies", requireStaffAuth, async (req, res) => {
 // GET /api/staff/companies/:id - Get single company full detail with all posted jobs and applicants
 router.get("/companies/:id", requireStaffAuth, async (req, res) => {
   try {
-    const company = await Company.findById(req.params.id).select("-passwordHash").lean();
+    const company = await Company.findById(req.params.id).select("-passwordHash -activationTokenHash -profileDraft").lean();
     if (!company) return res.status(404).json({ message: "Company not found." });
 
     const [jobs, applications] = await Promise.all([
@@ -3946,6 +3948,374 @@ router.post("/chapter-events/:id/attendance", requireStaffAuth, async (req, res)
   } catch (err) {
     logger.error(`Chapter attendance error: ${err.message}`);
     res.status(500).json({ message: "Could not update attendance." });
+  }
+});
+
+// ============================================================
+// COMPANY QUICK ONBOARD (TALENTERA PRE-FILL + ACTIVATION LINK)
+// ============================================================
+const { sendTransactionalEmail, wrapEmailTemplate } = require("../utils/email");
+const K = require("../utils/emailKit");
+const { appUrl } = require("../utils/appUrl");
+
+const ACTIVATION_TTL_MS = 7 * 24 * 60 * 60 * 1000; // 7 days
+
+function createActivationToken() {
+  const raw = crypto.randomBytes(24).toString("hex");
+  const hash = crypto.createHash("sha256").update(raw).digest("hex");
+  return { raw, hash, expiresAt: new Date(Date.now() + ACTIVATION_TTL_MS) };
+}
+
+async function sendCompanyActivationEmail({ email, contactName, companyName, activationUrl, prefilledByName }) {
+  const html = wrapEmailTemplate(
+    `Activate ${K.esc(companyName)} on Talentera`,
+    `${K.hello(contactName || "Team", "Admin")}${K.para(
+      `<strong>${K.esc(prefilledByName || "The Talentera team")}</strong> has pre-filled your company profile for <strong>${K.esc(companyName)}</strong> so you can get started in under a minute.`
+    )}${K.details("Account ready to activate", [
+      ["Company", companyName],
+      ["Work Email", email],
+      ["Link valid for", "7 days (single use)"],
+    ])}${K.steps(
+      "What happens next",
+      [
+        "Click the button below to review your pre-filled company details.",
+        "Set your own Admin password (Founder / MD / Chairman login).",
+        "Add your branch admins, Training Manager, Technical Team, and Finance login.",
+      ],
+      { ordered: true }
+    )}`,
+    { cta: { label: "Activate Company Account", url: activationUrl }, preheader: `Set your password to activate ${companyName} on Talentera` }
+  );
+  const mail = await sendTransactionalEmail({
+    to: email,
+    toName: contactName || companyName,
+    subject: `Activate your ${companyName} account on Talentera`,
+    html,
+  });
+  return Boolean(mail && mail.sent);
+}
+
+// POST /api/staff/companies/quick-onboard - Staff pre-fills company & optionally sends activation invite link
+router.post("/companies/quick-onboard", requireStaffAuth, async (req, res) => {
+  try {
+    const companyName = String(req.body.companyName || "").trim();
+    const email = String(req.body.email || "").trim().toLowerCase();
+    const contactName = String(req.body.contactName || "").trim();
+    const mobile = String(req.body.mobile || "").trim();
+    const gstin = String(req.body.gstin || "").trim().toUpperCase();
+    const hq = String(req.body.hq || "").trim();
+    const onboardingSource = ["talentera_outbound", "inbound_ads", "in_person_pitch"].includes(req.body.onboardingSource)
+      ? req.body.onboardingSource
+      : "talentera_outbound";
+    const sendInvite = req.body.sendInvite !== false;
+    const isSampleMode = Boolean(req.body.isSampleMode);
+    const branchName = String(req.body.branchName || "").trim().slice(0, 80);
+    const branches = branchName
+      ? [{ name: branchName, city: hq || branchName }]
+      : Array.isArray(req.body.branches)
+      ? req.body.branches
+          .map((b) => ({
+            name: String(b?.name || "").trim(),
+            city: String(b?.city || "").trim(),
+            state: String(b?.state || "").trim(),
+            address: String(b?.address || "").trim(),
+            gstin: String(b?.gstin || "").trim().toUpperCase(),
+          }))
+          .filter((b) => b.name)
+      : [];
+
+    if (!companyName || companyName.length < 2) {
+      return res.status(400).json({ message: "Company name is required." });
+    }
+    if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      return res.status(400).json({ message: "A valid work email is required." });
+    }
+
+    const existing = await Company.findOne({ email });
+    if (existing) {
+      return res.status(409).json({ message: "A company with this email already exists on Talentera." });
+    }
+
+    const { raw, hash, expiresAt } = createActivationToken();
+    const activationUrl = `${appUrl()}/companies/activate?token=${raw}`;
+    const staffName = req.staffName || "Talentera Team";
+
+    const company = await Company.create({
+      email,
+      passwordHash: null,
+      companyName,
+      contactName,
+      mobile,
+      isVerified: false,
+      accountStatus: sendInvite ? "invited" : "draft",
+      onboardingSource,
+      prefilledBy: req.staffId || null,
+      prefilledByName: staffName,
+      prefilledAt: new Date(),
+      activationTokenHash: hash,
+      activationExpiresAt: expiresAt,
+      isSampleMode,
+      branchName,
+      branches,
+      completedStages: ["1a", "1b"].filter(() => Boolean(contactName || gstin)),
+      stage1a: { legalname: companyName, ...(gstin ? { gstin } : {}) },
+      stage1b: { pocname: contactName, pocemail: email, pocmobile: mobile },
+      stage2: hq ? { hq } : null,
+    });
+
+    let inviteSent = false;
+    if (sendInvite) {
+      inviteSent = await sendCompanyActivationEmail({
+        email,
+        contactName,
+        companyName,
+        activationUrl,
+        prefilledByName: staffName,
+      }).catch((err) => {
+        logger.warn(`[QUICK ONBOARD] Activation email failed for ${email}: ${err.message}`);
+        return false;
+      });
+    }
+
+    await recordAudit(req, {
+      action: "company_quick_onboard",
+      targetType: "company",
+      targetId: company._id,
+      summary: `Quick-onboarded ${companyName} (${onboardingSource}, status=${company.accountStatus}, inviteSent=${inviteSent}).`,
+    });
+
+    res.status(201).json({
+      company,
+      activationUrl,
+      inviteSent,
+      message: sendInvite
+        ? inviteSent
+          ? `Company pre-filled and activation email sent to ${email}.`
+          : `Company pre-filled. Email could not be sent — copy and share the activation link directly.`
+        : `Company saved as draft. You can send the activation link when ready.`,
+    });
+  } catch (err) {
+    logger.error(`Company quick onboard error: ${err.message}`);
+    res.status(500).json({ message: err.message || "Could not quick-onboard company." });
+  }
+});
+
+// POST /api/staff/companies/:id/resend-invite - Issue fresh single-use activation link (revokes old one)
+router.post("/companies/:id/resend-invite", requireStaffAuth, async (req, res) => {
+  try {
+    const company = await Company.findById(req.params.id);
+    if (!company) return res.status(404).json({ message: "Company not found." });
+    if (company.accountStatus === "active" && company.passwordHash) {
+      return res.status(400).json({ message: "This company account is already active." });
+    }
+
+    const { raw, hash, expiresAt } = createActivationToken();
+    const activationUrl = `${appUrl()}/companies/activate?token=${raw}`;
+    company.activationTokenHash = hash;
+    company.activationExpiresAt = expiresAt;
+    company.accountStatus = "invited";
+    await company.save();
+
+    const inviteSent = await sendCompanyActivationEmail({
+      email: company.email,
+      contactName: company.contactName,
+      companyName: company.companyName,
+      activationUrl,
+      prefilledByName: req.staffName || "Talentera Team",
+    }).catch((err) => {
+      logger.warn(`[RESEND INVITE] Failed for ${company.email}: ${err.message}`);
+      return false;
+    });
+
+    res.json({
+      activationUrl,
+      inviteSent,
+      message: inviteSent
+        ? `New activation link emailed to ${company.email}.`
+        : "Fresh activation link generated. Copy and share it directly.",
+    });
+  } catch (err) {
+    logger.error(`Resend company invite error: ${err.message}`);
+    res.status(500).json({ message: "Could not resend activation invite." });
+  }
+});
+
+// PUT /api/staff/companies/:id/settings - Update source tag, branches, seat limits, sample mode
+router.put("/companies/:id/settings", requireStaffAuth, async (req, res) => {
+  try {
+    const company = await Company.findById(req.params.id);
+    if (!company) return res.status(404).json({ message: "Company not found." });
+
+    if (["talentera_outbound", "inbound_ads", "in_person_pitch"].includes(req.body.onboardingSource)) {
+      company.onboardingSource = req.body.onboardingSource;
+    }
+    if (typeof req.body.isSampleMode === "boolean") {
+      company.isSampleMode = req.body.isSampleMode;
+    }
+    if (Array.isArray(req.body.branches)) {
+      company.branches = req.body.branches
+        .map((b) => ({
+          name: String(b?.name || "").trim(),
+          city: String(b?.city || "").trim(),
+          state: String(b?.state || "").trim(),
+          address: String(b?.address || "").trim(),
+          gstin: String(b?.gstin || "").trim().toUpperCase(),
+        }))
+        .filter((b) => b.name);
+    }
+    if (req.body.seatLimits && typeof req.body.seatLimits === "object") {
+      const s = req.body.seatLimits;
+      const num = (v) => Math.max(0, parseInt(v, 10) || 0);
+      company.seatLimits = {
+        totalUsers: num(s.totalUsers),
+        recruiters: num(s.recruiters),
+        panelMembers: num(s.panelMembers),
+        hrMembers: num(s.hrMembers),
+        financeUsers: num(s.financeUsers),
+        technicalUsers: num(s.technicalUsers),
+      };
+    }
+
+    await company.save();
+    res.json({ company, message: "Company settings updated." });
+  } catch (err) {
+    logger.error(`Update company settings error: ${err.message}`);
+    res.status(500).json({ message: "Could not update company settings." });
+  }
+});
+
+// ============================================================
+// STAFF FINANCE DEPARTMENT: COMPANY INVOICES, GST & PAYMENTS
+// ============================================================
+const CompanyInvoice = require("../models/CompanyInvoice");
+const CompanyPayment = require("../models/CompanyPayment");
+
+// GET /api/staff/companies/:id/invoices - List invoices & payments for a company
+router.get("/companies/:id/invoices", requireStaffAuth, async (req, res) => {
+  try {
+    const [invoices, payments] = await Promise.all([
+      CompanyInvoice.find({ companyId: req.params.id }).sort({ createdAt: -1 }).lean(),
+      CompanyPayment.find({ companyId: req.params.id }).sort({ paidAt: -1 }).lean(),
+    ]);
+    res.json({ invoices, payments });
+  } catch (err) {
+    logger.error(`Fetch company invoices error: ${err.message}`);
+    res.status(500).json({ message: "Could not load invoices." });
+  }
+});
+
+// POST /api/staff/companies/:id/invoices - Create & optionally issue a GST invoice (auto CGST/SGST vs IGST)
+router.post("/companies/:id/invoices", requireStaffAuth, async (req, res) => {
+  try {
+    const company = await Company.findById(req.params.id).lean();
+    if (!company) return res.status(404).json({ message: "Company not found." });
+
+    const rawItems = Array.isArray(req.body.lineItems) ? req.body.lineItems : [];
+    const lineItems = rawItems
+      .map((it) => {
+        const qty = Math.max(0, Number(it.quantity ?? 1));
+        const unit = Math.max(0, Number(it.unitPrice ?? 0));
+        return {
+          description: String(it.description || "").trim(),
+          quantity: qty,
+          unitPrice: unit,
+          amount: Math.round(qty * unit * 100) / 100,
+        };
+      })
+      .filter((it) => it.description && it.amount >= 0);
+
+    if (!lineItems.length) {
+      return res.status(400).json({ message: "Add at least one invoice line item." });
+    }
+
+    const subtotal = Math.round(lineItems.reduce((s, it) => s + it.amount, 0) * 100) / 100;
+    const gstRate = Number(req.body.gstRate ?? 18);
+    const homeState = String(process.env.TALENTERA_HOME_STATE || "Telangana").toLowerCase();
+    const billingState = String(req.body.billingState || company.stage8?.billingProfile?.state || company.stage1a?.state || "").trim();
+    const isIntraState = billingState && billingState.toLowerCase() === homeState;
+    const gstAmount = Math.round(((subtotal * gstRate) / 100) * 100) / 100;
+    const cgst = isIntraState ? Math.round((gstAmount / 2) * 100) / 100 : 0;
+    const sgst = isIntraState ? Math.round((gstAmount - cgst) * 100) / 100 : 0;
+    const igst = isIntraState ? 0 : gstAmount;
+    const total = Math.round((subtotal + gstAmount) * 100) / 100;
+
+    const invCount = await CompanyInvoice.countDocuments();
+    const invoiceNumber = `TLT-INV-${new Date().getFullYear()}-${String(invCount + 1).padStart(4, "0")}`;
+    const issueNow = req.body.status === "issued";
+
+    const invoice = await CompanyInvoice.create({
+      companyId: company._id,
+      invoiceNumber,
+      periodLabel: String(req.body.periodLabel || "").trim(),
+      lineItems,
+      subtotal,
+      gstRate,
+      cgst,
+      sgst,
+      igst,
+      total,
+      status: issueNow ? "issued" : "draft",
+      issuedAt: issueNow ? new Date() : null,
+      dueDate: req.body.dueDate ? new Date(req.body.dueDate) : null,
+      billingGstin: String(req.body.billingGstin || company.stage8?.billingProfile?.gstin || company.stage1a?.gstin || "").trim().toUpperCase(),
+      billingLegalName: String(req.body.billingLegalName || company.stage8?.billingProfile?.legalName || company.stage1a?.legalname || company.companyName || "").trim(),
+      billingAddress: String(req.body.billingAddress || company.stage8?.billingProfile?.address || company.stage1a?.regaddress || "").trim(),
+      billingState,
+      notes: String(req.body.notes || "").trim(),
+      createdByName: req.staffName || "Finance Team",
+    });
+
+    await recordAudit(req, {
+      action: "company_invoice_created",
+      targetType: "company",
+      targetId: company._id,
+      summary: `Created ${invoice.status} invoice ${invoice.invoiceNumber} for ${company.companyName} (₹${invoice.total}).`,
+    });
+
+    res.status(201).json({ invoice, message: `Invoice ${invoice.invoiceNumber} created.` });
+  } catch (err) {
+    logger.error(`Create invoice error: ${err.message}`);
+    res.status(500).json({ message: err.message || "Could not create invoice." });
+  }
+});
+
+// POST /api/staff/invoices/:invoiceId/payments - Record a received payment against an invoice
+router.post("/invoices/:invoiceId/payments", requireStaffAuth, async (req, res) => {
+  try {
+    const invoice = await CompanyInvoice.findById(req.params.invoiceId);
+    if (!invoice) return res.status(404).json({ message: "Invoice not found." });
+
+    const amount = Number(req.body.amount || 0);
+    if (!Number.isFinite(amount) || amount <= 0) {
+      return res.status(400).json({ message: "Enter a valid payment amount." });
+    }
+
+    const payment = await CompanyPayment.create({
+      companyId: invoice.companyId,
+      invoiceId: invoice._id,
+      amount: Math.round(amount * 100) / 100,
+      method: req.body.method || "bank_transfer",
+      referenceId: String(req.body.referenceId || "").trim(),
+      paidAt: req.body.paidAt ? new Date(req.body.paidAt) : new Date(),
+      notes: String(req.body.notes || "").trim(),
+      recordedByName: req.staffName || "Finance Team",
+    });
+
+    const allPayments = await CompanyPayment.find({ invoiceId: invoice._id }).lean();
+    const totalPaid = allPayments.reduce((s, p) => s + (Number(p.amount) || 0), 0);
+    if (totalPaid >= invoice.total) {
+      invoice.status = "paid";
+      invoice.paidAt = new Date();
+    } else if (invoice.status === "draft") {
+      invoice.status = "issued";
+      invoice.issuedAt = invoice.issuedAt || new Date();
+    }
+    await invoice.save();
+
+    res.status(201).json({ payment, invoice, message: `Payment of ₹${payment.amount} recorded.` });
+  } catch (err) {
+    logger.error(`Record payment error: ${err.message}`);
+    res.status(500).json({ message: "Could not record payment." });
   }
 });
 

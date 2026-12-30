@@ -49,7 +49,7 @@ export default function CustomRubric({ isHead = true }) {
       <div className="crb-card">
         <h3>{stage.name}</h3>
         <p>{stage.sub}</p>
-        {!isHead && <div className="crb-note">Only the head admin can change these settings.</div>}
+        {!isHead && <div className="crb-note">Only the person who runs the hiring can change these settings.</div>}
         <fieldset disabled={!isHead} style={{ border: 0, padding: 0, margin: 0 }}>
           <div className="conb-field-list">
             {stage.items.map((item) => (

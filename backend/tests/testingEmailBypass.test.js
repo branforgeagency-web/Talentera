@@ -58,6 +58,12 @@ afterAll(() => {
   process.env.NODE_ENV = "test";
 });
 
+// Registering answers with the admin's access (utils/companyAccess.js headIsViewOnly)
+beforeEach(() => {
+  require("../models/CompanyUser").exists = jest.fn().mockResolvedValue(null);
+  require("../models/Job").exists = jest.fn().mockResolvedValue(null);
+});
+
 describe("College dashboard student enrollment email bypass", () => {
   test("upload-rules defaults to emailRequired: false and respects COLLEGE_STRICT_UPLOAD=true", async () => {
     const res = await request(app).get("/api/college/students/upload-rules").set(collegeHeaders());

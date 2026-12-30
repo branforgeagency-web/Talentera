@@ -28,7 +28,7 @@ const small = { fontSize: 11.5, color: "#475569" };
 /** A real link, so the browser never blocks it as a pop-up. `onJoin` records the interviewer and starts the clock. */
 function RoomLink({ link, onJoin, children, quiet = false }) {
   const look = quiet
-    ? { color: "#1D4ED8", fontWeight: 700, fontSize: 11.5 }
+    ? { color: "var(--t-acct, #1D4ED8)", fontWeight: 700, fontSize: 11.5 }
     : { display: "inline-block", background: "linear-gradient(135deg,#16A34A,#15803D)", color: "#fff", borderRadius: 8, padding: "7px 12px", fontWeight: 800, fontSize: 12.5, textDecoration: "none" };
   return <a href={link} target="_blank" rel="noreferrer" onClick={onJoin} style={look}>{children}</a>;
 }

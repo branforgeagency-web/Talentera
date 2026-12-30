@@ -1,7 +1,10 @@
 const express = require("express");
+const crypto = require("crypto");
 const bcrypt = require("bcryptjs");
 const { body, validationResult } = require("express-validator");
 const Company = require("../models/Company");
+const CompanyRole = require("../models/CompanyRole");
+const Notification = require("../models/Notification");
 const { signToken, signCompanyUserToken, requireCompanyAuth, otpOptional } = require("../middleware/auth");
 const CompanyUser = require("../models/CompanyUser");
 const { verifyWidgetAccessToken } = require("../utils/msg91Widget");
@@ -9,16 +12,22 @@ const { authLimiter, otpLimiter } = require("../middleware/rateLimit");
 const { generateResetOtp, verifyAndConsumeResetOtp } = require("../utils/passwordReset");
 const { sendTransactionalEmail, wrapEmailTemplate } = require("../utils/email");
 const K = require("../utils/emailKit");
+const { isGated } = require("../utils/companyGate");
+const { effectivePermissions, headIsViewOnly } = require("../utils/companyAccess");
 const logger = require("../utils/logger");
 
 const router = express.Router();
 
 // Company JSON plus, for team logins, who is actually signed in (null for the head admin).
-function withTeamUser(company, teamUser) {
+async function withTeamUser(company, teamUser) {
+  // Department and custom-role logins also get their access list, so the dashboard shows only their own screens.
+  const access = teamUser && isGated(teamUser) ? [...(await effectivePermissions({ companyUser: teamUser }))] : null;
   const json = company.toJSON ? company.toJSON() : { ...company };
   json.teamUser = teamUser
-    ? { id: String(teamUser._id), name: teamUser.name, email: teamUser.email, role: teamUser.role, branch: teamUser.branch, designation: teamUser.designation || "" }
+    ? { id: String(teamUser._id), name: teamUser.name, email: teamUser.email, role: teamUser.role, branch: teamUser.branch, designation: teamUser.designation || "", isBackupAdmin: teamUser.isBackupAdmin === true, access }
     : null;
+  // Main admin: does an HR Manager run the hiring (view-only), or does the admin still do it?
+  if (!teamUser) json.headViewOnly = await Promise.resolve(headIsViewOnly(company._id, company)).catch(() => false);
   return json;
 }
 
@@ -64,7 +73,11 @@ router.post(
       return res.status(400).json({ message: errors.array()[0].msg, errors: errors.array() });
     }
 
-    const { name, companyName, mobile, email, password, accessToken, intake, prefillStages } = req.body;
+    const { name, companyName, mobile, email, password, accessToken, intake, prefillStages, onboardingSource } = req.body;
+    const branchName = String(req.body.branchName || "").trim().slice(0, 80); // each branch registers its own account
+    const validSource = ["talentera_outbound", "inbound_ads", "in_person_pitch"].includes(onboardingSource)
+      ? onboardingSource
+      : "inbound_ads";
 
     try {
       if (accessToken) {
@@ -89,6 +102,7 @@ router.post(
         existing.contactName = name;
         existing.companyName = companyName;
         existing.mobile = mobile;
+        if (branchName) { existing.branchName = branchName; existing.branches = [{ name: branchName, city: branchName }]; }
         existing.isVerified = true;
         existing.verifiedAt = new Date();
         company = await existing.save();
@@ -101,6 +115,10 @@ router.post(
           mobile,
           isVerified: true,
           verifiedAt: new Date(),
+          accountStatus: "active",
+          onboardingSource: validSource,
+          ...(branchName ? { branchName, branches: [{ name: branchName, city: branchName }] } : {}),
+          confirmedByCompanyAt: new Date(),
           completedStages: ["1a", "1b"],
           intakeNotes: intake && typeof intake === "object" ? intake : null,
           stage1a: { ...defaultStage1a, ...(stagePrefill.stage1a || {}) },
@@ -109,8 +127,18 @@ router.post(
         });
       }
 
+      // Seed default hierarchy roles (Admin, Training Manager, Technical, Finance, etc.)
+      CompanyRole.seedDefaultRolesForCompany(company._id).catch(() => {});
+
+      // A Talentera employee fills in the rest of the profile (Staff Hub > Companies > Fill profile)
+      Promise.resolve(Notification.create({
+        recipientType: "staff", recipientId: "staff", type: "kyc_submitted", title: "New company registered",
+        message: `${companyName}${branchName ? ` - ${branchName}` : ""} (${name}, ${mobile}) has registered. Open Companies, choose "Fill profile", complete the details and send them for approval.`,
+        meta: { companyId: String(company._id) },
+      })).catch((e) => logger.warn(`New company notice failed: ${e.message}`));
+
       const token = signToken(company._id, "company");
-      res.status(201).json({ token, company });
+      res.status(201).json({ token, company: await withTeamUser(company, null) });
     } catch (err) {
       if (["OTP_TOKEN_MISSING", "OTP_VERIFY_FAILED"].includes(err.code)) {
         return res.status(400).json({ message: err.message });
@@ -150,9 +178,16 @@ router.post(
           if (!parent) return res.status(401).json({ message: "Invalid email or password." });
           teamUser.lastLoginAt = new Date();
           await teamUser.save();
-          return res.json({ token: signCompanyUserToken(parent._id, teamUser._id), company: withTeamUser(parent, teamUser) });
+          return res.json({ token: signCompanyUserToken(parent._id, teamUser._id), company: await withTeamUser(parent, teamUser) });
         }
         return res.status(401).json({ message: "Invalid email or password." });
+      }
+
+      if (!company.passwordHash || company.accountStatus === "draft" || company.accountStatus === "invited") {
+        return res.status(403).json({
+          code: "ACTIVATION_REQUIRED",
+          message: "Your company account was pre-filled by Talentera and is not activated yet. Please use the activation link sent to your email.",
+        });
       }
 
       const isMatch = await bcrypt.compare(password, company.passwordHash);
@@ -161,10 +196,92 @@ router.post(
       }
 
       const token = signToken(company._id, "company");
-      res.json({ token, company });
+      res.json({ token, company: await withTeamUser(company, null) });
     } catch (err) {
       logger.error(`Company login error: ${err.message}`);
       res.status(500).json({ message: "Server error during login." });
+    }
+  }
+);
+
+// GET /api/company/auth/activate/info?token=... - Preview pre-filled company details before activation
+router.get("/activate/info", async (req, res) => {
+  try {
+    const rawToken = String(req.query.token || "").trim();
+    if (!rawToken) return res.status(400).json({ message: "Activation token is missing." });
+    const tokenHash = crypto.createHash("sha256").update(rawToken).digest("hex");
+    const company = await Company.findOne({ activationTokenHash: tokenHash })
+      .select("companyName contactName email mobile accountStatus activationExpiresAt onboardingSource branches branchName stage1a stage2 isSampleMode")
+      .lean();
+    if (!company) {
+      return res.status(404).json({ message: "This activation link is invalid or has already been used." });
+    }
+    if (company.activationExpiresAt && new Date(company.activationExpiresAt) < new Date()) {
+      return res.status(410).json({ message: "This activation link has expired. Please ask Talentera to resend your invite." });
+    }
+    res.json({
+      company: {
+        companyName: company.companyName,
+        contactName: company.contactName,
+        email: company.email,
+        mobile: company.mobile,
+        onboardingSource: company.onboardingSource,
+        branches: company.branches || [],
+        branchName: company.branchName || "",
+        gstin: company.stage1a?.gstin || "",
+        hq: company.stage2?.hq || "",
+        isSampleMode: Boolean(company.isSampleMode),
+      },
+    });
+  } catch (err) {
+    logger.error(`Company activation info error: ${err.message}`);
+    res.status(500).json({ message: "Could not verify activation link." });
+  }
+});
+
+// POST /api/company/auth/activate - Company Admin sets password & activates pre-filled account
+router.post(
+  "/activate",
+  authLimiter,
+  [
+    body("token").trim().notEmpty().withMessage("Activation token is required."),
+    body("password").isLength({ min: 6 }).withMessage("Password must be at least 6 characters."),
+  ],
+  async (req, res) => {
+    const errors = validationResult(req);
+    if (!errors.isEmpty()) {
+      return res.status(400).json({ message: errors.array()[0].msg, errors: errors.array() });
+    }
+    try {
+      const rawToken = String(req.body.token || "").trim();
+      const tokenHash = crypto.createHash("sha256").update(rawToken).digest("hex");
+      const company = await Company.findOne({ activationTokenHash: tokenHash });
+      if (!company) {
+        return res.status(404).json({ message: "This activation link is invalid or has already been used." });
+      }
+      if (company.activationExpiresAt && new Date(company.activationExpiresAt) < new Date()) {
+        return res.status(410).json({ message: "This activation link has expired. Please ask Talentera to resend your invite." });
+      }
+
+      company.passwordHash = await bcrypt.hash(req.body.password, 10);
+      company.accountStatus = "active";
+      company.isVerified = true;
+      company.verifiedAt = company.verifiedAt || new Date();
+      company.activatedAt = new Date();
+      if (req.body.confirmDetails !== false) {
+        company.confirmedByCompanyAt = new Date();
+      }
+      company.activationTokenHash = null;
+      company.activationExpiresAt = null;
+      await company.save();
+
+      await CompanyRole.seedDefaultRolesForCompany(company._id).catch(() => {});
+
+      const sessionToken = signToken(company._id, "company");
+      res.json({ token: sessionToken, company: await withTeamUser(company, null), message: "Your company account is now active!" });
+    } catch (err) {
+      logger.error(`Company activate error: ${err.message}`);
+      res.status(500).json({ message: "Failed to activate account." });
     }
   }
 );
@@ -319,7 +436,7 @@ router.get("/me", requireCompanyAuth, async (req, res) => {
   try {
     const company = await Company.findById(req.companyId);
     if (!company) return res.status(401).json({ message: "Company session expired or account not found." });
-    res.json({ company: withTeamUser(company, req.companyUser || null) });
+    res.json({ company: await withTeamUser(company, req.companyUser || null) });
   } catch (err) {
     res.status(500).json({ message: "Server error." });
   }

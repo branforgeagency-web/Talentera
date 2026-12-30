@@ -16,10 +16,43 @@ const CompanyUserSchema = new mongoose.Schema(
     mobile: { type: String, default: "", trim: true },
     designation: { type: String, default: "", trim: true },
     branch: { type: String, required: true, trim: true },
-    // branch_admin: manages jobs + applicants for the company
-    // recruiter:    posts jobs, handles applicants
-    // viewer:       read-only
-    role: { type: String, enum: ["branch_admin", "recruiter", "viewer", "panel_member", "hr_member"], default: "recruiter" },
+    // hr_manager:       runs the whole hiring process: jobs, panel members, allocation, HR round, offers
+    // branch_admin:     manages jobs + applicants for the company/branch
+    // training_manager: specialty-based hiring & panel coordination (NOT training delivery)
+    // technical_admin:  technical integrations, tools, plug-ins into Talentera
+    // finance_admin:    billing, charges, invoices, payments, GST details
+    // recruiter:        posts jobs, handles applicants
+    // viewer:           read-only
+    role: {
+      type: String,
+      enum: [
+        "hr_manager",
+        "branch_admin",
+        "training_manager",
+        "technical_admin",
+        "finance_admin",
+        "recruiter",
+        "viewer",
+        "panel_member",
+        "hr_member",
+      ],
+      default: "recruiter",
+    },
+    department: {
+      type: String,
+      enum: ["management", "training_hiring", "technical", "finance", "hiring", "hr", "panel", "custom"],
+      default: "hiring",
+    },
+    // Optional per-company customizable role (models/CompanyRole.js)
+    customRoleId: { type: mongoose.Schema.Types.ObjectId, ref: "CompanyRole", default: null },
+    // Self-referencing manager link for building custom multi-level reporting trees per company
+    reportsToUserId: { type: mongoose.Schema.Types.ObjectId, ref: "CompanyUser", default: null },
+    // Optional branch visibility override ("branch" sees only assigned branch; "all_branches" sees whole company)
+    branchScope: { type: String, enum: ["branch", "all_branches"], default: "branch" },
+    // Optional explicit permission overrides on top of the assigned role
+    permissions: { type: [String], default: [] },
+    // Set by "Edit access": exactly what this login may do, instead of what its role gives. Not set = the role decides.
+    accessList: { type: [String], default: undefined },
     // hr_member: HR executive. Sees only the HR-round candidates allocated to them, runs the HR round, drafts the offer, and sends it once the admin approves.
     city: { type: String, default: "", trim: true }, // used to match candidates to an HR by city
     // panel_member: sees only interviews the admin allocated to them (routes/panelAccess.js)

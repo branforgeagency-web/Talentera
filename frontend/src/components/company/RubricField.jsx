@@ -78,12 +78,12 @@ export default function RubricField({ value, roles = [], onCommit }) {
         const ok = sum === 100;
         const free = RUBRIC_CRITERIA.filter((c) => !(c in row));
         return (
-          <div key={role} style={{ border: "1.5px solid #E2E8F0", borderRadius: 12, padding: 14, marginBottom: 12, background: "#F8FAFC" }}>
+          <div key={role} style={{ border: "1.5px solid var(--t-line, #E2E8F0)", borderRadius: 12, padding: 14, marginBottom: 12, background: "var(--t-tint, #F8FAFC)" }}>
             <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: keys.length ? 10 : 6, flexWrap: "wrap" }}>
               <div style={{ fontWeight: 800, fontSize: 13.5, flex: 1, minWidth: 140 }}>{role}</div>
               {keys.length > 0 && (
                 <>
-                  <button type="button" onClick={() => equalSplit(role)} style={{ background: "none", border: "none", color: "#2563EB", fontWeight: 700, fontSize: 12, cursor: "pointer" }}>Split equally</button>
+                  <button type="button" onClick={() => equalSplit(role)} style={{ background: "none", border: "none", color: "var(--t-acct, #2563EB)", fontWeight: 700, fontSize: 12, cursor: "pointer" }}>Split equally</button>
                   <span style={{ fontSize: 12, fontWeight: 800, padding: "3px 9px", borderRadius: 999, background: ok ? "#DCFCE7" : "#FEE2E2", color: ok ? "#15803D" : "#B91C1C" }}>
                     {sum} / 100 pts
                   </span>
@@ -128,7 +128,7 @@ export default function RubricField({ value, roles = [], onCommit }) {
               <button
                 type="button"
                 onClick={() => { addCriterion(role, custom[role]); setCustom({ ...custom, [role]: "" }); }}
-                style={{ background: "#0A1F3D", color: "#E5A82E", border: "none", padding: "8px 14px", borderRadius: 8, fontWeight: 800, fontSize: 12.5, cursor: "pointer" }}
+                style={{ background: "var(--t-ink, #0A1F3D)", color: "#E5A82E", border: "none", padding: "8px 14px", borderRadius: 8, fontWeight: 800, fontSize: 12.5, cursor: "pointer" }}
               >Add</button>
             </div>
           </div>

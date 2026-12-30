@@ -15,7 +15,7 @@ const KV = ({ data, empty = "Nothing on file." }) => {
   const rows = Object.entries(data || {}).filter(([, v]) => v !== "" && v != null && typeof v !== "object");
   if (!rows.length) return <div style={{ color: "#94A3B8", fontSize: 13 }}>{empty}</div>;
   return <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: 8 }}>{rows.map(([k, v]) => (
-    <div key={k} style={{ background: "#F8FAFC", borderRadius: 8, padding: "8px 10px" }}><div style={{ fontSize: 10.5, color: "#64748B", fontWeight: 700 }}>{label(k).toUpperCase()}</div><div style={{ fontSize: 13 }}>{String(v)}</div></div>
+    <div key={k} style={{ background: "var(--t-tint, #F8FAFC)", borderRadius: 8, padding: "8px 10px" }}><div style={{ fontSize: 10.5, color: "#64748B", fontWeight: 700 }}>{label(k).toUpperCase()}</div><div style={{ fontSize: 13 }}>{String(v)}</div></div>
   ))}</div>;
 };
 
@@ -41,20 +41,20 @@ function Profile({ id, startTab, onClose }) {
       case "personal": return <KV data={personalRows(p.personal)} />;
       case "education": return <KV data={p.education} empty="No education details on the profile." />;
       case "training": return <><div style={{ fontWeight: 800, fontSize: 12, margin: "0 0 6px" }}>TRAINING</div><KV data={p.training.training} empty="No training details." /><div style={{ fontWeight: 800, fontSize: 12, margin: "14px 0 6px" }}>CERTIFICATION</div><KV data={p.training.certification} empty="No certification details." /></>;
-      case "employment": return <><KV data={p.employment.status} empty="No employment status." />{p.employment.history.length > 0 && <div style={{ marginTop: 12 }}>{p.employment.history.map((e, i) => <div key={i} style={{ border: "1px solid #E2E8F0", borderRadius: 8, padding: 10, marginBottom: 8 }}><KV data={e} /></div>)}</div>}</>;
+      case "employment": return <><KV data={p.employment.status} empty="No employment status." />{p.employment.history.length > 0 && <div style={{ marginTop: 12 }}>{p.employment.history.map((e, i) => <div key={i} style={{ border: "1px solid var(--t-line, #E2E8F0)", borderRadius: 8, padding: 10, marginBottom: 8 }}><KV data={e} /></div>)}</div>}</>;
       case "documents": {
         const ed = p.documents.education;
         return ed.locked ? <div style={{ color: "#92400E", background: "#FEF3C7", borderRadius: 8, padding: 10, fontSize: 13 }}>Education documents unlock once the candidate is shortlisted or reaches the HR round{ed.count ? ` (${ed.count} on file)` : ""}.</div>
           : ed.docs.length === 0 ? <div style={{ color: "#94A3B8" }}>No educational documents uploaded.</div>
-          : ed.docs.map((d) => <div key={d.id} style={{ display: "flex", justifyContent: "space-between", padding: "6px 0", borderTop: "1px solid #E2E8F0" }}><span>{d.docType} · {d.docName}</span><Btn small kind="ghost" onClick={() => openProtectedFile(companyApi, d.fileApi)}>View</Btn></div>);
+          : ed.docs.map((d) => <div key={d.id} style={{ display: "flex", justifyContent: "space-between", padding: "6px 0", borderTop: "1px solid var(--t-line, #E2E8F0)" }}><span>{d.docType} · {d.docName}</span><Btn small kind="ghost" onClick={() => openProtectedFile(companyApi, d.fileApi)}>View</Btn></div>);
       }
       case "resume": return p.resume ? <Btn onClick={() => openProtectedFile(companyApi, p.resume.fileApi)}>View resume</Btn> : <div style={{ color: "#94A3B8" }}>No resume available (or company KYC / your role does not allow viewing it).</div>;
       case "assessments": { const a = p.assessments; return <><KV data={{ foundationScore: a.foundation.score, highestScore: a.foundation.highestScore, attempts: a.foundation.attempts, completedAt: a.foundation.completedAt ? fmtDate(a.foundation.completedAt) : "", talenteraScore: a.talenteraScore }} />
-        <div style={{ fontWeight: 800, fontSize: 12, margin: "14px 0 6px" }}>COMPANY ASSESSMENTS</div>{a.companyExams.length === 0 ? <div style={{ color: "#94A3B8" }}>None yet.</div> : a.companyExams.map((x, i) => <div key={i} style={{ padding: "5px 0", borderTop: "1px solid #E2E8F0" }}>{x.job || "Role"}: {x.score != null ? `${x.score}%` : "—"} (cutoff {x.cutoffPct ?? "—"}%) · <b>{x.result}</b>{x.rejectionReason ? <span style={{ color: "#B91C1C", fontWeight: 600 }}> · {x.rejectionReason}</span> : null} · attempts {x.attempts}{x.completedAt ? ` · ${fmtDate(x.completedAt)}` : ""}</div>)}</>; }
-      case "applications": return p.applications.length === 0 ? <div style={{ color: "#94A3B8" }}>No applications.</div> : p.applications.map((a) => <div key={a.applicationId} style={{ padding: "6px 0", borderTop: "1px solid #E2E8F0" }}><b>{a.job || "Role"}</b> · {a.stage} · {a.offerStatus}{a.rejectionReason ? <span style={{ color: "#B91C1C", fontWeight: 600 }}> · {a.rejectionReason}</span> : null}<span style={{ color: "#94A3B8" }}> · applied {fmtDay(a.appliedAt)}</span></div>);
+        <div style={{ fontWeight: 800, fontSize: 12, margin: "14px 0 6px" }}>COMPANY ASSESSMENTS</div>{a.companyExams.length === 0 ? <div style={{ color: "#94A3B8" }}>None yet.</div> : a.companyExams.map((x, i) => <div key={i} style={{ padding: "5px 0", borderTop: "1px solid var(--t-line, #E2E8F0)" }}>{x.job || "Role"}: {x.score != null ? `${x.score}%` : "—"} (cutoff {x.cutoffPct ?? "—"}%) · <b>{x.result}</b>{x.rejectionReason ? <span style={{ color: "#B91C1C", fontWeight: 600 }}> · {x.rejectionReason}</span> : null} · attempts {x.attempts}{x.completedAt ? ` · ${fmtDate(x.completedAt)}` : ""}</div>)}</>; }
+      case "applications": return p.applications.length === 0 ? <div style={{ color: "#94A3B8" }}>No applications.</div> : p.applications.map((a) => <div key={a.applicationId} style={{ padding: "6px 0", borderTop: "1px solid var(--t-line, #E2E8F0)" }}><b>{a.job || "Role"}</b> · {a.stage} · {a.offerStatus}{a.rejectionReason ? <span style={{ color: "#B91C1C", fontWeight: 600 }}> · {a.rejectionReason}</span> : null}<span style={{ color: "#94A3B8" }}> · applied {fmtDay(a.appliedAt)}</span></div>);
       case "communication": return <><div style={{ fontWeight: 800, fontSize: 12, margin: "0 0 6px" }}>SELF-INTRODUCTION</div><KV data={p.communication.selfIntro} /><div style={{ fontWeight: 800, fontSize: 12, margin: "14px 0 6px" }}>VIDEO RESUME</div><KV data={p.communication.videoResume} /></>;
       case "interviews": return p.interviews.length === 0 ? <div style={{ color: "#94A3B8" }}>No interviews yet.</div> : p.interviews.map((h, i) => (
-        <div key={i} style={{ border: "1px solid #E2E8F0", borderRadius: 8, padding: 10, marginBottom: 10 }}>
+        <div key={i} style={{ border: "1px solid var(--t-line, #E2E8F0)", borderRadius: 8, padding: 10, marginBottom: 10 }}>
           <b>{h.job || "Role"}</b> · {h.stage} · {h.offerStatus}
           {h.rounds.map((r) => <div key={r.round} style={{ marginTop: 6, fontSize: 12.5 }}><b>{r.round}</b>: {r.result}{r.marks ? ` · ${r.marks}` : ""} · {r.interviewers.join(", ") || "—"}{r.scheduledAt ? ` · ${fmtDate(r.scheduledAt)}` : ""}{r.remarks ? <div style={{ color: "#475569" }}>{r.remarks}</div> : null}</div>)}
         </div>));
@@ -92,10 +92,10 @@ export default function AllCandidates() {
   const sel = (k, name, opts) => <select value={f[k]} onChange={set(k)} style={inputStyle}><option value="">{name}</option>{(opts || []).map((o) => <option key={o} value={o}>{o}</option>)}</select>;
   const list = Array.isArray(d?.candidates) ? d.candidates : [];
   const stats = [
-    ["Total candidates", d?.total ?? 0, "#0A1F3D"],
-    ["Showing now", list.length, "#1D4ED8"],
-    ["Verified", list.filter((c) => c.verified).length, "#15803D"],
-    ["At offer stage", list.filter((c) => c.offerStatus && c.offerStatus !== "Not at offer stage").length, "#B45309"],
+    ["Total candidates", d?.total ?? 0, "var(--t-ink, #0A1F3D)"],
+    ["Showing now", list.length, "var(--t-acct, #1D4ED8)"],
+    ["Verified", list.filter((c) => c.verified).length, "var(--t-ink2, #15803D)"],
+    ["At offer stage", list.filter((c) => c.offerStatus && c.offerStatus !== "Not at offer stage").length, "var(--t-acc, #B45309)"],
   ];
   const filtered = Object.values(f).some(Boolean);
   return (

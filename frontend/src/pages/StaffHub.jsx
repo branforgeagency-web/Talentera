@@ -1,5 +1,7 @@
 import StaffChapterEvents from "../components/staff/StaffChapterEvents.jsx";
 import CollegeKycPanel from "../components/staff/CollegeKycPanel.jsx";
+import CompanyProfileFiller from "../components/staff/CompanyProfileFiller.jsx";
+import QuickOnboardCompanyModal from "../components/staff/QuickOnboardCompanyModal.jsx";
 import MappingEnginePanel from "../components/staff/MappingEnginePanel.jsx";
 import DailyUpdatesPanel from "../components/staff/DailyUpdatesPanel.jsx";
 import React, { useState, useEffect, useRef } from "react";
@@ -605,6 +607,8 @@ export default function StaffHub() {
   // --- COMPANY RELATIONS ENHANCEMENTS ---
   const [companyView, setCompanyView] = useState("table"); // "table" | "pipeline" | "grid"
   const [companyQuickFilter, setCompanyQuickFilter] = useState("all");
+  const [showQuickOnboardModal, setShowQuickOnboardModal] = useState(false);
+  const [fillCompanyId, setFillCompanyId] = useState("");
 
   // --- CLIPBOARD & CSV EXPORT HELPERS ---
   const copyToClipboard = (text, label) => {
@@ -4053,6 +4057,15 @@ export default function StaffHub() {
                     <div className="sf-hero-actions">
                       <button
                         type="button"
+                        className="sf-hero-btn primary"
+                        style={{ background: "#D97706", borderColor: "#D97706" }}
+                        onClick={() => setShowQuickOnboardModal(true)}
+                        title="Pre-fill a company profile and send a one-time activation link"
+                      >
+                        + Quick Onboard
+                      </button>
+                      <button
+                        type="button"
                         className="sf-hero-btn glass"
                         onClick={() => exportCompaniesCSV(filteredCompanies)}
                         title="Export company directory to CSV"
@@ -4334,7 +4347,7 @@ export default function StaffHub() {
                                         onClick={() => openCompanyDetail(comp, "legal")}
                                         title="Click to view company details"
                                       >
-                                        {comp.companyName}
+                                        {comp.companyName}{comp.branchName ? ` · ${comp.branchName}` : ""}
                                       </div>
                                       {comp.legalName && comp.legalName !== comp.companyName && (
                                         <div style={{ fontSize: 11, color: "var(--st-text-muted, #64748B)" }}>Legal: {comp.legalName}</div>
@@ -4467,6 +4480,14 @@ export default function StaffHub() {
                                     </button>
                                     <button
                                       type="button"
+                                      className="sf-action-btn"
+                                      onClick={() => setFillCompanyId(comp._id || comp.id)}
+                                      title="Fill in the company profile and send it for approval"
+                                    >
+                                      Fill profile{{ draft: " · draft", sent: " · sent", changes_requested: " · changes asked", approved: " ✓" }[comp.profileDraft?.status] || ""}
+                                    </button>
+                                    <button
+                                      type="button"
                                       className="sf-action-btn blue"
                                       onClick={() => openCompanyDetail(comp, "applicants")}
                                       title="Review company applicants"
@@ -4588,7 +4609,7 @@ export default function StaffHub() {
                                     <div className="sf-pipeline-avatar">{initials}</div>
                                     <div style={{ flex: 1, minWidth: 0 }}>
                                       <div className="sf-pipeline-name" style={{ whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
-                                        {comp.companyName}
+                                        {comp.companyName}{comp.branchName ? ` · ${comp.branchName}` : ""}
                                       </div>
                                       <div className="sf-pipeline-meta" style={{ whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
                                         POC: {comp.contactName || s1b.pocname || "N/A"}
@@ -13975,6 +13996,23 @@ export default function StaffHub() {
         </div>
       )}
 
+      {showQuickOnboardModal && (
+        <QuickOnboardCompanyModal
+          authHeaders={getAuthHeader()}
+          onClose={() => setShowQuickOnboardModal(false)}
+          onCreated={() => fetchCompanies(companySearch, companyKycFilter)}
+          onFill={(id) => { setShowQuickOnboardModal(false); setFillCompanyId(id); }}
+        />
+      )}
+      {fillCompanyId && (
+        <CompanyProfileFiller
+          key={fillCompanyId}
+          companyId={fillCompanyId}
+          authHeaders={getAuthHeader()}
+          onClose={() => setFillCompanyId("")}
+          onSent={() => fetchCompanies(companySearch, companyKycFilter)}
+        />
+      )}
     </div>
   );
 }

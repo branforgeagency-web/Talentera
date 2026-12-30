@@ -49,10 +49,10 @@ export default function ChangeJobModal({ apps, onClose, toast, reload }) {
             </select>
           </Field>
           {job && (
-            <div style={{ background: "#F8FAFC", border: "1px solid #E2E8F0", borderRadius: 10, padding: 12 }}>
+            <div style={{ background: "var(--t-tint, #F8FAFC)", border: "1px solid var(--t-line, #E2E8F0)", borderRadius: 10, padding: 12 }}>
               <div style={{ fontSize: 11, fontWeight: 800, color: "#64748B", marginBottom: 6 }}>NEW INTERVIEW WORKFLOW</div>
               <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
-                {[...job.rounds.map((r) => r.label), "Final approval"].map((l, i) => <React.Fragment key={l}>{i > 0 && <span style={{ color: "#94A3B8" }}>→</span>}<Pill bg="#EEF2FF" color="#3730A3">{l}</Pill></React.Fragment>)}
+                {[...job.rounds.map((r) => r.label), "Final approval"].map((l, i) => <React.Fragment key={l}>{i > 0 && <span style={{ color: "#94A3B8" }}>→</span>}<Pill bg="var(--t-tint, #EEF2FF)" color="var(--t-ink, #3730A3)">{l}</Pill></React.Fragment>)}
               </div>
             </div>
           )}

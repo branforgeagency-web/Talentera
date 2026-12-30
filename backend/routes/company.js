@@ -22,11 +22,15 @@ const { resolveRejectionReason } = require("../utils/hiringFlow");
 const Employee = require("../models/Employee");
 const { canAdmin } = require("../utils/companyAccess");
 const SD = require("../utils/shortlistDetails");
+const { GSTIN_RE, PAN_RE } = require("../utils/companyDraft");
 const { escapeRegex, parseEmployeeCsv } = require("../utils/referrals");
 
 const router = express.Router();
 router.use(requireCompanyAuth); // every route below requires a valid company JWT
 
+// The company profile and KYC are filled in by Talentera employees (routes/companyProfileDraft.js); the company approves them.
+const EMPLOYEE_STAGES = ["1a", "1b", "2", "3", "4", "8"];
+const EMPLOYEE_ONLY = "Your company profile is filled in by the Talentera team. Open Company Profile to check it or ask for a change.";
 const VALID_STAGE_IDS = ["1a", "1b", "2", "3", "4", "5", "6", "7", "8", "9"];
 
 const JD_REQUIRED_FIELDS = [
@@ -252,6 +256,7 @@ async function saveStage(req, res) {
   if (!VALID_STAGE_IDS.includes(stageId)) {
     return res.status(400).json({ message: "Invalid onboarding stage." });
   }
+  if (EMPLOYEE_STAGES.includes(stageId)) return res.status(403).json({ code: "EMPLOYEE_ONLY", message: EMPLOYEE_ONLY });
 
   if (stageId === "9") {
     const negative = findNegativeJdField(req.body || {});
@@ -328,6 +333,7 @@ router.post("/verify-bank", async (req, res) => {
 
 // POST /api/company/verify-kyc - Submit Account & KYC data with Cashfree verification audit
 router.post("/verify-kyc", async (req, res) => {
+  if (req.companyId) return res.status(403).json({ code: "EMPLOYEE_ONLY", message: EMPLOYEE_ONLY });
   const company = await Company.findById(req.companyId);
   if (!company) return res.status(404).json({ message: "Not found." });
 
@@ -350,17 +356,14 @@ router.post("/verify-kyc", async (req, res) => {
   const gstinClean = String(stage1a.gstin || "").trim().toUpperCase();
   const panClean = String(stage1a.pan || "").trim().toUpperCase();
 
-  const gstinRegex = /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z]{1}[1-9A-Z]{1}Z[0-9A-Z]{1}$/;
-  const panRegex = /^[A-Z]{5}[0-9]{4}[A-Z]{1}$/;
-
-  const isValidGstin = gstinRegex.test(gstinClean) || gstinClean.length === 15;
-  const isValidPan = panRegex.test(panClean) || panClean.length === 10;
+  const isValidGstin = GSTIN_RE.test(gstinClean);
+  const isValidPan = PAN_RE.test(panClean);
 
   if (!isValidGstin) {
-    return res.status(400).json({ message: "Invalid GSTIN format. GSTIN must be a 15-character registered ID." });
+    return res.status(400).json({ message: "Invalid GSTIN format. It must look like 33AAAAA0000A1Z5." });
   }
   if (!isValidPan) {
-    return res.status(400).json({ message: "Invalid PAN format. PAN must be a 10-character code." });
+    return res.status(400).json({ message: "Invalid PAN format. It must look like AAAAA0000A." });
   }
 
   // Execute Cashfree KYC Verifications in background/sync
@@ -539,6 +542,7 @@ router.get("/jobs", async (req, res) => {
         published: job.published,
         publishedAt: job.publishedAt,
         closedAt: job.closedAt,
+        isLockedClosed: Boolean(job.isLockedClosed),
         applicantsCount,
         fields: job.fields || {},
         approvalStatus,
@@ -651,6 +655,10 @@ router.post("/jobs", async (req, res) => {
 
     // Job is now live in candidates' Browse Jobs - email them (once, in the background)
     announcePostedJob(job);
+    Promise.resolve(Notification.create({
+      recipientType: "company", recipientId: String(req.companyId), type: "job_approved", title: "New job posted",
+      message: `${req.companyUser ? req.companyUser.name : "The main admin"} posted "${fields.roletitle || "a job"}". It is live now.`, meta: { actionUrl: "/companies/home?section=jobs" },
+    })).catch((e) => logger.warn(`Job posted notice failed: ${e.message}`));
 
     res.status(201).json({
       message: "Job posted and published live! Candidates can discover and apply now.",
@@ -729,9 +737,18 @@ router.put("/jobs/:id", async (req, res) => {
       edited = true;
     }
 
+    if (published && job.isLockedClosed) {
+      return res.status(409).json({ code: "JOB_CLOSED", message: "This position was closed, so it cannot be opened again. Please post a new job." });
+    }
     if (published !== undefined) {
       job.published = Boolean(published);
-      job.closedAt = job.published ? null : new Date();
+      if (job.published) {
+        job.closedAt = null;
+      } else {
+        job.closedAt = new Date();
+        // Strict hiring rule: once a position is closed, lock it so candidates cannot re-apply.
+        job.isLockedClosed = true;
+      }
     }
 
     let resubmitted = false;
@@ -1476,6 +1493,7 @@ router.put("/applications/:id/interview-outcome", async (req, res) => {
     }
 
     if (outcome === "rescheduled") {
+      if (["technical", "hr", "custom"].includes(application.hiring?.stage)) return res.status(403).json({ message: "The interviewer sets the new date and time from their own login. The candidate is told automatically." });
       const rawWhen = req.body.newTime;
       if (!rawWhen) return res.status(400).json({ message: "Enter the new interview date and time." });
       const d = new Date(rawWhen);

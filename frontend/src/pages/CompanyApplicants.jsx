@@ -275,8 +275,8 @@ export default function CompanyApplicants() {
           <Link to="/companies/hiring" style={{ color: "rgba(255,255,255,0.85)", fontSize: 13, fontWeight: 700, textDecoration: "none" }}>
             Hiring Flow
           </Link>
-          <HeadOnly><Link to="/companies/dashboard" style={{ color: "rgba(255,255,255,0.85)", fontSize: 13, fontWeight: 700, textDecoration: "none" }}>
-            Edit Profile
+          <HeadOnly><Link to="/companies/review" style={{ color: "rgba(255,255,255,0.85)", fontSize: 13, fontWeight: 700, textDecoration: "none" }}>
+            Company Profile
           </Link></HeadOnly>
           {company && (
             <button
