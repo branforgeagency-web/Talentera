@@ -10,7 +10,7 @@ import DashShell from "../components/company/DashShell.jsx";
 import PanelInterviewerPicker from "../components/hiring/PanelInterviewerPicker.jsx";
 import { fetchPanelMembers } from "../components/hiring/panelMembersStore.js";
 import ExtraRoundsTab, { ExtraRoundsSetup, OfferLetterFile, downloadDocx } from "../components/hiring/ExtraRounds.jsx";
-import OfferApprovalsTab from "../components/hiring/OfferApprovals.jsx";
+import OfferApprovalsTab, { BgvStatus, heldByHr } from "../components/hiring/OfferApprovals.jsx";
 import ChangeJobModal, { ChangeJobButton } from "../components/hiring/ChangeJobModal.jsx";
 import ReferralsTab from "../components/hiring/ReferralsTab.jsx";
 import ReferrerBadge from "../components/hiring/ReferrerBadge.jsx";
@@ -195,7 +195,7 @@ export default function CompanyHiring({ embedded = false, onlySection = null } =
                     : k === "approval"
                     ? (byStage.approval || []).length
                     : k === "offerapprovals"
-                    ? (byStage.approval || []).filter((a) => (isHr ? ["draft", "changes", "approved"].includes(a.offerFlow?.status || "draft") : a.offerFlow?.status === "pending")).length
+                    ? (byStage.approval || []).filter((a) => isHr || heldByHr(a, data?.hrLogins)).filter((a) => (isHr ? ["draft", "changes", "approved"].includes(a.offerFlow?.status || "draft") : a.offerFlow?.status === "pending")).length
                     : 0;
 
                 return (
@@ -2066,28 +2066,29 @@ function HrFormModal({ app, onClose, act, busy, officeAddress = "" }) {
 // ---------------------------------------------------------------- 6. Management approval (batch)
 
 function ApprovalTab({ data, byStage, sel, toggle, toggleAll, selIds, act, busy, jobId, setTab }) {
-  const hrSends = (data?.hrLogins || []).length > 0;
   const list = (byStage.approval || []).slice().sort((a, b) => b.composite - a.composite);
+  const withHr = (a) => heldByHr(a, data?.hrLogins); // their HR executive drafts and sends the offer
+  const hrSends = list.some(withHr);
   const [topN, setTopN] = useState(Math.min(50, list.length) || "");
   const [offer, setOffer] = useState({ role: "", joinDate: "", probationMonths: 3, ctc: "" });
   const set = (k) => (e) => setOffer((o) => ({ ...o, [k]: e.target.value }));
   const [preview, setPreview] = useState(false);
   const [rejectOpen, setRejectOpen] = useState(false);
   const [rejectReason, setRejectReason] = useState("");
-  const approved = list.filter((a) => a.approval?.selected);
+  const approved = list.filter((a) => a.approval?.selected && !withHr(a));
   const [scoresFor, setScoresFor] = useState(null);
   const dojOf = (a) => offer.joinDate || a.hr?.offerProposal?.proposedDoj || "";
   const stepOne = (ids, undo) => act(() => companyApi.post("/company/hiring/approval/select", { applicationIds: ids, undo }), (r) => (r.undo ? `Final selection withdrawn for ${r.updated}.` : `Final selection approved for ${r.updated}. Now release their offer letters (step 2).`));
   const run = (body, label) => {
     if (body.action === "approve" && !body.confirmed && !window.confirm(`${label}? Offer letters will be emailed and the candidates' dashboards will flip to OFFER.`)) return;
-    act(() => companyApi.post("/company/hiring/approval/bulk", { jobId, offer, ...body }), (r) => `${r.action === "approve" ? "Offers released" : r.action === "hold" ? "Held" : "Rejected"}: ${r.processed} candidate${r.processed === 1 ? "" : "s"}${r.failed ? ` (${r.failed} failed)` : ""} in ${r.seconds}s.`);
+    act(() => companyApi.post("/company/hiring/approval/bulk", { jobId, offer, ...body }), (r) => `${r.action === "approve" ? "Offers released" : r.action === "hold" ? "Held" : "Rejected"}: ${r.processed} candidate${r.processed === 1 ? "" : "s"}${r.failed ? ` (${r.failed} failed)` : ""} in ${r.seconds}s.${r.bgvSkipped ? ` ${r.bgvSkipped} not sent: background verification is not finished.` : ""}`);
   };
   return (
     <>
       <Card title={`Batch approval · ${list.length} HR-recommended candidate${list.length === 1 ? "" : "s"}`}>
         {hrSends && (
           <div style={{ background: "var(--t-tint, #EFF6FF)", border: "1px solid var(--t-line2, var(--t-line2, #BFDBFE))", color: "var(--t-ink, #1E3A8A)", borderRadius: 8, padding: "9px 12px", fontSize: 12.5, marginBottom: 12 }}>
-            Your HR executives draft each offer and send it to you for approval, then send it to the candidate. Use <button type="button" onClick={() => setTab("offerapprovals")} style={{ background: "none", border: "none", padding: 0, color: "var(--t-acct, #1D4ED8)", fontWeight: 800, cursor: "pointer", textDecoration: "underline" }}>Offer approvals</button> to review and approve them. Releasing offers from this screen is switched off.
+            Some of these candidates are with an HR executive, who drafts the offer and sends it after you approve it. Use <button type="button" onClick={() => setTab("offerapprovals")} style={{ background: "none", border: "none", padding: 0, color: "var(--t-acct, #1D4ED8)", fontWeight: 800, cursor: "pointer", textDecoration: "underline" }}>Offer approvals</button> for those. Release the other offers here.
           </div>
         )}
         <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "flex-end", marginBottom: 12 }}>
@@ -2101,7 +2102,7 @@ function ApprovalTab({ data, byStage, sel, toggle, toggleAll, selIds, act, busy,
           <Btn kind="navy" style={{ alignSelf: "flex-end" }} disabled={busy || list.length === 0} onClick={() => stepOne(list.slice(0, Number(topN) || list.length).filter((a) => !a.approval?.selected).map((a) => a.id))}>Step 1 · Approve top {topN || list.length}</Btn>
           <Btn kind="navy" style={{ alignSelf: "flex-end" }} disabled={busy || selIds.length === 0} onClick={() => stepOne(selIds)}>Step 1 · Approve selected ({selIds.length})</Btn>
           <Btn kind="ghost" style={{ alignSelf: "flex-end" }} disabled={busy || selIds.length === 0} onClick={() => stepOne(selIds, true)}>Withdraw approval</Btn>
-          <Btn kind="green" style={{ alignSelf: "flex-end" }} disabled={busy || approved.length === 0 || hrSends} title={hrSends ? "Offers are sent by the HR executive after you approve them in Offer approvals" : undefined} onClick={() => setPreview(true)}>Step 2 · Release offers ({approved.length})</Btn>
+          <Btn kind="green" style={{ alignSelf: "flex-end" }} disabled={busy || approved.length === 0} onClick={() => setPreview(true)}>Step 2 · Release offers ({approved.length})</Btn>
           <Btn kind="ghost" style={{ alignSelf: "flex-end" }} disabled={busy || selIds.length === 0} onClick={() => run({ action: "hold", applicationIds: selIds })}>Hold selected</Btn>
           <Btn kind="red" style={{ alignSelf: "flex-end" }} disabled={busy || selIds.length === 0} onClick={() => { setRejectReason(""); setRejectOpen(true); }}>Reject selected ({selIds.length})</Btn>
         </div>
@@ -2118,11 +2119,11 @@ function ApprovalTab({ data, byStage, sel, toggle, toggleAll, selIds, act, busy,
               <td style={td}>{a.technical?.avgScore ?? "—"}%</td>
               <td style={td}>{a.candidate.talentScore}</td>
               <td style={td}><strong>{a.composite}</strong></td>
-              <td style={td}>{a.hr?.offeredCtc ? `${a.hr.offeredCtc} LPA` : "—"}{(a.hr?.flags || []).map((x) => <div key={x} style={{ fontSize: 10.5, color: "#B45309" }}>{x}</div>)}</td>
+              <td style={td}>{a.hr?.offeredCtc ? `${a.hr.offeredCtc} LPA` : "—"}{(a.hr?.flags || []).map((x) => <div key={x} style={{ fontSize: 10.5, color: "#B45309" }}>{x}</div>)}{!withHr(a) && <BgvStatus a={a} act={act} busy={busy} />}</td>
               <td style={{ ...td, fontSize: 11, color: "#475569" }}>{a.hr?.offerProposal ? (<><div><strong>{a.hr.offerProposal.designation}</strong> · {a.hr.offerProposal.department}</div><div>{a.hr.offerProposal.workLocation}</div><div>DOJ {fmtDay(a.hr.offerProposal.proposedDoj)} · valid till {fmtDay(a.hr.offerProposal.validTill)}</div></>) : <span style={{ color: "#B45309" }}>Not entered</span>}</td>
               <td style={{ ...td, fontSize: 11, color: "#475569", maxWidth: 220 }}>{a.hr?.notes || "—"}</td>
               <td style={td}><Btn small kind="gold" onClick={() => setScoresFor(a)}>View</Btn></td>
-              <td style={td}>{a.approval?.selected ? <Pill bg="#DCFCE7" color="#166534">Selected · offer pending</Pill> : <Pill bg="#FEF3C7" color="#92400E">Awaiting approval</Pill>}</td>
+              <td style={td}>{withHr(a) ? <Pill>With {a.hr.hrName || "the HR executive"} · see Offer approvals</Pill> : <>{a.approval?.selected ? <Pill bg="#DCFCE7" color="#166534">Selected · offer pending</Pill> : <Pill bg="#FEF3C7" color="#92400E">Awaiting approval</Pill>}</>}</td>
             </tr>
           ))}
         </Table>

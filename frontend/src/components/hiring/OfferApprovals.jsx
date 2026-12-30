@@ -23,6 +23,31 @@ const BGV_PILL = {
   failed: ["BGV failed", "#FEE2E2", "#B91C1C"],
 };
 const bgvPill = (a) => { const b = a.hr?.bgv; return b ? (BGV_PILL[b.status] || BGV_PILL.pending) : null; };
+/** Is this candidate's offer handled by one of the company's HR executives? If not, the HR Manager releases it in Final approval. */
+export const heldByHr = (a, logins) => Boolean(a.hr?.hrId) && (logins || []).some((h) => String(h.id) === String(a.hr.hrId));
+
+/** Background check of one candidate: how it stands, and the buttons to record the result. */
+export function BgvStatus({ a, act, busy }) {
+  const p = bgvPill(a);
+  if (!p) return null;
+  const set = (status, text) => {
+    const note = status === "failed" ? window.prompt(`What did the background verification of ${a.candidate?.name || "this candidate"} show?`, "") : "";
+    if (note === null) return;
+    act(() => companyApi.post(`/company/hiring/applications/${a.id}/bgv`, { status, note }), text);
+  };
+  const open = ["pending", "in_progress"].includes(a.hr.bgv.status || "pending");
+  return (
+    <div style={{ marginTop: 6 }}>
+      <Pill bg={p[1]} color={p[2]}>{p[0]}</Pill>
+      {(open || a.hr.bgv.status === "failed") && (
+        <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 6 }}>
+          <Btn small kind="ghost" disabled={busy} onClick={() => set("verified", "Background verification is recorded as verified.")}>Mark verified</Btn>
+          {open && <Btn small kind="ghost" disabled={busy} onClick={() => set("failed", "Background verification is recorded as failed.")}>Mark failed</Btn>}
+        </div>
+      )}
+    </div>
+  );
+}
 const dayVal = (v) => (v ? String(v).slice(0, 10) : "");
 
 const viewLetter = async (id, toast) => {
@@ -143,8 +168,8 @@ function EditModal({ app, onClose, act }) {
 }
 
 /** Offers after the HR round. HR drafts and sends; the admin approves, asks for changes, or rejects. */
-export default function OfferApprovalsTab({ byStage, act, busy, isHr, toast }) {
-  const list = (byStage.approval || []).slice().sort((a, b) => String(b.hr?.offerProposal?.at || "").localeCompare(String(a.hr?.offerProposal?.at || "")));
+export default function OfferApprovalsTab({ data, byStage, act, busy, isHr, toast }) {
+  const list = (byStage.approval || []).filter((a) => isHr || heldByHr(a, data?.hrLogins)).sort((a, b) => String(b.hr?.offerProposal?.at || "").localeCompare(String(a.hr?.offerProposal?.at || "")));
   const [review, setReview] = useState(null);
   const [edit, setEdit] = useState(null);
   const waiting = list.filter((a) => flowOf(a).status === "pending").length;
@@ -152,7 +177,7 @@ export default function OfferApprovalsTab({ byStage, act, busy, isHr, toast }) {
   const submit = (a) => act(() => companyApi.post(`/company/hiring/applications/${a.id}/offer/submit`), "Sent to the admin for approval.");
   const send = (a) => {
     const bs = a.hr?.bgv?.status;
-    if (bs === "failed") { toast("Background verification failed for this candidate, so the offer cannot be sent. Reject the candidate or ask for a re-check in the BGV tab.", "!"); return; }
+    if (bs === "failed") { toast("Background verification failed for this candidate, so the offer cannot be sent. Click Mark verified after a re-check, or tell your HR Manager.", "!"); return; }
     const open = bs === "pending" || bs === "in_progress";
     const note = open
       ? "Background verification is not finished. This will go out as a CONDITIONAL offer, subject to satisfactory background verification."
@@ -183,7 +208,7 @@ export default function OfferApprovalsTab({ byStage, act, busy, isHr, toast }) {
                 <td style={td}>{a.hr?.hrName || "-"}</td>
                 <td style={td}>
                   <Pill bg={st[1]} color={st[2]}>{st[0]}</Pill>
-                  {bgvPill(a) && <div style={{ marginTop: 4 }}><Pill bg={bgvPill(a)[1]} color={bgvPill(a)[2]}>{bgvPill(a)[0]}</Pill></div>}
+                  <BgvStatus a={a} act={act} busy={busy} />
                   {fl.comment && ["changes", "rejected"].includes(fl.status) && <div style={{ fontSize: 11, color: "#64748B", marginTop: 3, maxWidth: 200 }}>{fl.comment}</div>}
                 </td>
                 <td style={td}>

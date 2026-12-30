@@ -380,11 +380,21 @@ describe("offer approval: HR drafts, admin approves, HR sends", () => {
     });
   });
 
-  test("once a company has HR logins, the admin's bulk release is closed", async () => {
+  test("an offer held by an HR executive cannot be released in bulk", async () => {
     const a = waitingOffer({ status: "approved", version: 1, history: [] });
     use(a);
     const res = await request(app).post("/api/company/hiring/approval/bulk").send({ action: "approve", applicationIds: [APP1] });
     expect(res.status).toBe(403);
+  });
+
+  test("a panel member did the HR round: the HR Manager can release that offer, even when the company has HR executives", async () => {
+    const a = waitingOffer(null, {});
+    a.hiring.hr = { ...a.hiring.hr, hrId: "", hrName: "" };
+    a.hiring.approval = { selected: true };
+    use(a);
+    const res = await request(app).post("/api/company/hiring/approval/bulk").send({ action: "approve", applicationIds: [APP1], offer: { joinDate: new Date(Date.now() + 20 * 86400000).toISOString(), ctc: 4 } });
+    expect([res.status, res.body.message]).toEqual([200, undefined]);
+    expect(a.hiring.stage).toBe("offered");
   });
 
   test("a company without HR logins can still release offers the old way", async () => {

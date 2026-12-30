@@ -20,6 +20,9 @@ async function hrLogins(companyId) {
   try { return (await CompanyUser.find({ companyId, role: "hr_member", active: true }).lean()) || []; } catch (_) { return []; }
 }
 
+/** Does an active HR executive hold this candidate? Then they draft and send the offer. Everyone else's offer is released by the HR Manager. */
+const heldByHr = (app, logins) => { const id = String((app && app.hiring && app.hiring.hr && app.hiring.hr.hrId) || ""); return Boolean(id) && (logins || []).some((u) => String(u._id) === id); };
+
 /** Open HR candidates per HR login id. */
 async function hrLoadMap(companyId) {
   const rows = (await Application.find({ companyId, "hiring.stage": "hr" }).select("hiring.hr.hrId")) || [];
@@ -135,4 +138,4 @@ async function releaseHrCandidates(companyId, user, by = "Company admin", why = 
   return released;
 }
 
-module.exports = { MODES, modeOf, hrLogins, hrLoadMap, isFull, pickHrLogin, assignHr, notifyHr, allocateOnEntry, releaseHrCandidates };
+module.exports = { MODES, modeOf, hrLogins, heldByHr, hrLoadMap, isFull, pickHrLogin, assignHr, notifyHr, allocateOnEntry, releaseHrCandidates };
