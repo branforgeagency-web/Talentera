@@ -20,10 +20,67 @@ const CompanySchema = new mongoose.Schema(
     },
     passwordHash: {
       type: String,
-      required: true,
+      required: function () {
+        return !this.accountStatus || this.accountStatus === "active";
+      },
+      default: null,
+    },
+    // Account lifecycle: staff-prefilled companies start as "draft" or "invited"
+    // with no password until the company admin sets one via the one-time activation link.
+    accountStatus: {
+      type: String,
+      enum: ["draft", "invited", "active"],
+      default: "active",
+      index: true,
+    },
+    // Data ownership / acquisition channel
+    onboardingSource: {
+      type: String,
+      enum: ["talentera_outbound", "inbound_ads", "in_person_pitch"],
+      default: "inbound_ads",
+      index: true,
+    },
+    prefilledBy: { type: mongoose.Schema.Types.ObjectId, ref: "Staff", default: null },
+    prefilledByName: { type: String, default: "" },
+    prefilledAt: { type: Date, default: null },
+    confirmedByCompanyAt: { type: Date, default: null },
+    // Profile a Talentera employee filled in, waiting for the company's approval (utils/companyDraft.js)
+    profileDraft: { type: mongoose.Schema.Types.Mixed, default: null },
+    // One-time activation link (only SHA-256 hash is stored in DB)
+    activationTokenHash: { type: String, default: null, index: true },
+    activationExpiresAt: { type: Date, default: null },
+    activatedAt: { type: Date, default: null },
+    // Optional isolated sample/demo flow toggle for pitches & onboarding previews
+    isSampleMode: { type: Boolean, default: false },
+    // Optional parent company link when a branch operates under its own GSTIN
+    parentCompanyId: { type: mongoose.Schema.Types.ObjectId, ref: "Company", default: null },
+    // Configured branches under this legal entity
+    branches: {
+      type: [
+        {
+          _id: false,
+          name: { type: String, trim: true, required: true },
+          city: { type: String, trim: true, default: "" },
+          state: { type: String, trim: true, default: "" },
+          address: { type: String, trim: true, default: "" },
+          gstin: { type: String, trim: true, default: "" },
+        },
+      ],
+      default: [],
+    },
+    // Configurable seat limits (0 = unlimited / use system default)
+    seatLimits: {
+      totalUsers: { type: Number, default: 0 },
+      recruiters: { type: Number, default: 0 },
+      panelMembers: { type: Number, default: 0 },
+      hrMembers: { type: Number, default: 0 },
+      financeUsers: { type: Number, default: 0 },
+      technicalUsers: { type: Number, default: 0 },
     },
     contactName: { type: String, default: "" },
     companyName: { type: String, default: "" },
+    // Every branch is its own account, with its own admin login, team and hiring process.
+    branchName: { type: String, default: "", trim: true },
     mobile: { type: String, default: "" },
 
     isVerified: {
@@ -133,10 +190,13 @@ const CompanySchema = new mongoose.Schema(
   { timestamps: true }
 );
 
-// Never leak passwordHash in JSON responses
+// Never leak passwordHash or activation token hash in JSON responses
 CompanySchema.set("toJSON", {
   transform: (_doc, ret) => {
     delete ret.passwordHash;
+    delete ret.activationTokenHash;
+    // The filled-in values are only for the review page (routes/companyProfileDraft.js)
+    if (ret.profileDraft) ret.profileDraft = { status: ret.profileDraft.status, filledByName: ret.profileDraft.filledByName, sentAt: ret.profileDraft.sentAt };
     return ret;
   },
 });

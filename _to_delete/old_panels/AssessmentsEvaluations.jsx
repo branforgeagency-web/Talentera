@@ -99,7 +99,7 @@ export default function AssessmentsEvaluations({ onChanged }) {
     <div key={a.id} className={`ac-row${a.active ? "" : " off"}`} style={{ display: "block", opacity: a.active ? 1 : 0.7 }}>
       <div style={{ display: "flex", gap: 10, alignItems: "flex-start", flexWrap: "wrap" }}>
         <div style={{ flex: 1, minWidth: 220 }}>
-          <div style={{ fontWeight: 800, fontSize: 14.5, color: "#0A1F3D" }}>{a.title}</div>
+          <div style={{ fontWeight: 800, fontSize: 14.5, color: "var(--t-ink, #0A1F3D)" }}>{a.title}</div>
           <div style={{ fontSize: 12, color: "#64748B", marginTop: 2 }}>{a.questionCount ? `${a.questionCount} questions · ` : ""}{a.durationMin} min · pass {a.cutoffPct}% · {a.maxMarks} marks · {a.retakePolicy.allowed ? `up to ${a.retakePolicy.maxAttempts} attempts` : "no retakes"}</div>
         </div>
         <Pill bg="#EEF2FF" color="#3730A3">{TYPE_LABEL[a.type]}</Pill>

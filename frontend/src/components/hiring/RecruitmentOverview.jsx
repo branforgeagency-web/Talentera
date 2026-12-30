@@ -7,7 +7,7 @@ import Icon from "../icons/Icon.jsx";
 // Landing page after admin login: the twelve recruitment figures and two charts, from one request.
 const GROUPS = [
   ["PIPELINE", "Where your hiring stands", "g4", [
-    ["jobOpenings", "Total job openings", "#1D4ED8"],
+    ["jobOpenings", "Total job openings", "var(--t-acct, #1D4ED8)"],
     ["shortlisted", "Candidates shortlisted", "#0F766E"],
     ["allocated", "Candidates allocated", "#B45309"],
     ["panelMembersAssigned", "Panel members assigned", "#9A3412"],
@@ -20,7 +20,7 @@ const GROUPS = [
     ["selected", "Selected candidates", "#15803D"],
     ["rejected", "Rejected candidates", "#B91C1C"],
     ["onHold", "Candidates on hold", "#B45309"],
-    ["pendingAdminApprovals", "Pending admin approvals", "#1D4ED8"],
+    ["pendingAdminApprovals", "Pending admin approvals", "var(--t-acct, #1D4ED8)"],
     ["offerLettersGenerated", "Offer letters generated", "#0E7490"],
     ["offerLettersPending", "Offer letters pending", "#6D28D9"],
   ]],
@@ -57,7 +57,7 @@ function Donut({ parts, centre, sub }) {
   );
 }
 
-export default function RecruitmentOverview({ onOpen }) {
+export default function RecruitmentOverview({ onOpen, viewOnly = false }) {
   const [d, setD] = useState(null);
   const [err, setErr] = useState("");
   const [show, setShow] = useState(false);
@@ -107,10 +107,10 @@ export default function RecruitmentOverview({ onOpen }) {
 
       <div className="ro-h"><h2>Jump to</h2><span>SHORTCUTS</span><div className="ro-line" /></div>
       <div className="ro-grid g4">
-        <button type="button" className="ro-go" onClick={() => onOpen && onOpen("allocation")}><div>Panel members<small>Allocate &amp; track interviews</small></div><span className="ar"><Icon name="arrow" size={15} /></span></button>
+        <button type="button" className="ro-go" onClick={() => onOpen && onOpen("allocation")}><div>Panel members<small>{viewOnly ? "Interviews and performance" : "Allocate & track interviews"}</small></div><span className="ar"><Icon name="arrow" size={15} /></span></button>
         <button type="button" className="ro-go" onClick={() => onOpen && onOpen("monitor")}><div>Candidate monitoring<small>Filters and full details</small></div><span className="ar"><Icon name="arrow" size={15} /></span></button>
-        <button type="button" className="ro-go" onClick={() => onOpen && onOpen("approval")}><div>Final approvals ({o.pendingAdminApprovals})<small>Approve, hold or reject</small></div><span className="ar"><Icon name="arrow" size={15} /></span></button>
-        <button type="button" className="ro-go" onClick={() => onOpen && onOpen("admin")}><div>Team logins<small>Admins and panel members</small></div><span className="ar"><Icon name="arrow" size={15} /></span></button>
+        <button type="button" className="ro-go" onClick={() => onOpen && onOpen("approval")}><div>Final approvals ({o.pendingAdminApprovals})<small>{viewOnly ? "Waiting with your HR Manager" : "Approve, hold or reject"}</small></div><span className="ar"><Icon name="arrow" size={15} /></span></button>
+        <button type="button" className="ro-go" onClick={() => onOpen && onOpen("admin")}><div>Team logins<small>{viewOnly ? "HR, Training, Technical, Finance" : "Admins and panel members"}</small></div><span className="ar"><Icon name="arrow" size={15} /></span></button>
       </div>
     </>
   );

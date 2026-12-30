@@ -189,7 +189,7 @@ function ProjectPicker({ domain, selected, onChange }) {
   const toggle = (p) => onChange(selected.includes(p) ? selected.filter((x) => x !== p) : [...selected, p]);
 
   if (!domain) {
-    return <div style={{ ...sel, color: "#94A3B8", background: "#F8FAFC" }}>Select a domain first</div>;
+    return <div style={{ ...sel, color: "#94A3B8", background: "var(--t-tint, #F8FAFC)" }}>Select a domain first</div>;
   }
   return (
     <div ref={boxRef} style={{ border: "1.5px solid #CBD5E1", borderRadius: 8, background: "#fff", overflow: "hidden" }}>
@@ -197,7 +197,7 @@ function ProjectPicker({ domain, selected, onChange }) {
         type="button"
         aria-expanded={open}
         onClick={() => setOpen((v) => !v)}
-        style={{ ...sel, border: "none", display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, cursor: "pointer", textAlign: "left", color: selected.length ? "#0F172A" : "#64748B" }}
+        style={{ ...sel, border: "none", display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, cursor: "pointer", textAlign: "left", color: selected.length ? "var(--t-ink, #0F172A)" : "#64748B" }}
       >
         <span>{selected.length ? `${selected.length} of ${all.length} projects selected` : "Select projects"}</span>
         <span aria-hidden="true">{open ? "▲" : "▼"}</span>
@@ -208,9 +208,9 @@ function ProjectPicker({ domain, selected, onChange }) {
         value={q}
         placeholder={`Search ${all.length} projects`}
         onChange={(e) => setQ(e.target.value)}
-        style={{ ...sel, border: "none", borderTop: "1px solid #E2E8F0", borderBottom: "1px solid #E2E8F0", borderRadius: 0 }}
+        style={{ ...sel, border: "none", borderTop: "1px solid var(--t-line, #E2E8F0)", borderBottom: "1px solid var(--t-line, #E2E8F0)", borderRadius: 0 }}
       />
-      <label style={{ display: "flex", gap: 8, alignItems: "center", padding: "9px 10px", fontSize: 13, fontWeight: 800, borderBottom: "1px solid #E2E8F0", cursor: "pointer", background: "#F8FAFC" }}>
+      <label style={{ display: "flex", gap: 8, alignItems: "center", padding: "9px 10px", fontSize: 13, fontWeight: 800, borderBottom: "1px solid var(--t-line, #E2E8F0)", cursor: "pointer", background: "var(--t-tint, #F8FAFC)" }}>
         <input type="checkbox" checked={allSelected} onChange={() => onChange(allSelected ? [] : [...all])} />
         Select all ({all.length})
         <span style={{ marginLeft: "auto", fontSize: 12, fontWeight: 600, color: "#64748B" }}>{selected.length} selected</span>
@@ -231,7 +231,7 @@ function ProjectPicker({ domain, selected, onChange }) {
         ))}
         {!shown.length && <div style={{ padding: 10, fontSize: 12, color: "#64748B" }}>No matching projects</div>}
       </div>
-      <div style={{ display: "flex", justifyContent: "flex-end", padding: 8, borderTop: "1px solid #E2E8F0", background: "#F8FAFC" }}>
+      <div style={{ display: "flex", justifyContent: "flex-end", padding: 8, borderTop: "1px solid var(--t-line, #E2E8F0)", background: "var(--t-tint, #F8FAFC)" }}>
         <button type="button" onClick={() => setOpen(false)} style={{ background: "#F5B41A", color: "#0F1B3D", border: "none", borderRadius: 8, padding: "8px 20px", fontSize: 13, fontWeight: 800, cursor: "pointer" }}>Done</button>
       </div>
       </>)}
@@ -273,7 +273,7 @@ export default function ProjectsField({ value, onCommit }) {
           patch(i, { others: [...r.others, t], draft: "" });
         };
         return (
-          <div key={i} style={{ border: "1px solid #E2E8F0", borderRadius: 10, padding: 10, display: "flex", flexDirection: "column", gap: 8 }}>
+          <div key={i} style={{ border: "1px solid var(--t-line, #E2E8F0)", borderRadius: 10, padding: 10, display: "flex", flexDirection: "column", gap: 8 }}>
             <div style={{ display: "grid", gridTemplateColumns: "1fr 1.3fr auto", gap: 8, alignItems: "start" }}>
               <select
                 value={r.domain}
@@ -288,7 +288,7 @@ export default function ProjectsField({ value, onCommit }) {
                 type="button"
                 title="Remove domain"
                 onClick={() => update(rows.length > 1 ? rows.filter((_, j) => j !== i) : [blankRow()])}
-                style={{ border: "1px solid #E2E8F0", background: "#fff", borderRadius: 8, padding: "8px 10px", cursor: "pointer", color: "#B91C1C", fontWeight: 800 }}
+                style={{ border: "1px solid var(--t-line, #E2E8F0)", background: "#fff", borderRadius: 8, padding: "8px 10px", cursor: "pointer", color: "#B91C1C", fontWeight: 800 }}
               >
                 ✕
               </button>
@@ -305,7 +305,7 @@ export default function ProjectsField({ value, onCommit }) {
                 {r.others.map((p, k) => (
                   <span key={`o${k}`} style={{ ...chip, background: "#E0E7FF", color: "#312E81", border: "1px solid #A5B4FC" }}>
                     {p}
-                    <button type="button" aria-label={`Remove ${p}`} style={{ ...chipX, color: "#3730A3" }} onClick={() => patch(i, { others: r.others.filter((_, x) => x !== k) })}>✕</button>
+                    <button type="button" aria-label={`Remove ${p}`} style={{ ...chipX, color: "var(--t-ink, #3730A3)" }} onClick={() => patch(i, { others: r.others.filter((_, x) => x !== k) })}>✕</button>
                   </span>
                 ))}
               </div>

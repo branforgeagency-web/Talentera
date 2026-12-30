@@ -49,14 +49,31 @@ const mail = (to = "asha@x.in") => {
 
 test("HR interview scheduled", async () => {
   use({ stage: "hr", hr: { hrId: ME, hrName: "Meena" } });
+  mockUser = { _id: ME, name: "Meena", role: "hr_member" };
   expect((await request(app).post(`/h/applications/${ID}/hr-schedule`).send({ mode: "virtual", scheduledAt: ahead(), meetingLink: "https://x.com/r" })).status).toBe(200);
   const m = mail();
   for (const t of ["https://x.com/r", "Acme &amp; Co", "Meena", "HR interview", "Hiring Team"]) expect(m.html).toContain(t);
 });
-test("extra round scheduled by phone", async () => {
-  use({ stage: "custom", custom: { roundId: "r1", name: "Client round", durationMin: 20 } });
-  expect((await request(app).post(`/h/applications/${ID}/custom-schedule`).send({ mode: "phone", phone: "9876543210", scheduledAt: ahead() })).status).toBe(200);
-  expect(mail().html).toMatch(/Telephonic[\s\S]*9876543210/);
+test("the panel member books the interview: the candidate gets the link, what to carry and the instructions", async () => {
+  use({ stage: "technical", technical: { assignedMemberIds: [ME], assignedMemberNames: ["Tej"] } });
+  M("HiringSetup").findOne = jest.fn(() => q({ documentsToCarry: "Aadhaar copy", interviewInstructions: "Keep the camera on" }));
+  mockUser = { _id: ME, name: "Tej", role: "panel_member" };
+  expect((await request(app).put(`/h/panel/${ID}/schedule`).send({ mode: "virtual", scheduledAt: ahead(), meetingLink: "https://x.com/tej" })).status).toBe(200);
+  expect(doc.hiring.technical).toMatchObject({ meetingLink: "https://x.com/tej", status: "scheduled", scheduledByPanel: true });
+  const m = mail();
+  for (const t of ["https://x.com/tej", "Keep the camera on"]) expect(m.html).toContain(t);
+});
+test("the HR Manager allocates but cannot set a time, score, or decide the HR round without a scorecard", async () => {
+  mockUser = { _id: ME, name: "Dharsh", role: "hr_manager" };
+  use({ stage: "hr", hr: { assignedMemberIds: ["x"] } });
+  expect((await request(app).post(`/h/applications/${ID}/hr-schedule`).send({ mode: "virtual", scheduledAt: ahead(), meetingLink: "https://x.com/r" })).status).toBe(403);
+  expect((await request(app).post(`/h/applications/${ID}/hr-submit`).send({ decision: "hire" })).status).toBe(403);
+  expect((await request(app).put(`/co/applications/${ID}/interview-outcome`).send({ outcome: "rescheduled", newTime: ahead() })).status).toBe(403);
+  use({ stage: "technical", technical: { assignedMemberIds: ["x"] } });
+  expect((await request(app).put(`/h/applications/${ID}/technical-reschedule`).send({ scheduledAt: ahead() })).status).toBe(403);
+  expect((await request(app).post(`/h/applications/${ID}/technical-score`).send({ memberName: "x", scores: { a: 5 } })).status).toBe(403);
+  expect(doc.save).not.toHaveBeenCalled();
+  expect(sendTransactionalEmail).not.toHaveBeenCalled();
 });
 test("assessment result: candidate and company", async () => {
   use({ stage: "exam", exam: { examId: "e", title: "CPC basics", source: "manual", cutoffPct: 60, allocatedAt: ahead() } });

@@ -38,7 +38,7 @@ export default function PanelInterviewerPicker({ appId, stage, onChange, label =
   if (denied) return null;
   const full = (m) => m.interviewLimit > 0 && m.assigned >= m.interviewLimit;
   return (
-    <div style={compact ? { maxWidth: 190 } : { background: "#F8FAFC", border: "1px solid #E2E8F0", borderRadius: 10, padding: 12, marginBottom: 14 }}>
+    <div style={compact ? { maxWidth: 190 } : { background: "var(--t-tint, #F8FAFC)", border: "1px solid var(--t-line, #E2E8F0)", borderRadius: 10, padding: 12, marginBottom: 14 }}>
       {!compact && <div style={{ fontSize: 12, fontWeight: 800, color: "#334155", marginBottom: 8 }}>{label}</div>}
       <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
         {assigned.map((m) => (

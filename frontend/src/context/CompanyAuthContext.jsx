@@ -47,6 +47,8 @@ export function CompanyAuthProvider({ children }) {
       accessToken,
       intake: extra.intake,
       prefillStages: extra.prefillStages,
+      onboardingSource: extra.onboardingSource,
+      branchName: extra.branchName,
     });
     return res.data;
   }

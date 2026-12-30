@@ -407,10 +407,10 @@ export default function CompanyPortal({ embedded = false } = {}) {
               </div>
               <div>
                 <strong style={{ fontSize: 14.5, color: "#92400E", letterSpacing: "0.02em" }}>
-                  UNVERIFIED COMPANY ACCOUNT — CANDIDATE CONTACTS & PROFILES GATED
+                  Candidate contact details are locked for now
                 </strong>
                 <p style={{ margin: "4px 0 0", fontSize: 13, color: "#B45309", lineHeight: 1.45 }}>
-                  Unverified companies see masked contacts & gated profiles. Complete your <strong>Account &amp; KYC Verification (Stage 1)</strong> in your dashboard to unlock full candidate phone numbers, emails, and direct interview scheduling.
+                  Phone numbers, emails and interview scheduling open as soon as your company profile is approved.
                 </p>
               </div>
             </div>
@@ -429,7 +429,7 @@ export default function CompanyPortal({ embedded = false } = {}) {
               }}
               onClick={() => navigate("/companies/dashboard")}
             >
-              Verify Account & Unlock Full Access →
+              Check profile status
             </button>
           </div>
         ) : (
@@ -1020,7 +1020,7 @@ export default function CompanyPortal({ embedded = false } = {}) {
                     style={{ background: "#D97706", color: "#fff", border: "none", borderRadius: 6, padding: "6px 12px", fontSize: 11.5, fontWeight: 800, cursor: "pointer" }}
                     onClick={() => navigate("/companies/dashboard")}
                   >
-                    Verify Account to Unlock →
+                    Check profile status
                   </button>
                 </div>
               ) : (
@@ -1323,14 +1323,14 @@ export default function CompanyPortal({ embedded = false } = {}) {
             <div style={{ padding: 28, textAlign: "center" }}>
               <div style={{ width: 56, height: 56, borderRadius: "50%", background: "#FEF3C7", color: "#D97706", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 24, margin: "0 auto 16px" }}><i className="fa-solid fa-lock"></i></div>
               <h3 style={{ fontFamily: "var(--font-display)", fontSize: 22, fontWeight: 800, margin: "0 0 8px", color: "var(--navy)" }}>
-                Account Verification Required
+                Your company profile is not approved yet
               </h3>
               <p style={{ fontSize: 13.5, color: "#64748B", lineHeight: 1.55, marginBottom: 20 }}>
-                To view candidate phone numbers, email addresses, and schedule direct interviews, your company must complete <strong>Stage 1 Account &amp; KYC Verification</strong>.
+                To view candidate phone numbers, email addresses, and schedule direct interviews, your company profile must be approved first.
               </p>
 
               <div style={{ background: "#FFFBEB", border: "1px solid #FDE68A", borderRadius: 8, padding: "12px 16px", marginBottom: 24, textAlign: "left", fontSize: 12.5, color: "#B45309" }}>
-                <strong>Why verify?</strong>
+                <strong>What opens after approval</strong>
                 <ul style={{ margin: "6px 0 0", paddingLeft: 18 }}>
                   <li>Direct candidate contact numbers &amp; emails</li>
                   <li>1-click interview scheduling &amp; status tracking</li>
@@ -1353,7 +1353,7 @@ export default function CompanyPortal({ embedded = false } = {}) {
                     navigate("/companies/dashboard");
                   }}
                 >
-                  Verify Account Now →
+                  Check profile status
                 </button>
               </div>
             </div>

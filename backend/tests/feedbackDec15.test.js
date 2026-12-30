@@ -53,7 +53,6 @@ const mkApp = (hiring, over = {}) => ({
   _id: APP_ID, companyId: "c1", jobId: "J1", candidateId: { _id: "cand1", email: "a@x.in", stage1: { fullName: "Asha" } },
   hiring: { audit: [], ...hiring }, markModified: jest.fn(), save: jest.fn().mockResolvedValue(), ...over,
 });
-const jobWithMode = (modes) => { Job.find = jest.fn().mockReturnValue({ select: () => ({ lean: async () => [{ jobId: "J1", fields: { interviewmode: modes } }] }) }); };
 
 beforeEach(() => {
   jest.clearAllMocks();
@@ -67,47 +66,12 @@ beforeEach(() => {
   Application.find = jest.fn().mockReturnValue(found([]));
 });
 
-describe("interview mode follows the job post", () => {
-  const allocate = async (doc, body = {}, setup = setupDoc()) => {
-    HiringSetup.findOne = setupFind(setup);
-    Application.find = jest.fn().mockReturnValue(found([doc]));
-    return request(app).post("/api/company/hiring/technical/allocate").send(body);
-  };
-
-  test("a job posted as Online stays Online even when the company default is walk-in", async () => {
-    jobWithMode(["Online"]);
-    const doc = mkApp({ stage: "technical", technical: {} });
-    const res = await allocate(doc, {}, setupDoc({ interviewMode: "offline" }));
-    expect(res.status).toBe(200);
-    expect(doc.hiring.technical.mode).toBe("virtual");
-    expect(doc.hiring.technical.checkinToken).toBe("");
-    expect(doc.interviewType).toBe("Virtual");
-  });
-
-  test("a job posted as Offline (walk-in) becomes a walk-in with a check-in code", async () => {
-    jobWithMode(["Offline (walk-in)"]);
-    const doc = mkApp({ stage: "technical", technical: {} });
-    const res = await allocate(doc, {}, setupDoc({ interviewMode: "virtual" }));
-    expect(res.status).toBe(200);
-    expect(doc.hiring.technical.mode).toBe("offline");
-    expect(doc.hiring.technical.checkinToken).toBeTruthy();
-    expect(doc.hiring.technical.office).toBe("12 Anna Salai, Chennai");
-  });
-
-  test("the admin can still pick a path on purpose for this allocation", async () => {
-    jobWithMode(["Online"]);
-    const doc = mkApp({ stage: "technical", technical: {} });
-    const res = await allocate(doc, { mode: "offline" });
-    expect(res.status).toBe(200);
-    expect(doc.hiring.technical.mode).toBe("offline");
-  });
-
-  test("a job with no mode set uses the company default", async () => {
-    const doc = mkApp({ stage: "technical", technical: {} });
-    const res = await allocate(doc, {}, setupDoc({ interviewMode: "offline" }));
-    expect(res.status).toBe(200);
-    expect(doc.hiring.technical.mode).toBe("offline");
-  });
+test("HR cannot book the technical interview", async () => {
+  const doc = mkApp({ stage: "technical", technical: {} });
+  Application.find = jest.fn().mockReturnValue(found([doc]));
+  const res = await request(app).post("/api/company/hiring/technical/allocate").send({ mode: "offline" });
+  expect(res.status).toBe(403);
+  expect(doc.save).not.toHaveBeenCalled();
 });
 
 describe("Zoom link is managed by the panel member", () => {

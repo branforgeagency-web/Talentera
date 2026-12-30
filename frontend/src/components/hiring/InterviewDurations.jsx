@@ -43,7 +43,7 @@ export default function InterviewDurations({ rows = [], summary = [] }) {
               </tr>
             ))}
           </Grid>
-          <div style={{ fontSize: 11.5, fontWeight: 800, color: "#1E3A8A", margin: "18px 0 6px" }}>EACH INTERVIEW ({list.length})</div>
+          <div style={{ fontSize: 11.5, fontWeight: 800, color: "var(--t-ink, #1E3A8A)", margin: "18px 0 6px" }}>EACH INTERVIEW ({list.length})</div>
           <Grid head={["Candidate", "Round", "Recruiter", "Started", "Ended", "Duration", "Planned"]}>
             {shown.map((x, i) => (
               <tr key={`${x.id}-${x.memberId}-${x.round}-${x.roundId}-${i}`}>
@@ -54,7 +54,7 @@ export default function InterviewDurations({ rows = [], summary = [] }) {
               </tr>
             ))}
           </Grid>
-          {list.length > shown.length && <button type="button" onClick={() => setAll(true)} style={{ background: "none", border: "none", color: "#1D4ED8", fontWeight: 800, fontSize: 12.5, cursor: "pointer", padding: "10px 0 0" }}>Show all {list.length}</button>}
+          {list.length > shown.length && <button type="button" onClick={() => setAll(true)} style={{ background: "none", border: "none", color: "var(--t-acct, #1D4ED8)", fontWeight: 800, fontSize: 12.5, cursor: "pointer", padding: "10px 0 0" }}>Show all {list.length}</button>}
         </>
       )}
     </Card>

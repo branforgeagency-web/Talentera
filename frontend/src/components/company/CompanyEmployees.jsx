@@ -203,7 +203,7 @@ export default function CompanyEmployees() {
           <Btn small kind="ghost" onClick={() => csvRef.current?.click()}>
             <Icon n="upload" size={14} /> Upload CSV File
           </Btn>
-          <span style={{ fontSize: 12.5, color: csvFile ? "#0F172A" : "#64748B", fontWeight: csvFile ? 600 : 400 }}>
+          <span style={{ fontSize: 12.5, color: csvFile ? "var(--t-ink, #0F172A)" : "#64748B", fontWeight: csvFile ? 600 : 400 }}>
             {csvFile ? csvFile.name : "No CSV selected"}
           </span>
           <Btn small kind="navy" disabled={busy || !csvFile} onClick={handleCsvImport}>
@@ -212,7 +212,7 @@ export default function CompanyEmployees() {
         </div>
 
         {importSummary && (
-          <div style={{ marginTop: 12, padding: 12, borderRadius: 10, background: "#F8FAFC", border: "1px solid #E2E8F0", fontSize: 12.5 }}>
+          <div style={{ marginTop: 12, padding: 12, borderRadius: 10, background: "var(--t-tint, #F8FAFC)", border: "1px solid var(--t-line, #E2E8F0)", fontSize: 12.5 }}>
             <div style={{ display: "flex", gap: 12, flexWrap: "wrap", marginBottom: importSummary.errors?.length ? 8 : 0 }}>
               <Pill bg="#DCFCE7" color="#166534">Created: {importSummary.created}</Pill>
               <Pill bg="#FEF3C7" color="#92400E">Skipped (duplicates): {importSummary.skipped}</Pill>

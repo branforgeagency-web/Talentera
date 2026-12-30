@@ -42,6 +42,10 @@ const JobSchema = new mongoose.Schema(
     isDraft: { type: Boolean, default: false },
     publishedAt: { type: Date, default: Date.now },
     closedAt: { type: Date, default: null },
+    // Strict hiring time-run: once closed, locked so candidates cannot re-apply to the same jobId.
+    isLockedClosed: { type: Boolean, default: false },
+    // Branch this opening belongs to (used for branch-scoped CompanyUser logins).
+    branch: { type: String, default: "Head Office", trim: true, index: true },
 
     // Staff review gate - every new job post (and every resubmission after
     // a rejection) starts "pending" until a Talentera staff member approves

@@ -81,23 +81,23 @@ export default function AddressListField({ value, onCommit, registeredAddress = 
   return (
     <div>
       {sameLabel && (
-        <label style={{ display: "flex", alignItems: "flex-start", gap: 10, border: "1.5px solid #E2E8F0", borderRadius: 12, padding: "11px 14px", marginBottom: 10, background: sameIdx >= 0 ? "#FFFBEB" : "#fff", cursor: registered ? "pointer" : "not-allowed" }}>
+        <label style={{ display: "flex", alignItems: "flex-start", gap: 10, border: "1.5px solid var(--t-line, #E2E8F0)", borderRadius: 12, padding: "11px 14px", marginBottom: 10, background: sameIdx >= 0 ? "#FFFBEB" : "#fff", cursor: registered ? "pointer" : "not-allowed" }}>
           <input type="checkbox" checked={sameIdx >= 0} disabled={!registered} onChange={toggleSame} style={{ width: 16, height: 16, marginTop: 2, accentColor: "#B47E0E" }} />
           <span>
-            <span style={{ display: "block", fontWeight: 800, fontSize: 13, color: registered ? "#0A1F3D" : "#64748B" }}>{sameLabel}</span>
+            <span style={{ display: "block", fontWeight: 800, fontSize: 13, color: registered ? "var(--t-ink, #0A1F3D)" : "#64748B" }}>{sameLabel}</span>
             <span style={{ display: "block", fontSize: 12, color: "#64748B", marginTop: 2 }}>{registered ? "Adds the address from your KYC details. You can still add other addresses by hand." : "Fill in the Registered address in Account & KYC first."}</span>
           </span>
         </label>
       )}
       {list.map((a, idx) => (
         editing === idx ? null : (
-          <div key={idx} style={{ border: "1.5px solid #E2E8F0", borderRadius: 12, padding: "11px 14px", marginBottom: 10, background: "#F8FAFC", display: "flex", gap: 12, alignItems: "flex-start" }}>
+          <div key={idx} style={{ border: "1.5px solid var(--t-line, #E2E8F0)", borderRadius: 12, padding: "11px 14px", marginBottom: 10, background: "var(--t-tint, #F8FAFC)", display: "flex", gap: 12, alignItems: "flex-start" }}>
             <i className="fa-solid fa-location-dot" style={{ color: "#B47E0E", marginTop: 3 }} />
             <div style={{ flex: 1, minWidth: 0 }}>
               <div style={{ fontWeight: 800, fontSize: 13 }}>{a.branch || `Address ${idx + 1}`}</div>
               <div style={{ fontSize: 13, color: "#475569", lineHeight: 1.45, wordBreak: "break-word" }}>{a.address}</div>
             </div>
-            <button type="button" onClick={() => open(idx)} style={{ background: "none", border: "none", color: "#2563EB", fontWeight: 700, fontSize: 12, cursor: "pointer" }}>Edit</button>
+            <button type="button" onClick={() => open(idx)} style={{ background: "none", border: "none", color: "var(--t-acct, #2563EB)", fontWeight: 700, fontSize: 12, cursor: "pointer" }}>Edit</button>
             <button type="button" onClick={() => remove(idx)} style={{ background: "none", border: "none", color: "#DC2626", fontWeight: 700, fontSize: 12, cursor: "pointer" }}>Remove</button>
           </div>
         )
@@ -112,7 +112,7 @@ export default function AddressListField({ value, onCommit, registeredAddress = 
           <textarea style={{ ...input, minHeight: 74, resize: "vertical" }} value={address} onChange={(e) => setAddress(e.target.value)} placeholder="Full address (floor, building, street, city, state, PIN)" />
           {error && <div style={{ color: "#DC2626", fontSize: 12, marginTop: 6 }}>{error}</div>}
           <div style={{ display: "flex", gap: 8, marginTop: 10 }}>
-            <button type="button" onClick={save} style={{ background: "#0A1F3D", color: "#E5A82E", border: "none", padding: "9px 16px", borderRadius: 8, fontWeight: 800, fontSize: 13, cursor: "pointer" }}>
+            <button type="button" onClick={save} style={{ background: "var(--t-ink, #0A1F3D)", color: "#E5A82E", border: "none", padding: "9px 16px", borderRadius: 8, fontWeight: 800, fontSize: 13, cursor: "pointer" }}>
               {editing === "new" ? "Save address" : "Update address"}
             </button>
             {list.length > 0 && (
@@ -125,7 +125,7 @@ export default function AddressListField({ value, onCommit, registeredAddress = 
       )}
 
       {editing === null && (
-        <button type="button" onClick={() => open("new")} style={{ background: "#fff", border: "1.5px solid #0A1F3D", color: "#0A1F3D", padding: "9px 16px", borderRadius: 10, fontWeight: 800, fontSize: 13, cursor: "pointer" }}>
+        <button type="button" onClick={() => open("new")} style={{ background: "#fff", border: "1.5px solid var(--t-ink, #0A1F3D)", color: "var(--t-ink, #0A1F3D)", padding: "9px 16px", borderRadius: 10, fontWeight: 800, fontSize: 13, cursor: "pointer" }}>
           + Add another branch / office
         </button>
       )}

@@ -1,6 +1,8 @@
 import React, { useEffect, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import companyApi from "../api/companyClient";
+import { dashboardName } from "../utils/dashboardName.js";
+import { useDashboardTheme } from "../utils/dashboardTheme.js";
 import { useCompanyAuth } from "../context/CompanyAuthContext.jsx";
 import { useToast } from "../components/Toast.jsx";
 import { getStage } from "../data/companyOnboardingStages";
@@ -8,6 +10,7 @@ import EditableNameList from "../components/company/EditableNameList.jsx";
 import { OTHER, isOtherVal, otherTextOf, otherValue, multiHasOther, multiOtherText, multiToggleOther, multiSetOther } from "../utils/otherOption.js";
 
 import HeadOnly from "../components/company/HeadOnly.jsx";
+import { StatusNotice } from "../components/company/GettingStarted.jsx";
 import Icon from "../components/Icon.jsx";
 const STAGE9 = getStage("9");
 const EXPERIENCE_IDS = new Set(["expmin", "expmax"]);
@@ -35,9 +38,13 @@ export default function CompanyJobs({ embedded = false } = {}) {
   const [searchParams] = useSearchParams();
   const toast = useToast();
   const { company: authCompany, logout, refreshCompany } = useCompanyAuth();
+  useDashboardTheme(authCompany);
 
   const [jobs, setJobs] = useState([]);
   const [canPostMoreJobs, setCanPostMoreJobs] = useState(true);
+  const access = authCompany?.teamUser?.access;
+  const headViews = !authCompany?.teamUser && Boolean(authCompany?.headViewOnly); // the HR Manager runs the hiring
+  const viewOnly = headViews || (Array.isArray(access) && !access.includes("jobs.create"));
   const [isCompanyVerified, setIsCompanyVerified] = useState(() => Boolean(authCompany?.kycStatus === "verified" || authCompany?.kycVerifiedAt));
   const [kycStatus, setKycStatus] = useState(() => (authCompany?.kycStatus === "verified" || authCompany?.kycVerifiedAt) ? "verified" : (authCompany?.kycStatus || "pending"));
   const [loading, setLoading] = useState(true);
@@ -264,6 +271,7 @@ export default function CompanyJobs({ embedded = false } = {}) {
 
   async function toggleJob(job) {
     if (job.source !== "posted") return; // the onboarding first-JD has no close toggle
+    if (job.published && !window.confirm("Close this position? A closed position cannot be opened again, and candidates can no longer apply. To hire for it later, post a new job.")) return;
     setTogglingId(job.id);
     try {
       await companyApi.put(`/company/jobs/${job.id}`, { published: !job.published });
@@ -284,7 +292,7 @@ export default function CompanyJobs({ embedded = false } = {}) {
         <div style={{ cursor: "pointer" }} onClick={() => navigate("/companies/jobs")}>
           <img src="/logo-white.png" alt="Talentera — The Era of Talent Begins Here" style={{ height: 36, width: "auto" }} />
           <div style={{ fontFamily: "var(--font-mono)", fontWeight: 700, fontSize: 9, letterSpacing: "0.14em", color: "var(--gold)", marginTop: 4 }}>
-            JOB POSTS
+            {dashboardName(authCompany?.teamUser).toUpperCase()}
           </div>
         </div>
         <div style={{ display: "flex", gap: 16, alignItems: "center" }}>
@@ -300,8 +308,8 @@ export default function CompanyJobs({ embedded = false } = {}) {
           <Link to="/companies/hiring" style={{ color: "rgba(255,255,255,0.85)", fontSize: 13, fontWeight: 700, textDecoration: "none" }}>
             Hiring Flow
           </Link>
-          <HeadOnly><Link to="/companies/dashboard" style={{ color: "rgba(255,255,255,0.85)", fontSize: 13, fontWeight: 700, textDecoration: "none" }}>
-            Edit Profile
+          <HeadOnly><Link to="/companies/review" style={{ color: "rgba(255,255,255,0.85)", fontSize: 13, fontWeight: 700, textDecoration: "none" }}>
+            Company Profile
           </Link></HeadOnly>
           {authCompany && (
             <button
@@ -322,27 +330,10 @@ export default function CompanyJobs({ embedded = false } = {}) {
             {!embedded && <h1 style={{ fontFamily: "var(--font-display)", fontSize: 26, fontWeight: 800, marginBottom: 4 }}>Job Posts &amp; Requisitions</h1>}
             <p style={{ fontSize: 13.5, color: "#64748B" }}>
               Create, publish, and manage job requisitions whenever you have active vacancies.
-              Postings go live immediately once your company Account &amp; KYC is approved.
+              They go live as soon as you post them, once your company profile is approved.
             </p>
           </div>
-          {!isCompanyVerified ? (
-            <div
-              style={{
-                background: "#FEF3C7",
-                border: "1px solid #FCD34D",
-                color: "#92400E",
-                padding: "10px 18px",
-                borderRadius: 10,
-                fontWeight: 700,
-                fontSize: 13.5,
-                display: "inline-flex",
-                alignItems: "center",
-                gap: 8,
-              }}
-            >
-              Wait for KYC approval to post jobs
-            </div>
-          ) : canPostMoreJobs ? (
+          {!isCompanyVerified || viewOnly ? null : canPostMoreJobs ? (
             <button
               type="button"
               onClick={() => (showForm ? cancelForm() : setShowForm(true))}
@@ -358,59 +349,19 @@ export default function CompanyJobs({ embedded = false } = {}) {
         </div>
 
         {!isCompanyVerified ? (
-          <div
-            style={{
-              background: "#FFFBEB",
-              border: "1px solid #FDE68A",
-              color: "#92400E",
-              padding: "14px 18px",
-              borderRadius: 12,
-              fontSize: 13.5,
-              marginBottom: 24,
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "space-between",
-              gap: 12,
-              flexWrap: "wrap",
-            }}
-          >
-            <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-              <span style={{ fontSize: 18 }}><Icon name="hourglass" /></span>
-              <div>
-                <strong style={{ display: "block", marginBottom: 2, fontSize: 14 }}>
-                  {kycStatus === "under_review" ? "KYC Under Review" : "Wait for KYC Approval"}
-                </strong>
-                <span style={{ color: "#78350F", fontSize: 13 }}>
-                  {kycStatus === "under_review"
-                    ? "Your company documents are under review. Once KYC is approved, you can post and manage active jobs."
-                    : "Please wait for KYC approval before posting jobs. Complete and submit your KYC details if not submitted yet."}
-                </span>
-              </div>
-            </div>
-            <HeadOnly><Link
-              to="/companies/dashboard"
-              style={{
-                background: "var(--navy)",
-                color: "#fff",
-                padding: "8px 16px",
-                borderRadius: 8,
-                fontWeight: 700,
-                textDecoration: "none",
-                whiteSpace: "nowrap",
-                fontSize: 12.5,
-              }}
-            >
-              Check KYC Status →
-            </Link></HeadOnly>
+          <StatusNotice company={authCompany} kycStatus={kycStatus} isHead={!authCompany?.teamUser} />
+        ) : viewOnly ? (
+          <div style={{ background: "#F1F5F9", border: "1px solid #CBD5E1", color: "#334155", padding: "12px 18px", borderRadius: 12, fontSize: 13.5, marginBottom: 20 }}>
+            Your HR Manager posts and manages jobs. You can follow them here.{headViews && <> No HR Manager yet? <Link to="/companies/home?section=settings&tab=team" style={{ color: "var(--t-acct, #1D4ED8)", fontWeight: 700 }}>Add one under Setup</Link></>}
           </div>
         ) : (
           <div style={{ background: "#DCFCE7", border: "1px solid #86EFAC", color: "#166534", padding: "12px 18px", borderRadius: 12, fontSize: 13, marginBottom: 20, display: "flex", alignItems: "center", gap: 8 }}>
             <span>✓</span>
-            <span><strong>KYC Verified:</strong> Your company is approved! Any jobs you post are published live immediately without employee review.</span>
+            <span><strong>Your company is approved.</strong> Jobs you post go live at once.</span>
           </div>
         )}
 
-        {isCompanyVerified && showForm && (
+        {isCompanyVerified && !viewOnly && showForm && (
           <form onSubmit={handlePost} style={{ background: "#fff", border: "1px solid #E5E7EB", borderRadius: 16, padding: 24, marginBottom: 28 }}>
             <h2 style={{ fontSize: 16, fontWeight: 800, marginBottom: 16 }}>
               {editingJob ? `Edit job details · ${editingJob.jobId}` : "New job details"}
@@ -462,13 +413,13 @@ export default function CompanyJobs({ embedded = false } = {}) {
                         alignItems: "center",
                         gap: 10,
                         flexWrap: "wrap",
-                        background: isFresher ? "#F0FDF4" : "#F8FAFC",
-                        border: isFresher ? "1.5px solid #86EFAC" : "1.5px solid #E2E8F0",
+                        background: isFresher ? "#F0FDF4" : "var(--t-tint, #F8FAFC)",
+                        border: isFresher ? "1.5px solid #86EFAC" : "1.5px solid var(--t-line, #E2E8F0)",
                         borderRadius: 10,
                         padding: "10px 14px",
                       }}
                     >
-                      <label style={{ display: "inline-flex", alignItems: "center", gap: 8, cursor: "pointer", fontSize: 13, fontWeight: 700, color: "#0F172A" }}>
+                      <label style={{ display: "inline-flex", alignItems: "center", gap: 8, cursor: "pointer", fontSize: 13, fontWeight: 700, color: "var(--t-ink, #0F172A)" }}>
                         <input
                           type="checkbox"
                           checked={isFresher}
@@ -597,7 +548,7 @@ export default function CompanyJobs({ embedded = false } = {}) {
                               style={{
                                 padding: "6px 12px",
                                 borderRadius: 999,
-                                border: active ? "1.5px solid var(--navy)" : "1.5px solid #E2E8F0",
+                                border: active ? "1.5px solid var(--navy)" : "1.5px solid var(--t-line, #E2E8F0)",
                                 background: active ? "var(--navy)" : "#fff",
                                 color: active ? "#fff" : "#475569",
                                 fontSize: 12,
@@ -683,7 +634,7 @@ export default function CompanyJobs({ embedded = false } = {}) {
                     {shown.filter((i) => i.id !== "roletitle").map((i) => (
                       <React.Fragment key={i.id}>
                         <div style={{ color: "#64748B", fontWeight: 700 }}>{i.name}</div>
-                        <div style={{ color: "#0F172A", wordBreak: "break-word" }}>{fmt(form[i.id])}</div>
+                        <div style={{ color: "var(--t-ink, #0F172A)", wordBreak: "break-word" }}>{fmt(form[i.id])}</div>
                       </React.Fragment>
                     ))}
                   </div>
@@ -699,7 +650,7 @@ export default function CompanyJobs({ embedded = false } = {}) {
         {loading && <div style={{ textAlign: "center", padding: 60, color: "#64748B" }}>Loading your job posts…</div>}
 
         {!loading && jobs.length === 0 && (
-          <div style={{ textAlign: "center", padding: 60, color: "#64748B", background: "#fff", borderRadius: 16, border: "1px dashed #E2E8F0" }}>
+          <div style={{ textAlign: "center", padding: 60, color: "#64748B", background: "#fff", borderRadius: 16, border: "1px dashed var(--t-line, #E2E8F0)" }}>
             No jobs posted yet.
           </div>
         )}
@@ -756,22 +707,22 @@ export default function CompanyJobs({ embedded = false } = {}) {
                       {job.source === "posted" && " Fix the issue with Edit details, then use Reopen & resubmit."}
                     </div>
                   )}
-                  <Link to={`/companies/home?section=hiring&job=${encodeURIComponent(job.jobId)}`} style={{ fontSize: 12.5, color: "var(--gold)", fontWeight: 700, textDecoration: "none" }}>
+                  <Link to={viewOnly ? "/companies/home?section=reports" : `/companies/home?section=hiring&job=${encodeURIComponent(job.jobId)}`} style={{ fontSize: 12.5, color: "var(--t-acct, #8A5A0B)", fontWeight: 700, textDecoration: "none" }}>
                     {job.applicantsCount} applicant{job.applicantsCount === 1 ? "" : "s"} →
                   </Link>
                 </div>
 
                 <div style={{ alignSelf: "flex-start", display: "flex", gap: 8, flexWrap: "wrap" }}>
-                  {isCompanyVerified && (
+                  {isCompanyVerified && !viewOnly && (
                     <button
                       type="button"
                       onClick={() => startEdit(job)}
-                      style={{ padding: "8px 16px", borderRadius: 8, border: "1px solid var(--gold)", background: "#FFFBEB", color: "var(--navy)", fontWeight: 700, fontSize: 12.5, cursor: "pointer" }}
+                      style={{ padding: "8px 16px", borderRadius: 8, border: "1px solid var(--gold)", background: "var(--t-tint, #FFFBEB)", color: "var(--navy)", fontWeight: 700, fontSize: 12.5, cursor: "pointer" }}
                     >
                       {job.isDraft ? <><Icon name="pencil" gap />Continue editing draft</> : <><Icon name="pencil" gap />Edit details</>}
                     </button>
                   )}
-                  {job.source === "posted" && !job.isDraft && (
+                  {!viewOnly && job.source === "posted" && !job.isDraft && (isOpen || !job.isLockedClosed) && (
                     <button
                       type="button"
                       disabled={togglingId === job.id}

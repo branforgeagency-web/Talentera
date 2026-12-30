@@ -41,12 +41,12 @@ beforeEach(() => {
   CompanyUser.find = jest.fn().mockReturnValue({ select: () => ({ lean: async () => [{ name: "dharsh" }] }) });
 });
 
-test("the admin cannot enter or overwrite a score for a panel member who has a login", async () => {
+test("HR cannot enter or overwrite an interview score", async () => {
   const doc = doneInterview();
   Application.find = jest.fn().mockReturnValue({ populate: () => ({ sort: async () => [doc] }) });
   const res = await score("Dharsh");
   expect(res.status).toBe(403);
-  expect(res.body.message).toMatch(/own Panel Dashboard/);
+  expect(res.body.message).toMatch(/Only the interviewer can score/);
   expect(doc.hiring.technical.scores).toHaveLength(0);
   expect(doc.save).not.toHaveBeenCalled();
 });

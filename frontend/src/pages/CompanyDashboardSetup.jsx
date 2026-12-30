@@ -17,6 +17,7 @@ import {
   isFullyOnboarded,
 } from "../data/companyOnboardingStages";
 import OnboardingField from "../components/company/OnboardingField.jsx";
+import { companyLanding } from "../utils/companyWaiting.js";
 
 import Icon from "../components/Icon.jsx";
 export default function CompanyDashboardSetup() {
@@ -48,10 +49,10 @@ export default function CompanyDashboardSetup() {
       .then((res) => {
         setCompany(res.data.company);
         if (refreshCompany) refreshCompany();
-        // Registration / KYC submitted -> the main dashboard is the landing page (?edit=1 keeps this page open).
-        const c = res.data.company || {};
-        const done = c.kycStatus === "verified" || c.kycStatus === "under_review" || Boolean(c.kycVerifiedAt);
-        if (done && !new URLSearchParams(window.location.search).get("edit")) navigate("/companies/home", { replace: true });
+        // Talentera fills this form for new companies, so they wait for / approve it on the review page.
+        // ?edit=1 keeps this page open for a company that wants to fill it in itself.
+        const landing = companyLanding(res.data.company || {});
+        if (landing !== "form" && !new URLSearchParams(window.location.search).get("edit")) navigate(`/companies/${landing}`, { replace: true });
       })
       .finally(() => setLoading(false));
   };
@@ -394,6 +395,50 @@ export default function CompanyDashboardSetup() {
                   <p className="conb-hero-sub" style={{ color: "rgba(226, 232, 240, 0.9)" }}>
                     Complete your profile to unlock the full verified candidate pool. Your information is encrypted and securely protected.
                   </p>
+
+                  <div
+                    style={{
+                      display: "grid",
+                      gridTemplateColumns: "repeat(auto-fit, minmax(210px, 1fr))",
+                      gap: 10,
+                      marginBottom: 16,
+                    }}
+                  >
+                    {[
+                      {
+                        tag: "1 · TALENTERA PRE-FILL",
+                        title: company.onboardingSource === "talentera_outbound" ? "Pre-filled by our team" : "Fast-start template",
+                        desc: "Basic company info & optional Sample Flow so you can explore quickly without re-typing.",
+                      },
+                      {
+                        tag: "2 · WHY COMPANY DATA MATTERS",
+                        title: "Builds genuine trust",
+                        desc: "GST verification, user seats, team/panel setup & live hiring status prove you are a real employer to verified candidates.",
+                      },
+                      {
+                        tag: "3 · FINANCE & TECHNICAL",
+                        title: "Dedicated dept access",
+                        desc: "Give your Technical Team tool integrations access and your Finance Dept invoices, payments & GST access.",
+                      },
+                    ].map((card) => (
+                      <div
+                        key={card.tag}
+                        style={{
+                          background: "rgba(255,255,255,0.06)",
+                          border: "1px solid rgba(255,255,255,0.14)",
+                          borderRadius: 10,
+                          padding: "10px 12px",
+                          fontSize: 12,
+                          color: "rgba(226,232,240,0.92)",
+                          lineHeight: 1.45,
+                        }}
+                      >
+                        <div style={{ fontSize: 10, fontWeight: 800, color: "#FBBF24", letterSpacing: "0.06em" }}>{card.tag}</div>
+                        <div style={{ fontWeight: 800, color: "#fff", marginTop: 2 }}>{card.title}</div>
+                        <div style={{ color: "rgba(226,232,240,0.8)", marginTop: 2 }}>{card.desc}</div>
+                      </div>
+                    ))}
+                  </div>
 
                   {company.intakeNotes && (
                     <div

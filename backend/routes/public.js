@@ -848,6 +848,93 @@ router.get("/academy/:id/profile", async (req, res) => {
 });
 
 
+// GET /api/public/companies - Live directory of verified companies filterable by city, state, or search query
+router.get("/companies", async (req, res) => {
+  try {
+    const cityFilter = String(req.query.city || "").trim().toLowerCase();
+    const stateFilter = String(req.query.state || "").trim().toLowerCase();
+    const q = String(req.query.q || "").trim().toLowerCase();
+
+    const [companies, activeJobs] = await Promise.all([
+      Company.find({
+        $or: [{ kycStatus: "verified" }, { isVerified: true }],
+      })
+        .select("companyName kycStatus branches stage1a stage2 stage4 candidateProfile")
+        .sort({ companyName: 1 })
+        .limit(500)
+        .lean(),
+      Job.find({ published: true, approvalStatus: "approved", isLockedClosed: { $ne: true } })
+        .select("companyId branch fields.location")
+        .lean(),
+    ]);
+
+    const jobCountByCompany = new Map();
+    activeJobs.forEach((j) => {
+      const id = String(j.companyId);
+      jobCountByCompany.set(id, (jobCountByCompany.get(id) || 0) + 1);
+    });
+
+    const citiesSet = new Set();
+    const statesSet = new Set();
+
+    let rows = companies.map((c) => {
+      const s1a = c.stage1a || {};
+      const s2 = c.stage2 || {};
+      const cp = c.candidateProfile || {};
+      const branchCities = (c.branches || []).map((b) => b.city || b.name).filter(Boolean);
+      const branchStates = (c.branches || []).map((b) => b.state).filter(Boolean);
+      const hq = cp.headquarters || s2.hq || s1a.city || "";
+      const state = s1a.state || s2.state || branchStates[0] || "";
+      const locations = [...new Set([hq, ...branchCities].filter(Boolean))];
+      locations.forEach((loc) => citiesSet.add(loc));
+      if (state) statesSet.add(state);
+      branchStates.forEach((st) => statesSet.add(st));
+
+      return {
+        id: String(c._id),
+        companyName: c.companyName || s1a.legalname || "Talentera Employer",
+        logo: resolveCompanyLogo(c),
+        verified: c.kycStatus === "verified",
+        hq,
+        state,
+        locations,
+        branches: c.branches || [],
+        focusArea: s2.focusarea || "Healthcare RCM",
+        size: cp.size || s2.indiastrength || s1a.cosize || "",
+        activeJobsCount: jobCountByCompany.get(String(c._id)) || 0,
+      };
+    });
+
+    if (cityFilter) {
+      rows = rows.filter((r) => r.locations.some((loc) => loc.toLowerCase().includes(cityFilter)));
+    }
+    if (stateFilter) {
+      rows = rows.filter(
+        (r) =>
+          (r.state || "").toLowerCase().includes(stateFilter) ||
+          r.branches.some((b) => (b.state || "").toLowerCase().includes(stateFilter))
+      );
+    }
+    if (q) {
+      rows = rows.filter((r) =>
+        [r.companyName, r.hq, r.state, r.focusArea, ...r.locations].join(" ").toLowerCase().includes(q)
+      );
+    }
+
+    res.json({
+      success: true,
+      companies: rows,
+      facets: {
+        cities: [...citiesSet].sort(),
+        states: [...statesSet].sort(),
+      },
+    });
+  } catch (err) {
+    logger.error(`Public companies by location error: ${err.message}`);
+    res.status(500).json({ message: "Failed to load companies directory." });
+  }
+});
+
 module.exports = router;
 
 

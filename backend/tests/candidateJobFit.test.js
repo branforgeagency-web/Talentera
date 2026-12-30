@@ -52,7 +52,7 @@ beforeEach(() => {
   Company.findOne = jest.fn(() => q(null));
   Company.findById = jest.fn(() => q({ companyName: "Omega" }));
   Job.find = jest.fn(() => q(Object.entries(JOBS).map(([jobId, fields]) => ({ _id: jobId, jobId, fields, companyId: { companyName: "Omega" } }))));
-  Job.findOne = jest.fn(({ jobId }) => q(JOBS[jobId] ? { jobId, companyId: "c1", fields: JOBS[jobId] } : null));
+  Job.findOne = jest.fn(({ jobId }) => q(JOBS[jobId] ? { jobId, companyId: "c1", published: true, fields: JOBS[jobId] } : null));
   Application.findOne = jest.fn(() => q(null));
   Application.create = jest.fn(async (d) => ({ _id: "a1", ...d }));
 });
@@ -78,6 +78,18 @@ test("applying outside the domain or level is refused by the server", async () =
   expect(res.body.message).toMatch(/Medical Coding role .* Medical Billing/);
   expect((await request(app).post("/api/candidate/apply/MBX").send({})).status).toBe(403);
   expect(Application.create).not.toHaveBeenCalled();
+});
+test("the company is told about a new application", async () => {
+  const N = require("../models/Notification");
+  N.create = jest.fn().mockResolvedValue({});
+  expect((await request(app).post("/api/candidate/apply/MB").send({})).status).toBe(200);
+  expect(N.create).toHaveBeenCalledWith(expect.objectContaining({ recipientType: "company", recipientId: "c1", title: "New application", message: expect.stringContaining("Medical Biller") }));
+});
+test("a closed position does not accept applications", async () => {
+  const id = Object.keys(JOBS)[0];
+  Job.findOne.mockImplementationOnce(() => q({ jobId: id, companyId: "c1", published: false, closedAt: new Date(), isLockedClosed: true, fields: JOBS[id] }));
+  const res = await request(app).post(`/api/candidate/apply/${id}`).send({});
+  expect([res.status, res.body.code]).toEqual([400, "JOB_CLOSED"]);
 });
 test("applying to a billing job works, also outside the preferred cities", async () => {
   expect((await request(app).post("/api/candidate/apply/MB").send({})).status).toBe(200);

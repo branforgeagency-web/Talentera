@@ -141,32 +141,22 @@ describe("extra round routes", () => {
     expect(doc.hiring.stage).toBe("technical");
   });
 
-  test("schedule needs a date, a real mode and a valid link; then notifies the candidate", async () => {
+  test("HR allocates only: the date and link are the interviewer's, and there is no outcome without their feedback", async () => {
     const doc = customApp();
     Application.find = jest.fn().mockReturnValue(found([doc]));
-    const bad = await request(app).post(`/api/company/hiring/applications/${OID}/custom-schedule`).send({ mode: "online" });
-    expect(bad.status).toBe(400);
-    const past = await request(app).post(`/api/company/hiring/applications/${OID}/custom-schedule`).send({ scheduledAt: "2020-01-01T10:00:00Z" });
-    expect(past.status).toBe(400);
-    const link = await request(app).post(`/api/company/hiring/applications/${OID}/custom-schedule`).send({ scheduledAt: new Date(Date.now() + 86400000).toISOString(), meetingLink: "ftp://x" });
-    expect(link.status).toBe(400);
-    const ok = await request(app).post(`/api/company/hiring/applications/${OID}/custom-schedule`).send({ scheduledAt: new Date(Date.now() + 86400000).toISOString(), mode: "online", meetingLink: "https://meet.example.com/abc" });
-    expect(ok.status).toBe(200);
-    expect(doc.hiring.custom.status).toBe("scheduled");
-    expect(doc.hiring.custom.interview.meetingLink).toBe("https://meet.example.com/abc");
-    expect(Notification.create).toHaveBeenCalled();
-  });
-
-  test("schedule is refused for a candidate who is not in an extra round", async () => {
-    Application.find = jest.fn().mockReturnValue(found([customApp({ hiring: { stage: "hr", audit: [] } })]));
     const res = await request(app).post(`/api/company/hiring/applications/${OID}/custom-schedule`).send({ scheduledAt: new Date(Date.now() + 86400000).toISOString(), mode: "online" });
-    expect(res.status).toBe(400);
+    expect(res.status).toBe(403);
+    const out = await request(app).post(`/api/company/hiring/applications/${OID}/custom-submit`).send({ score: 80, decision: "pass", remarks: "Strong" });
+    expect(out.status).toBe(403);
+    expect(doc.hiring.stage).toBe("custom");
+    expect(doc.save).not.toHaveBeenCalled();
   });
 
   test("a pass moves the candidate to the next round (HR here) and keeps the score", async () => {
     const doc = customApp();
     Application.find = jest.fn().mockReturnValue(found([doc]));
     Application.countDocuments = jest.fn().mockResolvedValue(0);
+    doc.hiring.custom.panelScores = doc.hiring.custom.panelScores || [{ memberId: "m1", member: "Priya", pct: 70, recommendation: "advance" }];
     const res = await request(app).post(`/api/company/hiring/applications/${OID}/custom-submit`).send({ score: 80, decision: "pass", remarks: "Strong" });
     expect(res.status).toBe(200);
     expect(doc.hiring.stage).toBe("hr");
@@ -178,6 +168,7 @@ describe("extra round routes", () => {
     HiringSetup.findOne = setupFind(setupDoc({ customRounds: [{ ...ROUNDS[0], after: "hr" }] }));
     const doc = customApp();
     Application.find = jest.fn().mockReturnValue(found([doc]));
+    doc.hiring.custom.panelScores = doc.hiring.custom.panelScores || [{ memberId: "m1", member: "Priya", pct: 70, recommendation: "advance" }];
     const res = await request(app).post(`/api/company/hiring/applications/${OID}/custom-submit`).send({ score: 75, decision: "pass", remarks: "Good" });
     expect(res.status).toBe(200);
     expect(doc.hiring.stage).toBe("approval");
@@ -186,6 +177,7 @@ describe("extra round routes", () => {
   test("a score below the pass mark cannot be passed without a reason", async () => {
     const doc = customApp();
     Application.find = jest.fn().mockReturnValue(found([doc]));
+    doc.hiring.custom.panelScores = doc.hiring.custom.panelScores || [{ memberId: "m1", member: "Priya", pct: 70, recommendation: "advance" }];
     const res = await request(app).post(`/api/company/hiring/applications/${OID}/custom-submit`).send({ score: 40, decision: "pass", remarks: "Weak" });
     expect(res.status).toBe(400);
     expect(doc.hiring.stage).toBe("custom");
@@ -194,12 +186,14 @@ describe("extra round routes", () => {
   test("reject records why and keeps the candidate in the future pool; hold parks them", async () => {
     const rej = customApp();
     Application.find = jest.fn().mockReturnValue(found([rej]));
+    rej.hiring.custom.panelScores = rej.hiring.custom.panelScores || [{ memberId: "m1", member: "Priya", pct: 70, recommendation: "advance" }];
     const r1 = await request(app).post(`/api/company/hiring/applications/${OID}/custom-submit`).send({ score: 30, decision: "reject", remarks: "Not a fit" });
     expect(r1.status).toBe(200);
     expect(rej.hiring.stage).toBe("rejected");
     expect(rej.hiring.rejection).toMatchObject({ round: "custom", roundName: "Managerial round", futurePool: true });
     const hold = customApp();
     Application.find = jest.fn().mockReturnValue(found([hold]));
+    hold.hiring.custom.panelScores = hold.hiring.custom.panelScores || [{ memberId: "m1", member: "Priya", pct: 70, recommendation: "advance" }];
     const r2 = await request(app).post(`/api/company/hiring/applications/${OID}/custom-submit`).send({ score: 65, decision: "hold", remarks: "Wait" });
     expect(r2.status).toBe(200);
     expect(hold.hiring.stage).toBe("hold");
@@ -314,16 +308,6 @@ describe("panel members score and give feedback on an extra round", () => {
     expect(bad.status).toBe(404);
   });
 
-  test("scheduling can assign the interviewers in the same step", async () => {
-    const doc = customApp();
-    Application.find = jest.fn().mockReturnValue(found([doc]));
-    CompanyUser.findOne = jest.fn().mockResolvedValue({ _id: M1, name: "Priya" });
-    const res = await request(app).post(`/api/company/hiring/applications/${OID}/custom-schedule`).send({ scheduledAt: new Date(Date.now() + 86400000).toISOString(), mode: "online", assignedMemberIds: [M1] });
-    expect(res.status).toBe(200);
-    expect(doc.hiring.custom.assignedMemberIds).toEqual([M1]);
-    expect(doc.hiring.custom.status).toBe("scheduled");
-  });
-
   test("the panel member sees the extra round candidate assigned to them", async () => {
     asPanel(M1);
     Application.find = jest.fn().mockReturnValue(found([assigned()]));
@@ -393,6 +377,7 @@ describe("panel members score and give feedback on an extra round", () => {
     Application.find = jest.fn().mockReturnValue(found([doc]));
     const list = await request(app).get("/api/company/hiring/custom-rounds");
     expect(list.body.items[0].custom.avgScore).toBe(70);
+    doc.hiring.custom.panelScores = doc.hiring.custom.panelScores || [{ memberId: "m1", member: "Priya", pct: 70, recommendation: "advance" }];
     const res = await request(app).post(`/api/company/hiring/applications/${OID}/custom-submit`).send({ score: 70, decision: "pass", remarks: "Panel agrees" });
     expect(res.status).toBe(200);
     expect(doc.hiring.stage).toBe("hr");
@@ -526,6 +511,7 @@ describe("panel member adds a one-off extra round for a candidate", () => {
     await feedback({ addRound: addRound() });
     mockUser = { _id: "u1", name: "Admin", role: "branch_admin" };
     Application.find = jest.fn().mockReturnValue(found([doc]));
+    doc.hiring.custom.panelScores = doc.hiring.custom.panelScores || [{ memberId: "m1", member: "Priya", pct: 70, recommendation: "advance" }];
     const res = await request(app).post(`/api/company/hiring/applications/${OID}/custom-submit`).send({ score: 80, decision: "pass", remarks: "Strong" });
     expect(res.status).toBe(200);
     expect(doc.hiring.stage).toBe("hr");
@@ -536,6 +522,7 @@ describe("panel member adds a one-off extra round for a candidate", () => {
     await feedback({ addRound: addRound() });
     mockUser = { _id: "u1", name: "Admin", role: "branch_admin" };
     Application.find = jest.fn().mockReturnValue(found([doc]));
+    doc.hiring.custom.panelScores = doc.hiring.custom.panelScores || [{ memberId: "m1", member: "Priya", pct: 70, recommendation: "advance" }];
     const res = await request(app).post(`/api/company/hiring/applications/${OID}/custom-submit`).send({ score: 80, decision: "pass", remarks: "Strong" });
     expect(res.status).toBe(200);
     expect(doc.hiring.stage).toBe("custom");

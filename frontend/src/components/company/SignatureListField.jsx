@@ -34,10 +34,10 @@ export default function SignatureListField({ value, onCommit, maxLength = 500, p
   return (
     <div>
       {rows.map((r, i) => (
-        <div key={i} style={{ border: "1.5px solid #E2E8F0", borderRadius: 12, padding: 14, marginBottom: 10, background: "#fff" }}>
+        <div key={i} style={{ border: "1.5px solid var(--t-line, #E2E8F0)", borderRadius: 12, padding: 14, marginBottom: 10, background: "#fff" }}>
           <div style={{ display: "flex", alignItems: "center", gap: 14, marginBottom: 8 }}>
             <strong style={{ fontSize: 13, flex: 1 }}>Signature {i + 1}{i === 0 && rows.length > 1 ? " (main)" : ""}</strong>
-            {i > 0 && r.text.trim() && <button type="button" style={{ ...link, color: "#2563EB" }} onClick={() => change([r, ...rows.filter((_, j) => j !== i)])}>Make main</button>}
+            {i > 0 && r.text.trim() && <button type="button" style={{ ...link, color: "var(--t-acct, #2563EB)" }} onClick={() => change([r, ...rows.filter((_, j) => j !== i)])}>Make main</button>}
             {rows.length > 1 && <button type="button" style={{ ...link, color: "#DC2626" }} onClick={() => change(rows.filter((_, j) => j !== i))}>Remove</button>}
           </div>
           <input
@@ -53,7 +53,7 @@ export default function SignatureListField({ value, onCommit, maxLength = 500, p
         </div>
       ))}
       {rows.length < MAX_SIGNATURES && rows.every((r) => r.text.trim()) && (
-        <button type="button" onClick={() => setRows([...rows, { label: "", text: "" }])} style={{ background: "#fff", border: "1.5px solid #0A1F3D", color: "#0A1F3D", padding: "9px 16px", borderRadius: 10, fontWeight: 800, fontSize: 13, cursor: "pointer" }}>
+        <button type="button" onClick={() => setRows([...rows, { label: "", text: "" }])} style={{ background: "#fff", border: "1.5px solid var(--t-ink, #0A1F3D)", color: "var(--t-ink, #0A1F3D)", padding: "9px 16px", borderRadius: 10, fontWeight: 800, fontSize: 13, cursor: "pointer" }}>
           + Add another signature ({rows.length} of {MAX_SIGNATURES})
         </button>
       )}

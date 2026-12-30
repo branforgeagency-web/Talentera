@@ -26,8 +26,8 @@ export default function EducationDocsBox({ info, loading = false }) {
     }
     setOpening("");
   };
-  const box = { background: "#F8FAFC", border: "1px solid #E2E8F0", borderRadius: 10, padding: 12, marginBottom: 14 };
-  const head = { fontSize: 12, fontWeight: 800, color: "#0F1B3D", letterSpacing: "0.06em", marginBottom: 8 };
+  const box = { background: "var(--t-tint, #F8FAFC)", border: "1px solid var(--t-line, #E2E8F0)", borderRadius: 10, padding: 12, marginBottom: 14 };
+  const head = { fontSize: 12, fontWeight: 800, color: "var(--t-ink, #0F1B3D)", letterSpacing: "0.06em", marginBottom: 8 };
   if (loading) return <div style={box}><div style={head}>EDUCATIONAL DOCUMENTS</div><div style={{ fontSize: 12.5, color: "#64748B" }}>Loading…</div></div>;
   if (!info) return null;
   if (info.locked) {
@@ -46,12 +46,12 @@ export default function EducationDocsBox({ info, loading = false }) {
       {info.docs.length === 0 ? (
         <div style={{ fontSize: 12.5, color: "#64748B" }}>The candidate has not uploaded any educational documents yet.</div>
       ) : info.docs.map((d) => (
-        <div key={d.id} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, padding: "6px 0", borderTop: "1px solid #E2E8F0" }}>
+        <div key={d.id} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, padding: "6px 0", borderTop: "1px solid var(--t-line, #E2E8F0)" }}>
           <div>
-            <div style={{ fontSize: 13, fontWeight: 700, color: "#0F1B3D" }}>{d.docType}</div>
+            <div style={{ fontSize: 13, fontWeight: 700, color: "var(--t-ink, #0F1B3D)" }}>{d.docType}</div>
             <div style={{ fontSize: 11.5, color: "#64748B" }}>{d.title !== d.docType ? `${d.title} · ` : ""}{d.docName}</div>
           </div>
-          <button type="button" disabled={opening === d.id || !d.fileApi} onClick={() => openDoc(d)} style={{ background: "none", border: "none", cursor: "pointer", color: "#2563EB", fontWeight: 700, fontSize: 12.5, whiteSpace: "nowrap" }}>{opening === d.id ? "Opening…" : "View →"}</button>
+          <button type="button" disabled={opening === d.id || !d.fileApi} onClick={() => openDoc(d)} style={{ background: "none", border: "none", cursor: "pointer", color: "var(--t-acct, #2563EB)", fontWeight: 700, fontSize: 12.5, whiteSpace: "nowrap" }}>{opening === d.id ? "Opening…" : "View →"}</button>
         </div>
       ))}
     </div>

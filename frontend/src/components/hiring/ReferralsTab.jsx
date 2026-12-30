@@ -4,7 +4,7 @@ import { Card, Btn, Pill, Modal, Table, Field, td, inputStyle, fmtDay } from "./
 import Icon from "../Icon.jsx";
 
 const REF_STATUS_PILL = {
-  submitted: ["Submitted", "#EFF6FF", "#1D4ED8"],
+  submitted: ["Submitted", "var(--t-tint, #EFF6FF)", "var(--t-acct, #1D4ED8)"],
   hired: ["Hired", "#DCFCE7", "#166534"],
   joined: ["Joined", "#DCFCE7", "#15803D"],
   rejected: ["Rejected", "#FEE2E2", "#B91C1C"],
@@ -175,7 +175,7 @@ export default function ReferralsTab({ jobs = [] }) {
       >
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 12 }}>
           {REFERRAL_SOURCES.map((s) => (
-            <Pill key={s.key} bg="#F1F5F9" color="#0F172A">
+            <Pill key={s.key} bg="#F1F5F9" color="var(--t-ink, #0F172A)">
               {s.label}: <b>{sourceCounts[s.key] || 0}</b>
             </Pill>
           ))}

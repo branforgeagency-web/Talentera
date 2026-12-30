@@ -11,7 +11,6 @@ const COLUMNS = [
   { key: "branch", title: "Branch / Location", width: 22, match: /^(branch|location|branch location)$/ },
   { key: "rounds", title: "Interview Round", width: 20, match: /^(interview )?rounds?$/ },
   { key: "expertise", title: "Expertise", width: 28, match: /^expertise$/ },
-  { key: "availability", title: "Availability", width: 24, match: /^availability$/ },
   { key: "interviewLimit", title: "Max Interviews", width: 16, match: /^max interviews?$/ },
 ];
 const ROUND_CHOICES = ["Technical", "HR", "Technical + HR"];
@@ -22,9 +21,9 @@ const NOTES = [
   ["3. Contact Number is a 10-digit Indian mobile number."],
   ["4. Branch / Location is optional. If it is empty, 'Head office' is used."],
   ["5. Interview Round is Technical, HR or Technical + HR. If it is empty, Technical is used."],
-  ["6. Expertise, Availability and Max Interviews are optional. An empty Max Interviews means no limit."],
+  ["6. Expertise and Max Interviews are optional. An empty Max Interviews means no limit."],
   ["7. Save the file as .xlsx and upload it. You can check every row before the logins are created."],
-  ["Example: Priya Sharma | priya@yourcompany.com | 9876543210 | Senior Medical Coder | Chennai | Technical | Inpatient coding | Mon-Fri, 10am-6pm | 20"],
+  ["Example: Priya Sharma | priya@yourcompany.com | 9876543210 | Senior Medical Coder | Chennai | Technical | Inpatient coding | 20"],
 ];
 
 async function buildTemplate() {
@@ -81,7 +80,7 @@ function roundsOf(text) {
   return out;
 }
 
-/** Reads the sheet into rows: [{ row, name, email, mobile, designation, branch, rounds, expertise, availability, interviewLimit, errors }] */
+/** Reads the sheet into rows: [{ row, name, email, mobile, designation, branch, rounds, expertise, interviewLimit, errors }] */
 async function readMembers(buffer) {
   const ExcelJS = require("exceljs");
   const wb = new ExcelJS.Workbook();
@@ -98,7 +97,7 @@ async function readMembers(buffer) {
   ws.eachRow({ includeEmpty: false }, (r, n) => {
     if (n === 1) return;
     const get = (k, max) => (cols[k] ? clean(r.getCell(cols[k]).value, max) : "");
-    const m = { row: n, name: get("name", 100), email: get("email", 150).toLowerCase(), mobile: mobileOf(get("mobile", 30)), designation: get("designation", 100), branch: get("branch", 100) || "Head office", expertise: get("expertise", 200), availability: get("availability", 200) };
+    const m = { row: n, name: get("name", 100), email: get("email", 150).toLowerCase(), mobile: mobileOf(get("mobile", 30)), designation: get("designation", 100), branch: get("branch", 100) || "Head office", expertise: get("expertise", 200) };
     if (!m.name && !m.email && !m.mobile && !m.designation) return;
     if (rows.length >= MAX_ROWS) { tooMany = true; return; }
     const roundText = get("rounds", 40), limitText = get("interviewLimit", 10);

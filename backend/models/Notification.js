@@ -67,4 +67,7 @@ const NotificationSchema = new mongoose.Schema(
 // bell load - this was previously unindexed.
 NotificationSchema.index({ recipientType: 1, recipientId: 1, createdAt: -1 });
 
+// Company notices also go to the tools the company connected (Slack, ATS webhook)
+NotificationSchema.post("save", (doc) => { require("../utils/companyHooks").forwardNotice(doc); });
+
 module.exports = mongoose.model("Notification", NotificationSchema);

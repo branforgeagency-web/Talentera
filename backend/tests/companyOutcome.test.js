@@ -48,6 +48,12 @@ beforeEach(() => {
   Notification.create = jest.fn().mockResolvedValue({});
 });
 
+// A company that already hires without an HR Manager: its main admin still runs the hiring (utils/companyAccess.js headIsViewOnly)
+beforeEach(() => {
+  require("../models/CompanyUser").exists = jest.fn().mockResolvedValue(null);
+  require("../models/Job").exists = jest.fn().mockResolvedValue({ _id: "job" });
+});
+
 describe("PUT /applications/:id/interview-outcome", () => {
   test("reschedule needs a new time, increments count, notifies candidate + academy + college", async () => {
     const doc = mkApp();

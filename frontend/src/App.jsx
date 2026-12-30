@@ -9,11 +9,12 @@ import ForCompanies from "./pages/ForCompanies.jsx";
 import ForCandidates from "./pages/ForCandidates.jsx";
 import ForAcademies from "./pages/ForAcademies.jsx";
 import CompanyRegister from "./pages/CompanyRegister.jsx";
-import CompanyPortal from "./pages/CompanyPortal.jsx";
-import CompanyDashboardSetup from "./pages/CompanyDashboardSetup.jsx";
+import CompanyActivate from "./pages/CompanyActivate.jsx";
+import CompanyReview from "./pages/CompanyReview.jsx";
+import CompanyLocationDirectory from "./components/CompanyLocationDirectory.jsx";
+import CompanyLanding from "./components/company/CompanyLanding.jsx";
 import CompanyHiring from "./pages/CompanyHiring.jsx";
 import CompanyMain from "./pages/CompanyMain.jsx";
-import CompanyJobs from "./pages/CompanyJobs.jsx";
 import CompanyBilling from "./pages/CompanyBilling.jsx";
 import Jobs from "./pages/Jobs.jsx";
 import AcademyLogin from "./pages/AcademyLogin.jsx";
@@ -35,10 +36,10 @@ import CollegePortal from "./pages/CollegePortal.jsx";
 import RequireAuth from "./components/RequireAuth.jsx";
 import DashboardEntry from "./components/DashboardEntry.jsx";
 import UnifiedDashboard from "./components/UnifiedDashboard.jsx";
+import ToDashboard from "./components/company/ToDashboard.jsx";
 import CompanyRequireAuth from "./components/CompanyRequireAuth.jsx";
 import CollegeRequireAuth from "./components/CollegeRequireAuth.jsx";
 
-import CompanyTeam from "./pages/CompanyTeam.jsx";
 import PanelInterviews from "./pages/PanelInterviews.jsx";
 export default function App() {
   return (
@@ -57,7 +58,7 @@ export default function App() {
         path="/companies/dashboard"
         element={
           <CompanyRequireAuth headOnly>
-            <CompanyDashboardSetup />
+            <CompanyLanding />
           </CompanyRequireAuth>
         }
       />
@@ -65,7 +66,7 @@ export default function App() {
         path="/companies/onboarding"
         element={
           <CompanyRequireAuth headOnly>
-            <CompanyDashboardSetup />
+            <CompanyLanding />
           </CompanyRequireAuth>
         }
       />
@@ -79,15 +80,11 @@ export default function App() {
       />
       <Route path="/companies/panel" element={<CompanyRequireAuth panelPage><PanelInterviews /></CompanyRequireAuth>} />
       <Route path="/companies/register" element={<CompanyRegister />} />
+      <Route path="/companies/activate" element={<CompanyActivate />} />
+      <Route path="/companies/review" element={<CompanyRequireAuth headOnly><CompanyReview /></CompanyRequireAuth>} />
+      <Route path="/companies/locations" element={<CompanyLocationDirectory />} />
       <Route path="/companies/login" element={<Navigate to="/companies/register?tab=login" replace />} />
-      <Route
-        path="/companies/directory"
-        element={
-          <CompanyRequireAuth>
-            <CompanyPortal />
-          </CompanyRequireAuth>
-        }
-      />
+      <Route path="/companies/directory" element={<ToDashboard section="candidates" tab="directory" />} />
       <Route
         path="/companies/applicants"
         element={<Navigate to="/companies/home?section=candidates" replace />}
@@ -100,22 +97,8 @@ export default function App() {
           </CompanyRequireAuth>
         }
       />
-      <Route
-        path="/companies/jobs"
-        element={
-          <CompanyRequireAuth>
-            <CompanyJobs />
-          </CompanyRequireAuth>
-        }
-      />
-      <Route
-        path="/companies/team"
-        element={
-          <CompanyRequireAuth headOnly>
-            <CompanyTeam />
-          </CompanyRequireAuth>
-        }
-      />
+      <Route path="/companies/jobs" element={<ToDashboard section="jobs" />} />
+      <Route path="/companies/team" element={<ToDashboard section="settings" tab="team" />} />
       <Route
         path="/companies/billing"
         element={<Navigate to="/companies/dashboard" replace />}

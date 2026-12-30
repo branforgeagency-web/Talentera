@@ -3,7 +3,7 @@ import companyApi from "../../api/companyClient";
 import { Btn } from "./hiringUi.jsx";
 
 const ROUND = { technical: "Technical", hr: "HR" };
-const cell = { padding: "7px 10px", borderTop: "1px solid #E2E8F0", fontSize: 12.5, textAlign: "left", verticalAlign: "top" };
+const cell = { padding: "7px 10px", borderTop: "1px solid var(--t-line, #E2E8F0)", fontSize: 12.5, textAlign: "left", verticalAlign: "top" };
 
 // A file response (blob) hides the server's error text; read it back
 const errorOf = async (e, fallback) => {
@@ -15,9 +15,9 @@ const errorOf = async (e, fallback) => {
 /** Every row of the uploaded sheet, with what is wrong with it. */
 export function ImportRows({ rows }) {
   return (
-    <div style={{ overflowX: "auto", border: "1px solid #E2E8F0", borderRadius: 10, maxHeight: 360, overflowY: "auto" }}>
+    <div style={{ overflowX: "auto", border: "1px solid var(--t-line, #E2E8F0)", borderRadius: 10, maxHeight: 360, overflowY: "auto" }}>
       <table style={{ width: "100%", borderCollapse: "collapse" }}>
-        <thead><tr style={{ background: "#F8FAFC" }}>{["Row", "Name", "Email", "Contact", "Designation", "Branch", "Round", "Check"].map((h) => <th key={h} style={{ ...cell, borderTop: "none", fontWeight: 800, whiteSpace: "nowrap" }}>{h}</th>)}</tr></thead>
+        <thead><tr style={{ background: "var(--t-tint, #F8FAFC)" }}>{["Row", "Name", "Email", "Contact", "Designation", "Branch", "Round", "Check"].map((h) => <th key={h} style={{ ...cell, borderTop: "none", fontWeight: 800, whiteSpace: "nowrap" }}>{h}</th>)}</tr></thead>
         <tbody>
           {rows.map((r) => (
             <tr key={r.row} style={{ background: r.errors.length ? "#FEF2F2" : "#fff" }}>
@@ -74,7 +74,7 @@ export default function PanelExcelUpload({ onDone }) {
   const unsent = (result?.created || []).filter((c) => !c.emailSent);
 
   return (
-    <div style={{ background: "#fff", border: "1px solid #E2E8F0", borderRadius: 14, padding: 18, marginBottom: 18 }}>
+    <div style={{ background: "#fff", border: "1px solid var(--t-line, #E2E8F0)", borderRadius: 14, padding: 18, marginBottom: 18 }}>
       <div style={{ fontSize: 15, fontWeight: 800 }}>Register many members with Excel</div>
       <div style={{ fontSize: 13, color: "#64748B", margin: "4px 0 12px" }}>Download the template, fill in one member per row and upload it. Each member gets a login, and the password goes to them by email and SMS.</div>
       <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>

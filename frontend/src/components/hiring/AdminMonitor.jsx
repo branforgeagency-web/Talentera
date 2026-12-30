@@ -12,14 +12,14 @@ const STAGE = { exam: "Assessment", technical: "Technical", hr: "HR", custom: "E
 
 function Stat({ label, value, tone }) {
   return (
-    <div style={{ border: "1px solid #E2E8F0", borderRadius: 10, padding: "10px 12px", background: "#fff" }}>
-      <div style={{ fontSize: 22, fontWeight: 800, color: tone || "#0F1B3D" }}>{value}</div>
+    <div style={{ border: "1px solid var(--t-line, #E2E8F0)", borderRadius: 10, padding: "10px 12px", background: "#fff" }}>
+      <div style={{ fontSize: 22, fontWeight: 800, color: tone || "var(--t-ink, #0F1B3D)" }}>{value}</div>
       <div style={{ fontSize: 11.5, color: "#64748B" }}>{label}</div>
     </div>
   );
 }
 
-function CandidateDetails({ id, onClose, onChanged }) {
+function CandidateDetails({ id, onClose, onChanged, viewOnly }) {
   const [d, setD] = useState(null);
   const [err, setErr] = useState("");
   const [tick, setTick] = useState(0);
@@ -46,14 +46,14 @@ function CandidateDetails({ id, onClose, onChanged }) {
       if (r.data.docx || r.data.pdf) { if (w) w.close(); downloadDocx(r.data.docx || r.data.pdf); } else if (w) { w.document.write(r.data.html); w.document.close(); }
     } catch (e) { if (w) w.close(); setMsg({ ok: false, text: e.response?.data?.message || "Could not open the offer letter." }); }
   };
-  const sec = { fontSize: 11.5, fontWeight: 800, color: "#1E3A8A", margin: "14px 0 6px" };
+  const sec = { fontSize: 11.5, fontWeight: 800, color: "var(--t-ink, #1E3A8A)", margin: "14px 0 6px" };
   const c = d?.candidate || {};
   return (
     <Modal title={d ? `${c.name} · ${c.code}` : "Candidate details"} onClose={onClose} width={780}>
       {err && <div style={{ color: "#B91C1C" }}>{err}</div>}
       {!d && !err && <div>Loading…</div>}
       {d && (
-        <div style={{ fontSize: 12.5, color: "#0F172A" }}>
+        <div style={{ fontSize: 12.5, color: "var(--t-ink, #0F172A)" }}>
           <div style={sec}>CANDIDATE</div>
           <div>{c.email}{c.mobile ? ` · ${c.mobile}` : ""}{c.city ? ` · ${c.city}` : ""}{c.experience ? ` · ${c.experience}` : ""}</div>
           <div style={{ color: "#475569" }}>{[c.degree, c.college, c.specialty, c.academy && `Academy: ${c.academy}${c.batch ? ` (${c.batch})` : ""}`].filter(Boolean).join(" · ") || "No education details on profile"}{c.verified ? " · Verified profile" : ""}</div>
@@ -66,7 +66,7 @@ function CandidateDetails({ id, onClose, onChanged }) {
           </div>
           <div style={sec}>ROUND-WISE RESULTS</div>
           {d.rounds.length === 0 ? <div style={{ color: "#94A3B8" }}>No rounds yet.</div> : d.rounds.map((r) => (
-            <div key={r.round} style={{ border: "1px solid #E2E8F0", borderRadius: 8, padding: 10, marginBottom: 8 }}>
+            <div key={r.round} style={{ border: "1px solid var(--t-line, #E2E8F0)", borderRadius: 8, padding: 10, marginBottom: 8 }}>
               <div style={{ display: "flex", justifyContent: "space-between", gap: 8, flexWrap: "wrap" }}><b>{r.round}</b><span>{r.result}{r.marks ? ` · ${r.marks}` : ""}</span></div>
               <div style={{ color: "#475569" }}>Interviewer: {r.interviewers.join(", ") || "—"} · Scheduled: {r.scheduledAt ? fmtDate(r.scheduledAt) : "—"} · Completed: {r.at ? fmtDate(r.at) : "—"}</div>
               {r.remarks && <div style={{ marginTop: 3 }}>Remarks / reason: {r.remarks}</div>}
@@ -87,17 +87,19 @@ function CandidateDetails({ id, onClose, onChanged }) {
           {!d.proposal && !d.approval && !d.offer && <div style={{ color: "#94A3B8" }}>Not at the offer stage yet.</div>}
           {d.rejection && <div style={{ color: "#B91C1C", marginTop: 4 }}>Rejected at {d.rejection.round}: {d.rejection.reason}</div>}
           {(d.stage === "approval" || d.stage === "offered" || (d.stage === "hold" && d.approval?.decision === "hold")) && (
-            <div style={{ marginTop: 10, border: "1px solid #C7D2FE", background: "#EEF2FF", borderRadius: 10, padding: 12 }}>
-              <div style={{ ...sec, margin: "0 0 8px" }}>ADMIN · FINAL APPROVAL</div>
-              <div style={{ color: "#475569", marginBottom: 8 }}>Panel members only recommend. You decide here whether to approve, hold or reject the offer, and nothing reaches the candidate until you release it.</div>
+            <div style={{ marginTop: 10, border: "1px solid var(--t-line2, #C7D2FE)", background: "var(--t-tint, #EEF2FF)", borderRadius: 10, padding: 12 }}>
+              <div style={{ ...sec, margin: "0 0 8px" }}>{viewOnly ? "FINAL APPROVAL" : "ADMIN · FINAL APPROVAL"}</div>
+              <div style={{ color: "#475569", marginBottom: 8 }}>{viewOnly ? "Your HR Manager approves and releases the offer." : "Panel members only recommend. You decide here whether to approve, hold or reject the offer, and nothing reaches the candidate until you release it."}</div>
               <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
                 {(d.proposal || d.offer) && <Btn small kind="ghost" onClick={viewLetter}>View offer letter</Btn>}
+                {!viewOnly && <>
                 {d.stage === "approval" && !d.approval?.selected && <Btn small kind="navy" disabled={busy || !d.proposal} onClick={() => act(() => companyApi.post("/company/hiring/approval/select", { applicationIds: [id] }), "Final selection approved. You can release the offer now.")}>Approve offer</Btn>}
                 {d.stage === "approval" && d.approval?.selected && <Btn small kind="green" disabled={busy} onClick={() => { if (window.confirm("Release this offer letter to the candidate now? They will be notified on their dashboard and by email.")) act(() => companyApi.post("/company/hiring/approval/bulk", { applicationIds: [id], action: "approve", confirmed: true }), "Offer released. The candidate has been notified."); }}>Release offer to candidate</Btn>}
                 {d.stage === "approval" && d.approval?.selected && <Btn small kind="ghost" disabled={busy} onClick={() => act(() => companyApi.post("/company/hiring/approval/select", { applicationIds: [id], undo: true }), "Approval withdrawn.")}>Withdraw approval</Btn>}
                 {d.stage === "approval" && <Btn small kind="ghost" disabled={busy} onClick={() => setAsk(ask === "hold" ? "" : "hold")}>Hold temporarily</Btn>}
                 {d.stage === "approval" && <Btn small kind="red" disabled={busy} onClick={() => setAsk(ask === "reject" ? "" : "reject")}>Reject offer</Btn>}
                 {d.stage === "hold" && <Btn small kind="navy" disabled={busy} onClick={() => act(() => companyApi.post(`/company/hiring/applications/${id}/reconsider`, { to: "approval", note: "Taken off hold from the candidate record" }), "Back in final approval.")}>Take off hold</Btn>}
+                </>}
               </div>
               {d.stage === "approval" && !d.proposal && <div style={{ color: "#92400E", marginTop: 6 }}>HR has not entered the offer details yet, so there is nothing to approve.</div>}
               {ask && (
@@ -113,7 +115,7 @@ function CandidateDetails({ id, onClose, onChanged }) {
             </div>
           )}
           <div style={sec}>COMPLETE RECRUITMENT HISTORY</div>
-          <div style={{ maxHeight: 220, overflowY: "auto", border: "1px solid #E2E8F0", borderRadius: 8, padding: 8 }}>
+          <div style={{ maxHeight: 220, overflowY: "auto", border: "1px solid var(--t-line, #E2E8F0)", borderRadius: 8, padding: 8 }}>
             {d.audit.length === 0 ? <span style={{ color: "#94A3B8" }}>No history yet.</span> : d.audit.map((e, i) => <div key={i} style={{ marginBottom: 3 }}><span style={{ color: "#94A3B8" }}>{fmtDate(e.at)}</span> · <b>{e.by}</b> · {e.action}{e.detail ? ` - ${e.detail}` : ""}</div>)}
           </div>
         </div>
@@ -123,7 +125,7 @@ function CandidateDetails({ id, onClose, onChanged }) {
 }
 
 // Admin monitoring: every panel member's activity, candidate-wise results with reasons, and what is waiting on the admin.
-export default function AdminMonitor() {
+export default function AdminMonitor({ viewOnly = false }) {
   const [d, setD] = useState(null);
   const [err, setErr] = useState("");
   const [filter, setFilter] = useState("all");
@@ -155,7 +157,7 @@ export default function AdminMonitor() {
   return (
     <>
       <Card title="Overall recruitment progress" right={<Btn small kind="ghost" onClick={load}>Refresh</Btn>}>
-        <div style={{ height: 10, background: "#E2E8F0", borderRadius: 999, overflow: "hidden", marginBottom: 10 }}><div style={{ width: `${t.progressPct}%`, height: "100%", background: "#16A34A" }} /></div>
+        <div style={{ height: 10, background: "var(--t-line, #E2E8F0)", borderRadius: 999, overflow: "hidden", marginBottom: 10 }}><div style={{ width: `${t.progressPct}%`, height: "100%", background: "#16A34A" }} /></div>
         <div style={{ fontSize: 12.5, color: "#475569", marginBottom: 10 }}>{t.progressPct}% of {t.candidates} candidates have a final outcome (offer released, rejected or on hold).</div>
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))", gap: 10 }}>
           <Stat label="Candidates in the flow" value={t.candidates} />
@@ -166,7 +168,7 @@ export default function AdminMonitor() {
           <Stat label="Rejected" value={t.rejected} tone="#B91C1C" />
           <Stat label="On hold" value={t.onHold} tone="#92400E" />
           <Stat label="Waiting for final approval" value={t.awaitingFinalApproval} tone="#6D28D9" />
-          <Stat label="Awaiting offer letters" value={t.awaitingOfferLetters} tone="#1D4ED8" />
+          <Stat label="Awaiting offer letters" value={t.awaitingOfferLetters} tone="var(--t-acct, #1D4ED8)" />
           <Stat label="Offers released" value={t.offersReleased} tone="#166534" />
         </div>
         <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 12, fontSize: 12 }}>
@@ -233,7 +235,7 @@ export default function AdminMonitor() {
           </table>
         </div>
       </Card>
-      {detailId && <CandidateDetails id={detailId} onClose={() => setDetailId(null)} onChanged={load} />}
+      {detailId && <CandidateDetails viewOnly={viewOnly} id={detailId} onClose={() => setDetailId(null)} onChanged={load} />}
     </>
   );
 }

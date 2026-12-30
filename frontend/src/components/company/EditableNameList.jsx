@@ -206,7 +206,7 @@ export default function EditableNameList({ value, onChange, onCommit, suggestion
         title="Cancel"
         aria-label="Cancel"
         onClick={cancelEdit}
-        style={{ width: 34, height: 34, borderRadius: 8, border: "1.5px solid #E2E8F0", background: "#fff", color: "#64748B", fontSize: 16, fontWeight: 700, cursor: "pointer", lineHeight: 1 }}
+        style={{ width: 34, height: 34, borderRadius: 8, border: "1.5px solid var(--t-line, #E2E8F0)", background: "#fff", color: "#64748B", fontSize: 16, fontWeight: 700, cursor: "pointer", lineHeight: 1 }}
       >
         ×
       </button>
@@ -233,11 +233,11 @@ export default function EditableNameList({ value, onChange, onCommit, suggestion
                   <Icon name="pencil" />
                 </button>
                 {menuIdx === i && (
-                  <div style={{ position: "absolute", top: "calc(100% + 6px)", left: 0, zIndex: 20, minWidth: 130, background: "#fff", border: "1px solid #E2E8F0", borderRadius: 10, boxShadow: "0 8px 24px rgba(15,23,42,0.14)", overflow: "hidden" }}>
+                  <div style={{ position: "absolute", top: "calc(100% + 6px)", left: 0, zIndex: 20, minWidth: 130, background: "#fff", border: "1px solid var(--t-line, #E2E8F0)", borderRadius: 10, boxShadow: "0 8px 24px rgba(15,23,42,0.14)", overflow: "hidden" }}>
                     <button
                       type="button"
                       onClick={() => startEdit(i)}
-                      style={{ display: "block", width: "100%", textAlign: "left", padding: "9px 14px", border: "none", background: "#fff", color: "#0F172A", fontSize: 13, fontWeight: 600, cursor: "pointer" }}
+                      style={{ display: "block", width: "100%", textAlign: "left", padding: "9px 14px", border: "none", background: "#fff", color: "var(--t-ink, #0F172A)", fontSize: 13, fontWeight: 600, cursor: "pointer" }}
                     >
                       <Icon name="pencil" gap />Edit
                     </button>
@@ -273,7 +273,7 @@ export default function EditableNameList({ value, onChange, onCommit, suggestion
               type="button"
               key={s}
               onClick={() => apply([...list, s])}
-              style={{ padding: "6px 12px", borderRadius: 999, border: "1.5px solid #E2E8F0", background: "#fff", color: "#475569", fontSize: 12, fontWeight: 600, cursor: "pointer" }}
+              style={{ padding: "6px 12px", borderRadius: 999, border: "1.5px solid var(--t-line, #E2E8F0)", background: "#fff", color: "#475569", fontSize: 12, fontWeight: 600, cursor: "pointer" }}
             >
               + {s}
             </button>

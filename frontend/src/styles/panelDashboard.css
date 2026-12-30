@@ -324,7 +324,7 @@ body:has(.pd-page) {
 /* Sticky page header, only the content below it scrolls */
 .pd-main { display: flex; flex-direction: column; overflow: hidden; }
 .pd-top { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 16px 32px 12px; background: rgba(239,248,250,.92); backdrop-filter: blur(8px); border-bottom: 1px solid #CFE8EC; box-shadow: 0 10px 24px -22px rgba(8,66,78,.45); position: relative; z-index: 20; }
-.pd-top-eyebrow { display: inline-flex; align-items: center; gap: 8px; font-family: var(--font-mono, monospace); font-size: 10.5px; letter-spacing: .16em; font-weight: 700; color: #0E7490; }
+.pd-top-eyebrow { display: inline-flex; align-items: center; gap: 8px; font-family: var(--font-mono, monospace); font-size: 12px; letter-spacing: .12em; font-weight: 700; color: #0E7490; }
 .pd-top-eyebrow::before { content: ""; width: 22px; height: 2px; border-radius: 2px; background: #06B6D4; }
 .pd-top h1 { margin: 4px 0 2px; font-family: var(--font-display, sans-serif); font-size: clamp(24px, 2.6vw, 32px); line-height: 1.1; letter-spacing: -.02em; font-weight: 800; color: #042F38; }
 .pd-top small { color: #4B6A72; font-size: 13px; }
@@ -360,3 +360,52 @@ body:has(.pd-page) {
   .pd-next-join { margin-left: 0; }
   .pd-top { flex-wrap: wrap; padding: 12px; }
 }
+
+/* Interview screen: candidate on the left, questions and notes on the right */
+.pd-work{display:grid;grid-template-columns:minmax(280px,38%) minmax(0,1fr);gap:20px;align-items:start}
+.pd-aside{background:#F8FAFC;border:1px solid #E2E8F0;border-radius:12px;padding:16px;position:sticky;top:12px;max-height:calc(100vh - 130px);overflow-y:auto;font-size:13px;color:#334155}
+.pd-aside h3{margin:0 0 10px;font-size:15px;color:#0F1B3D}
+.pd-aside dl{margin:0}
+.pd-aside dl>div{padding:7px 0;border-top:1px solid #E2E8F0}
+.pd-aside dt{color:#64748B;font-size:12px}
+.pd-aside dd{margin:1px 0 0;font-weight:600;color:#0F172A;overflow-wrap:anywhere}
+.pd-aside-part{margin-top:12px;padding-top:10px;border-top:1px solid #E2E8F0}
+.pd-namebtn{background:none;border:0;padding:0;font:inherit;color:inherit;text-align:left;cursor:pointer}
+.pd-namebtn:hover{text-decoration:underline}
+.pd-name.pd-namebtn{font-weight:800}
+@media (max-width:860px){.pd-work{grid-template-columns:minmax(0,1fr)}.pd-aside{position:static;max-height:none}}
+/* Chips in the dark header keep light text on a dark chip (the interviewer picker reuses .pd-chip in white) */
+.pd-hero .pd-chip{background:rgba(255,255,255,.12);border-color:rgba(94,234,212,.3);color:#E6ECF7;cursor:default}
+/* Phone: the menu is one row that scrolls sideways */
+@media (max-width:860px){
+.pd-side{width:auto;flex:none;height:auto;margin:0;border-radius:0;padding:8px;position:sticky;top:0;z-index:60;overflow-x:auto;overflow-y:hidden}
+.pd-side::before{border-radius:0}
+.pd-side-eyebrow{display:none}
+.pd-side-item{margin-bottom:0;padding:8px 12px 8px 8px}
+.pd-side-out{padding:12px 14px}
+}
+/* Left: the complete profile in sections. Right: questions, with notes and Add question always in reach. */
+.pd-page:has(.pd-work){max-width:1320px}
+.pd-aside-head{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:10px}
+.pd-aside-head h3,.pd-ask-head h3{margin:0;font-size:17px;color:#042F38}
+.pd-sec{border-top:1px solid #CFE8EC;margin-top:12px;padding-top:4px}
+.pd-sec summary{cursor:pointer;font-weight:800;font-size:13.5px;color:#0E7490;padding:6px 0}
+.pd-sec summary:focus-visible{outline:3px solid #1D4ED8;outline-offset:2px}
+.pd-sec dl>div{display:grid;grid-template-columns:minmax(96px,38%) minmax(0,1fr);gap:10px;border-top:0;padding:4px 0}
+.pd-sec dd{margin:0}
+.pd-sec-item{padding:8px 0;border-top:1px dashed #CFE8EC;color:#0F172A}
+.pd-sec-item:first-of-type{border-top:0}
+.pd-ask{position:relative}
+.pd-ask-head{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;margin-bottom:10px}
+.pd-dock{position:sticky;bottom:0;z-index:4;background:#F2FBFD;border:1px solid #BFE2E8;border-radius:14px;padding:12px 14px;margin:14px 0 18px;box-shadow:0 -12px 24px -20px rgba(8,66,78,.7)}
+.pd-dock-label{display:block;font-weight:800;font-size:13.5px;color:#042F38;margin-bottom:6px}
+.pd-dock textarea{min-height:58px;resize:vertical}
+.pd-dock-row{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:8px}
+.pd-dock-add{display:grid;gap:8px;padding-bottom:12px;margin-bottom:10px;border-bottom:1px solid #BFE2E8}
+@media (max-width:860px){.pd-dock{position:static}}
+.pd-shell:not(#_) :is(.pd-top h1,.pd-aside h3,.pd-ask-head h3){color:#042F38 !important}
+.pd-modes .pd-mode.on{background:#063842;border-color:#063842;color:#fff;box-shadow:inset 0 -3px 0 #2DD4BF}
+.pd-filters{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:14px}
+.pd-filters .pd-input{width:auto;flex:1 1 200px;max-width:340px}
+.pd-card.pd-row{margin-bottom:10px;flex-wrap:wrap}
+.pd-page>.pd-hero{margin-bottom:16px}

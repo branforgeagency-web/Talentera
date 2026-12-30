@@ -22,6 +22,7 @@ const { signToken } = require("../middleware/auth");
 const app = express();
 app.use(express.json());
 app.use("/api/candidate", candidateRoutes);
+app.use("/api/company/profile-review", require("../routes/companyProfileDraft").companyRouter);
 app.use("/api/company", companyRoutes);
 
 const companyId = "60d0fe4f5311236168a109cb";
@@ -36,13 +37,17 @@ describe("Company Profile -> Candidate 'Company Full Details' flow", () => {
     Company.findById = jest.fn().mockResolvedValue(stored);
   });
 
-  test("recruiter saves the profile: limits enforced, bad website dropped", async () => {
-    const res = await request(app).put("/api/company/stage/2").set("Authorization", `Bearer ${coToken}`).send({
+  test("the company cannot fill the profile form; its corrections before approval are saved with limits, bad website dropped", async () => {
+    const direct = await request(app).put("/api/company/stage/2").set("Authorization", `Bearer ${coToken}`).send({ about: "x" });
+    expect([direct.status, direct.body.code]).toEqual([403, "EMPLOYEE_ONLY"]);
+    stored.profileDraft = { status: "sent", sentAt: new Date(), values: { 2: { about: "Draft" } } };
+    const res = await request(app).put("/api/company/profile-review/2").set("Authorization", `Bearer ${coToken}`).send({
       vision: "v".repeat(400), mission: "Deliver accuracy.", about: "We do RCM.", website: "javascript:alert(1)",
       workmodel: ["Hybrid"], shifts: ["Day Shift"], yearest: "2011",
       branchlocs: [{ branch: "Chennai – Head Office", address: "Guindy, Chennai" }],
     });
     expect(res.status).toBe(200);
+    expect((await request(app).post("/api/company/profile-review/approve").set("Authorization", `Bearer ${coToken}`).send({})).status).toBe(200);
     expect(stored.stage2.vision).toHaveLength(200);
     expect(stored.stage2.website).toBe("");
     expect(stored.stage2.branchlocs[0].branch).toMatch(/Chennai/);

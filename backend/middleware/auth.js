@@ -163,14 +163,22 @@ async function requireCompanyAuth(req, res, next) {
         if (!ok) return res.status(403).json({ message: "HR logins can only open the HR round and their offers." });
       }
       // Read-only logins can look but not change anything.
-      if (sub.role === "viewer" && !["GET", "HEAD", "OPTIONS"].includes(req.method)) {
+      if (sub.role === "viewer" && !Array.isArray(sub.accessList) && !["GET", "HEAD", "OPTIONS"].includes(req.method)) {
         return res.status(403).json({ message: "Your login is view-only. Ask your head admin for edit access." });
       }
+      // Training Manager, Technical and Finance logins (and custom roles) only reach what their access level allows.
+      const blocked = await require("../utils/companyGate").gateProblem(req);
+      if (blocked) return res.status(403).json({ message: blocked });
       // Company profile / KYC / plan are for the head admin only.
-      const headOnly = /^\/(stage|verify-|billing)/.test(req.path) && !["GET", "HEAD", "OPTIONS"].includes(req.method);
+      // (The HR Manager may change the scoring rubric: sections 6 and 7.)
+      const rubric = sub.role === "hr_manager" && /^\/stage\/[67]$/.test(req.path);
+      const headOnly = !rubric && /^\/(stage|verify-|billing)/.test(req.path) && !["GET", "HEAD", "OPTIONS"].includes(req.method);
       if (headOnly) {
         return res.status(403).json({ message: "Only the company head admin can change the company profile, KYC or plan." });
       }
+    } else {
+      const viewOnly = await require("../utils/companyAccess").headWriteProblem(req);
+      if (viewOnly) return res.status(403).json({ code: "ADMIN_VIEW_ONLY", message: viewOnly });
     }
     next();
   } catch (err) {

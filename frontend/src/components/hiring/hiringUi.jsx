@@ -41,9 +41,9 @@ export function Card({ title, right, children, style }) {
 
 export function Btn({ children, onClick, kind = "navy", disabled, small, style, type = "button", title }) {
   const kinds = {
-    navy: { background: "linear-gradient(135deg,#0A1F3D,#15294A)", color: "#fff", border: "1px solid #0A1F3D" },
-    gold: { background: "linear-gradient(135deg,#F5C95B,#E5A823)", color: "#0A1F3D", border: "1px solid #E5A823" },
-    ghost: { background: "#fff", color: "#334155", border: "1px solid #D9D0BE" },
+    navy: { background: "linear-gradient(135deg,var(--t-ink, #0A1F3D),var(--t-ink2, #15294A))", color: "#fff", border: "1px solid var(--t-ink, #0A1F3D)" },
+    gold: { background: "linear-gradient(135deg,var(--t-hi, #F5C95B),var(--t-acc, #E5A823))", color: "var(--t-ink, #0A1F3D)", border: "1px solid var(--t-acc, #E5A823)" },
+    ghost: { background: "#fff", color: "#334155", border: "1px solid var(--t-line2, var(--t-line2, var(--t-line2, #D9D0BE)))" },
     green: { background: "linear-gradient(135deg,#16A34A,#15803D)", color: "#fff", border: "1px solid #15803D" },
     red: { background: "#fff", color: "#B91C1C", border: "1px solid #FCA5A5" },
   };
@@ -61,7 +61,7 @@ export function Btn({ children, onClick, kind = "navy", disabled, small, style, 
   );
 }
 
-export const inputStyle = { padding: "8px 11px", fontSize: 12.5, borderRadius: 10, border: "1px solid #E3DAC7", background: "#fff", boxSizing: "border-box" };
+export const inputStyle = { padding: "8px 11px", fontSize: 12.5, borderRadius: 10, border: "1px solid var(--t-line, #E3DAC7)", background: "#fff", boxSizing: "border-box" };
 
 export function Field({ label, children, style }) {
   return (
